@@ -476,7 +476,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
     return (
       <Card>
         <Head initials={opponent.initials} tone={opponent.tone} role="player"
-          title={t('accepted_line', { a: opponent.name, b: t('you_tag') })}
+          title={t('opponent_accepted_your_challenge', { name: opponent.name })}
           meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
         <View style={st.body}>
           <View style={st.strip}>
