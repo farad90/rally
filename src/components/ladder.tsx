@@ -29,7 +29,7 @@ type Movement = { dir: 'up' | 'down' | 'flat'; n: number };
 
 /** What a position-swap StandingPolicy computes for one Entry — not
  *  itself an engine primitive, but the shape the UI renders. */
-interface LadderStanding {
+export interface LadderStanding {
   entryId: string;
   rank: number;
   movement: Movement;
@@ -43,7 +43,7 @@ const RANK_TREND = [11, 10, 9, 7, 5, 4]; // your rank over the last 6 weeks — 
 
 export const YOU_ENTRY_ID = 'e4';
 
-const ENTRIES: Entry[] = [
+export const ENTRIES: Entry[] = [
   { id: 'e1', type: 'player', name: 'Tomasz Sikora' },
   { id: 'e2', type: 'player', name: 'Lena Kovač' },
   { id: 'e3', type: 'player', name: 'Aisha Rahman' },
@@ -58,7 +58,7 @@ const ENTRIES: Entry[] = [
 
 /** Avatar initials/tone aren't part of Entry — kept as presentation-only
  *  lookup, same as the rest of the app's mock avatars. */
-const AVATAR: Record<string, { initials: string; tone: string }> = {
+export const AVATAR: Record<string, { initials: string; tone: string }> = {
   e1: { initials: 'TS', tone: 'a4' }, e2: { initials: 'LK', tone: 'a2' },
   e3: { initials: 'AR', tone: 'a5' }, e4: { initials: 'YO', tone: 'a1' },
   e5: { initials: 'MR', tone: 'a3' }, e6: { initials: 'SO', tone: 'a1' },
@@ -73,7 +73,7 @@ const LADDER_STAGE: Stage = {
   entryIds: ENTRIES.map((e) => e.id), standingPolicyId: STANDING_POLICY.id,
 };
 
-const STANDINGS: LadderStanding[] = [
+export const STANDINGS: LadderStanding[] = [
   { entryId: 'e1', rank: 1, movement: { dir: 'flat', n: 0 }, wins: 18, losses: 2, form: ['W', 'W', 'W', 'W', 'W'], points: 2340 },
   { entryId: 'e2', rank: 2, movement: { dir: 'up', n: 1 }, wins: 16, losses: 4, form: ['W', 'W', 'L', 'W', 'W'], points: 2205 },
   { entryId: 'e3', rank: 3, movement: { dir: 'down', n: 1 }, wins: 15, losses: 5, form: ['L', 'W', 'W', 'W', 'L'], points: 2140 },
@@ -86,7 +86,7 @@ const STANDINGS: LadderStanding[] = [
   { entryId: 'e10', rank: 10, movement: { dir: 'down', n: 1 }, wins: 8, losses: 12, form: ['L', 'W', 'L', 'L', 'L'], points: 1630 },
 ];
 
-const UPCOMING_FIXTURES: Fixture[] = [
+export const UPCOMING_FIXTURES: Fixture[] = [
   { id: 'f1', stageId: LADDER_STAGE.id, entryIds: [YOU_ENTRY_ID, 'e5'], status: 'scheduled', scheduledAt: new Date(2026, 6, 22, 18, 0).toISOString(), venueId: 'Riverside Racket Club' },
   { id: 'f2', stageId: LADDER_STAGE.id, entryIds: [YOU_ENTRY_ID, 'e6'], status: 'scheduled', scheduledAt: new Date(2026, 6, 26, 9, 30).toISOString(), venueId: 'Club Pinehurst' },
 ];

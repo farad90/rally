@@ -123,6 +123,14 @@ const resources = {
     set_no: 'Set {n}', add_set: 'Add set', submit_score: 'Submit score',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Messages', account_title: 'Account',
+    /* ---- competitions tab shell (v2) ---- */
+    needs_you_title: 'Needs you', needs_you_empty: 'You’re all caught up',
+    playing_title: 'Playing',
+    organizing_title: 'Organizing', organizing_pulse: '{n} unscheduled fixtures',
+    discover_title: 'Discover competitions',
+    history_title: 'History', history_empty: 'No past competitions yet',
+    fmt_all: 'All', fmt_ladders: 'Ladders', fmt_tournaments: 'Tournaments',
+    fmt_leagues: 'Leagues', fmt_team: 'Team', fmt_box: 'Box',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -212,6 +220,14 @@ const resources = {
     set_no: 'ست {n}', add_set: 'افزودن ست', submit_score: 'ثبت نتیجه',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'پیام‌ها', account_title: 'حساب کاربری',
+    /* ---- competitions tab shell (v2) ---- */
+    needs_you_title: 'نیازمند اقدام شما', needs_you_empty: 'کاری برایت باقی نمانده',
+    playing_title: 'در حال بازی',
+    organizing_title: 'برگزاری', organizing_pulse: '{n} بازی زمان‌بندی‌نشده',
+    discover_title: 'کشف مسابقات',
+    history_title: 'تاریخچه', history_empty: 'هنوز مسابقه‌ای در تاریخچه نیست',
+    fmt_all: 'همه', fmt_ladders: 'نردبان‌ها', fmt_tournaments: 'تورنمنت‌ها',
+    fmt_leagues: 'لیگ‌ها', fmt_team: 'تیمی', fmt_box: 'باکس',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -301,6 +317,14 @@ const resources = {
     set_no: 'المجموعة {n}', add_set: 'إضافة مجموعة', submit_score: 'إرسال النتيجة',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'الرسائل', account_title: 'الحساب',
+    /* ---- competitions tab shell (v2) ---- */
+    needs_you_title: 'بانتظارك', needs_you_empty: 'لا يوجد ما ينتظرك الآن',
+    playing_title: 'أشارك فيها',
+    organizing_title: 'أنظّمها', organizing_pulse: '{n} مباريات غير مجدولة',
+    discover_title: 'اكتشف مسابقات',
+    history_title: 'السجل', history_empty: 'لا توجد مسابقات سابقة بعد',
+    fmt_all: 'الكل', fmt_ladders: 'السلالم', fmt_tournaments: 'البطولات',
+    fmt_leagues: 'الدوريات', fmt_team: 'الفرق', fmt_box: 'بوكس',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -390,6 +414,14 @@ const resources = {
     set_no: '{n}. set', add_set: 'Set ekle', submit_score: 'Skoru gönder',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Mesajlar', account_title: 'Hesap',
+    /* ---- competitions tab shell (v2) ---- */
+    needs_you_title: 'Senden bekleyenler', needs_you_empty: 'Bekleyen bir şey yok',
+    playing_title: 'Oynadıkların',
+    organizing_title: 'Organize ettiklerin', organizing_pulse: '{n} planlanmamış maç',
+    discover_title: 'Yarışmaları keşfet',
+    history_title: 'Geçmiş', history_empty: 'Henüz geçmiş bir yarışma yok',
+    fmt_all: 'Tümü', fmt_ladders: 'Merdivenler', fmt_tournaments: 'Turnuvalar',
+    fmt_leagues: 'Ligler', fmt_team: 'Takım', fmt_box: 'Box',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -479,6 +511,14 @@ const resources = {
     set_no: 'Satz {n}', add_set: 'Satz hinzufügen', submit_score: 'Ergebnis senden',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Nachrichten', account_title: 'Konto',
+    /* ---- competitions tab shell (v2) ---- */
+    needs_you_title: 'Für dich', needs_you_empty: 'Alles erledigt',
+    playing_title: 'Aktive Wettbewerbe',
+    organizing_title: 'Organisiert von dir', organizing_pulse: '{n} unverplante Spiele',
+    discover_title: 'Wettbewerbe entdecken',
+    history_title: 'Verlauf', history_empty: 'Noch keine vergangenen Wettbewerbe',
+    fmt_all: 'Alle', fmt_ladders: 'Ranglisten', fmt_tournaments: 'Turniere',
+    fmt_leagues: 'Ligen', fmt_team: 'Team', fmt_box: 'Box',
   }},
 } as const;
 
