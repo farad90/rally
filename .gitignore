@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+.claude/settings.local.json
+dist/
+web-build/
+*.log
+npm-debug.*
+.DS_Store
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+.vscode/
+.idea/

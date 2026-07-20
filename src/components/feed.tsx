@@ -1,0 +1,713 @@
+/**
+ * Rally feed — the whole domain lives in THIS file (per project workflow):
+ * mock data + all 8 card types + the Feed list. New card types get APPENDED.
+ *
+ * Card types (rally-ux-ui-system.md §6):
+ * 1 MatchResult · 2 ChallengeRequest · 3 AcceptedChallenge · 4 ScheduledMatch
+ * 5 Event · 6 Poll · 7 Announcement · 8 WorldNews
+ */
+import React, { useEffect, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { ActionBar, Avatar, Btn, Card, CtxChip, Kicker, LtrRow, RoleChip, useFonts2 } from '@/components/ui';
+import { color, radius, space } from '@/theme/tokens';
+import { fmtDate, fmtNum, fmtRel } from '@/i18n';
+import { ActivityItem, VENUES, findOpponent, slotDate, useActivityStore } from '@/store/activity';
+
+/* ------------------------------------------------------------------ */
+/* Mock data — names/venues/ladder titles are UGC → never localized.   */
+/* ------------------------------------------------------------------ */
+const LADDER = 'Metro Singles Ladder';
+
+type FeedItem =
+  | { id: string; kind: 'match' }
+  | { id: string; kind: 'challenge' }
+  | { id: string; kind: 'accepted' }
+  | { id: string; kind: 'scheduled' }
+  | { id: string; kind: 'event' }
+  | { id: string; kind: 'poll' }
+  | { id: string; kind: 'announcement' }
+  | { id: string; kind: 'news' };
+
+const FEED: FeedItem[] = [
+  { id: '1', kind: 'match' },
+  { id: '2', kind: 'challenge' },
+  { id: '3', kind: 'accepted' },
+  { id: '4', kind: 'scheduled' },
+  { id: '5', kind: 'event' },
+  { id: '6', kind: 'poll' },
+  { id: '7', kind: 'announcement' },
+  { id: '8', kind: 'news' },
+];
+
+/* ------------------------------------------------------------------ */
+/* Shared bits                                                         */
+/* ------------------------------------------------------------------ */
+function Head({ initials, tone, title, meta, ctx, role }: {
+  initials?: string; tone?: string; title: React.ReactNode; meta: string; ctx?: string;
+  role?: 'player' | 'org' | 'club';
+}) {
+  const f = useFonts2();
+  return (
+    <View style={st.head}>
+      {initials ? <Avatar initials={initials} tone={tone} /> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+          <Text style={[st.name, { fontFamily: f.bodyBold }]}>{title}</Text>
+          {role ? <RoleChip kind={role} /> : null}
+        </View>
+        <Text style={[st.meta, { fontFamily: f.body }]}>{meta}</Text>
+      </View>
+      {ctx ? <CtxChip label={ctx} /> : null}
+    </View>
+  );
+}
+
+function useCountdown(minutesFromNow: number) {
+  const { t } = useTranslation();
+  const [end] = useState(() => Date.now() + minutesFromNow * 60000);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const iv = setInterval(() => tick((n) => n + 1), 30000);
+    return () => clearInterval(iv);
+  }, []);
+  const ms = Math.max(0, end - Date.now());
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  return t('cd_tpl', { h: fmtNum(h), m: fmtNum(m) });
+}
+
+/* ------------------------------------------------------------------ */
+/* 1 · Match result                                                    */
+/* ------------------------------------------------------------------ */
+function MatchResultCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const sets: Array<[number, number]> = [[6, 4], [3, 6], [7, 5]];
+  return (
+    <Card>
+      <Head initials="LK" tone="a2" title="Lena Kovač" role="player"
+        meta={`${fmtRel(-2, 'hour')} · Riverside Racket Club`} ctx={LADDER} />
+      <View style={st.body}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={[st.side, st.sideWin]}>
+            <Avatar initials="LK" tone="a2" ring="win" />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Lena Kovač</Text>
+            <View style={[st.tag, { backgroundColor: color.win }]}>
+              <Text style={[st.tagText, { color: color.white, fontFamily: f.bodyBold }]}>{t('winner')}</Text>
+            </View>
+          </View>
+          <View style={{ justifyContent: 'center' }}>
+            <Text style={[st.vs, { fontFamily: f.display }]}>{t('vs')}</Text>
+          </View>
+          <View style={[st.side, st.sideLose]}>
+            <Avatar initials="MR" tone="a3" />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Marco Ruiz</Text>
+            <View style={[st.tag, { backgroundColor: color.lossSoft }]}>
+              <Text style={[st.tagText, { color: color.loss, fontFamily: f.bodyBold }]}>{t('defeated')}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Scoreline — LTR island (scoreboard convention) */}
+        <LtrRow style={{ justifyContent: 'center', gap: 6, marginTop: 12 }}>
+          {sets.map(([a, b], i) => (
+            <View key={i} style={st.set}>
+              <Text style={[st.setNum, { color: a > b ? color.win : color.ink }]}>{fmtNum(a)}</Text>
+              <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(b)}</Text>
+            </View>
+          ))}
+        </LtrRow>
+
+        <View style={st.rankMove}>
+          <Feather name="arrow-up" size={14} color={color.win} />
+          <Text style={[st.rankMoveText, { fontFamily: f.bodyMed }]}>
+            {t('rank_move', { name: 'Lena', n: fmtNum(3), rank: fmtNum(4) })}
+          </Text>
+        </View>
+
+        {/* Photo strip (mock tiles) */}
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
+          <View style={[st.photo, { backgroundColor: '#17755C' }]} />
+          <View style={[st.photo, { backgroundColor: '#B4652A' }]} />
+          <View style={[st.photo, { backgroundColor: '#27536B', alignItems: 'center', justifyContent: 'center' }]}>
+            <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: 15 }}>+{fmtNum(3)}</Text>
+          </View>
+        </View>
+      </View>
+      <ActionBar likes={128} comments={24} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 2 · Challenge request                                               */
+/* ------------------------------------------------------------------ */
+function ChallengeCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const cd = useCountdown(17 * 60 + 42);
+  const [state, setState] = useState<'open' | 'accepted' | 'declined'>('open');
+  return (
+    <Card>
+      <Kicker icon="zap" label={t('kicker_challenge')} />
+      <Head title={t('challenge_line', { a: 'Aisha Rahman', b: 'Sam Ortiz' })}
+        meta={`${fmtRel(-38, 'minute')} · ${LADDER}`} />
+      <View style={st.body}>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+          <View style={st.duelP}>
+            <Avatar initials="AR" tone="a5" size={54} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Aisha Rahman</Text>
+            <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(9) })}</Text>
+          </View>
+          <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
+          <View style={st.duelP}>
+            <Avatar initials="SO" tone="a1" size={54} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Sam Ortiz</Text>
+            <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(7) })}</Text>
+          </View>
+        </View>
+
+        <View style={st.countdown}>
+          <Feather name="clock" size={14} color={color.amber} />
+          <Text style={[st.countdownText, { fontFamily: f.bodyMed }]}>{t('remaining', { t: cd })}</Text>
+        </View>
+
+        {state === 'open' ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Btn label={t('accept')} kind="court" onPress={() => setState('accepted')} />
+            <Btn label={t('decline')} kind="ghost" onPress={() => setState('declined')} />
+          </View>
+        ) : (
+          <View style={[st.strip, { marginTop: 12 }]}>
+            <View style={[st.pulse, { backgroundColor: state === 'accepted' ? color.win : color.loss }]} />
+            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
+              {state === 'accepted' ? t('challenge_accepted_strip') : t('decline')}
+            </Text>
+          </View>
+        )}
+      </View>
+      <ActionBar likes={17} comments={5} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 3 · Accepted challenge                                              */
+/* ------------------------------------------------------------------ */
+function AcceptedCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <Card>
+      <Head initials="NP" tone="a6" role="player"
+        title={t('accepted_line', { a: 'Nadia Petrova', b: 'Jon Beck' })}
+        meta={`${fmtRel(-1, 'hour')} · Bayview Padel Ladder`} />
+      <View style={st.body}>
+        <View style={st.strip}>
+          <View style={[st.pulse, { backgroundColor: color.amber }]} />
+          <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>{t('waiting_schedule')}</Text>
+        </View>
+      </View>
+      <ActionBar likes={9} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 4 · Scheduled match                                                 */
+/* ------------------------------------------------------------------ */
+function ScheduledCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const day = new Date(2026, 0, 26);
+  return (
+    <Card>
+      <Kicker icon="calendar" label={t('kicker_scheduled')} />
+      <Head title="Marco Ruiz — Elif Aydın" meta={`${LADDER} · Court 2, Club Pinehurst`} ctx={LADDER} />
+      <View style={st.body}>
+        <View style={st.fixture}>
+          <View style={st.fixtureTop}>
+            <View>
+              <Text style={[st.fixDay, { fontFamily: f.display }]}>
+                {fmtDate(day, { weekday: 'short', day: 'numeric', month: 'long' })}
+              </Text>
+              <Text style={st.fixTime}>
+                {fmtDate(new Date(2026, 0, 26, 18, 0), { hour: '2-digit', minute: '2-digit', hour12: false })}
+                {' – '}
+                {fmtDate(new Date(2026, 0, 26, 19, 30), { hour: '2-digit', minute: '2-digit', hour12: false })}
+              </Text>
+            </View>
+            <View style={st.wx}>
+              <Feather name="sun" size={14} color={color.amber} />
+              <Text style={[st.wxText, { fontFamily: f.bodyMed }]}>{t('weather', { deg: fmtNum(21) })}</Text>
+            </View>
+          </View>
+          <View style={st.mapStrip}>
+            <View style={st.pin}>
+              <Feather name="map-pin" size={12} color={color.ball} />
+              <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>Club Pinehurst · Court 2</Text>
+            </View>
+          </View>
+          <View style={st.fixActions}>
+            <Pressable style={st.fixBtn}>
+              <Feather name="calendar" size={14} color={color.court} />
+              <Text style={[st.fixBtnText, { fontFamily: f.bodyBold }]}>{t('add_cal')}</Text>
+            </Pressable>
+            <View style={st.fixDivider} />
+            <Pressable style={st.fixBtn}>
+              <Feather name="navigation" size={14} color={color.court} />
+              <Text style={[st.fixBtnText, { fontFamily: f.bodyBold }]}>{t('directions')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+      <ActionBar likes={31} comments={8} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 5 · Event                                                           */
+/* ------------------------------------------------------------------ */
+function EventCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [rsvp, setRsvp] = useState<'none' | 'in' | 'out'>('none');
+  return (
+    <Card>
+      <Head initials="CP" tone="a3" role="org" title="Club Pinehurst"
+        meta={`${fmtRel(-5, 'hour')} · ${t('posted_event')}`} />
+      <View style={st.body}>
+        <View style={st.eventHero}>
+          <View style={st.eventRing} />
+          <Text style={[st.eventType, { fontFamily: f.bodyBold }]}>Padel · 8P</Text>
+          <Text style={[st.eventTitle, { fontFamily: f.display }]}>Sunset Padel Night</Text>
+          <View style={{ flexDirection: 'row', gap: 14, marginTop: 9 }}>
+            <View style={st.eDetail}>
+              <Feather name="calendar" size={12} color="rgba(255,255,255,.85)" />
+              <Text style={[st.eDetailText, { fontFamily: f.bodyMed }]}>
+                {fmtDate(new Date(2026, 0, 31, 17, 0), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}
+              </Text>
+            </View>
+            <View style={st.eDetail}>
+              <Feather name="map-pin" size={12} color="rgba(255,255,255,.85)" />
+              <Text style={[st.eDetailText, { fontFamily: f.bodyMed }]}>Bayview Courts</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
+          <View style={{ flexDirection: 'row' }}>
+            {(['LK', 'TS', 'AR', 'NP'] as const).map((ini, i) => (
+              <View key={ini} style={[i > 0 && { marginStart: -8 }, st.stackAv]}>
+                <Avatar initials={ini} tone={(['a2', 'a4', 'a5', 'a6'] as const)[i]} size={28} />
+              </View>
+            ))}
+          </View>
+          <Text style={[st.meta, { fontFamily: f.bodyMed, color: color.ink2 }]}>
+            {t('spots_filled', { filled: fmtNum(6), total: fmtNum(8) })}
+          </Text>
+        </View>
+
+        {rsvp === 'none' ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Btn label={t('going')} kind="court" onPress={() => setRsvp('in')} />
+            <Btn label={t('not_going')} kind="ghost" onPress={() => setRsvp('out')} />
+          </View>
+        ) : (
+          <View style={[st.strip, { marginTop: 12 }]}>
+            <View style={[st.pulse, { backgroundColor: rsvp === 'in' ? color.win : color.ink3 }]} />
+            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
+              {rsvp === 'in' ? t('youre_in', { n: fmtNum(7), total: fmtNum(8) }) : t('marked_out')}
+            </Text>
+          </View>
+        )}
+      </View>
+      <ActionBar likes={54} comments={12} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 6 · Poll (results reveal after voting — prevents herding)           */
+/* ------------------------------------------------------------------ */
+function PollCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [voted, setVoted] = useState<number | null>(null);
+  const opts: Array<{ label: string; pct: number }> = [
+    { label: 'Friday evening', pct: 46 },
+    { label: 'Saturday morning', pct: 33 },
+    { label: 'Sunday morning', pct: 21 },
+  ];
+  return (
+    <Card>
+      <Head initials="MO" tone="a1" role="org" title="Metro Ladder Admins"
+        meta={`${fmtRel(-1, 'day')} · ${t('poll_meta')}`} ctx={LADDER} />
+      <View style={st.body}>
+        {/* Poll question is UGC — stays in its original language */}
+        <Text style={[st.pollQ, { fontFamily: f.bodyBold }]}>
+          What day should the spring tournament start?
+        </Text>
+        <View style={{ gap: 8, marginTop: 10 }}>
+          {opts.map((o, i) => (
+            <Pressable key={i} disabled={voted != null} onPress={() => setVoted(i)}
+              style={[st.opt, voted === i && { borderColor: color.court }]}>
+              {voted != null && (
+                <View style={[st.optFill, { width: `${o.pct}%` as const }]} />
+              )}
+              <Text style={[st.optLabel, { fontFamily: f.bodyMed }]}>
+                {o.label}{voted === i ? '  ✓' : ''}
+              </Text>
+              {voted != null && (
+                <Text style={st.optPct}>{fmtNum(o.pct / 100, { style: 'percent' } as Intl.NumberFormatOptions)}</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+        <Text style={[st.pollMeta, { fontFamily: f.body }]}>
+          {t('votes', { n: fmtNum(112 + (voted != null ? 1 : 0)) })} · {t('ends_in', { n: fmtNum(2) })}
+        </Text>
+      </View>
+      <ActionBar likes={21} comments={36} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 7 · Organizer announcement                                          */
+/* ------------------------------------------------------------------ */
+function AnnouncementCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <Card railColor={color.amber}>
+      <Kicker icon="volume-2" label={t('kicker_announcement')} />
+      <Head initials="CP" tone="a3" role="club" title="Club Pinehurst"
+        meta={`${fmtRel(-1, 'day')} · ${t('to_members')}`} />
+      <View style={st.body}>
+        {/* Announcement body is UGC — original language */}
+        <Text style={[st.textBody, { fontFamily: f.body }]}>
+          Courts 3 and 4 will be resurfaced 2–5 February. Ladder matches on those
+          days move to Bayview Courts — bookings transfer automatically.
+        </Text>
+      </View>
+      <ActionBar likes={44} comments={7} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 8 · World news (opt-in, transparency footnote)                      */
+/* ------------------------------------------------------------------ */
+function NewsCard() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <Card railColor="#4A6FA5">
+      <Kicker icon="globe" label={t('kicker_news')} />
+      <View style={st.body}>
+        <View style={st.newsThumb}>
+          <Text style={[st.newsHeadline, { fontFamily: f.displayMed }]}>
+            Melbourne week two: the four semifinalists, and how they got there
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 }}>
+          <Feather name="info" size={12} color={color.ink3} />
+          <Text style={[st.newsNote, { fontFamily: f.body }]}>{t('news_note')}</Text>
+        </View>
+      </View>
+      <ActionBar likes={203} comments={67} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Stage 4 · Dynamic activity card — driven by the challenge/schedule/  */
+/* score lifecycle (src/store/activity.ts) instead of static mock data. */
+/* ------------------------------------------------------------------ */
+function DynamicActivityCard({ item }: { item: ActivityItem }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const store = useActivityStore();
+  const opponent = findOpponent(item.opponentId)!;
+
+  if (item.stage === 'challenge_pending') {
+    return (
+      <Card>
+        <Kicker icon="zap" label={t('kicker_challenge')} />
+        <Head title={t('you_challenged_line', { name: opponent.name })}
+          meta={`${fmtRel(0, 'minute')} · ${LADDER}`} />
+        <View style={st.body}>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+            <View style={st.duelP}>
+              <Avatar initials="ME" tone="a1" size={54} />
+              <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{t('you_tag')}</Text>
+            </View>
+            <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
+            <View style={st.duelP}>
+              <Avatar initials={opponent.initials} tone={opponent.tone} size={54} />
+              <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
+            </View>
+          </View>
+          <View style={[st.strip, { marginTop: 14 }]}>
+            <View style={[st.pulse, { backgroundColor: color.amber }]} />
+            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
+              {t('waiting_response', { name: opponent.name })}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Btn label={t('sim_accepts')} kind="court" onPress={() => store.respondToChallenge(item.id, true)} />
+            <Btn label={t('sim_declines')} kind="ghost" onPress={() => store.respondToChallenge(item.id, false)} />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  if (item.stage === 'challenge_accepted') {
+    return (
+      <Card>
+        <Head initials={opponent.initials} tone={opponent.tone} role="player"
+          title={t('accepted_line', { a: opponent.name, b: t('you_tag') })}
+          meta={`${fmtRel(0, 'minute')} · ${LADDER}`} />
+        <View style={st.body}>
+          <View style={st.strip}>
+            <View style={[st.pulse, { backgroundColor: color.amber }]} />
+            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>{t('waiting_schedule')}</Text>
+          </View>
+          <View style={{ marginTop: 12 }}>
+            <Btn label={t('schedule_now')} kind="court" onPress={() => router.push({ pathname: '/challenge/schedule', params: { id: item.id } })} />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  if (item.stage === 'scheduled' && !item.sets) {
+    const venue = VENUES.find((v) => v.id === item.venueId)!;
+    const date = slotDate(item.dayOffset!, item.hour!);
+    return (
+      <Card>
+        <Kicker icon="calendar" label={t('kicker_scheduled')} />
+        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${LADDER} · ${item.court}, ${venue.name}`} ctx={LADDER} />
+        <View style={st.body}>
+          <View style={st.fixture}>
+            <View style={st.fixtureTop}>
+              <View>
+                <Text style={[st.fixDay, { fontFamily: f.display }]}>
+                  {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'long' })}
+                </Text>
+                <Text style={st.fixTime}>
+                  {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
+                </Text>
+              </View>
+            </View>
+            <View style={st.mapStrip}>
+              <View style={st.pin}>
+                <Feather name="map-pin" size={12} color={color.ball} />
+                <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>{venue.name} · {item.court}</Text>
+              </View>
+            </View>
+          </View>
+          <View style={{ marginTop: 12 }}>
+            <Btn label={t('report_score_btn')} kind="court" onPress={() => router.push({ pathname: '/match/report-score', params: { id: item.id } })} />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  if (item.stage === 'scheduled' && item.sets) {
+    return (
+      <Card>
+        <Head initials={opponent.initials} tone={opponent.tone} role="player"
+          title={`${t('you_tag')} — ${opponent.name}`}
+          meta={`${fmtRel(0, 'minute')} · ${LADDER}`} />
+        <View style={st.body}>
+          <LtrRow style={{ justifyContent: 'center', gap: 6 }}>
+            {item.sets.map((s, i) => (
+              <View key={i} style={st.set}>
+                <Text style={[st.setNum, { color: s.you > s.opp ? color.win : color.ink }]}>{fmtNum(s.you)}</Text>
+                <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(s.opp)}</Text>
+              </View>
+            ))}
+          </LtrRow>
+          <View style={[st.strip, { marginTop: 12 }]}>
+            <View style={[st.pulse, { backgroundColor: color.amber }]} />
+            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
+              {t('waiting_confirm', { name: opponent.name })}
+            </Text>
+          </View>
+          <View style={{ marginTop: 12 }}>
+            <Btn label={t('sim_confirm')} kind="court" onPress={() => store.confirmScore(item.id)} />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  // confirmed → published MatchResult
+  const winner = item.youWon ? t('you_tag') : opponent.name;
+  const loser = item.youWon ? opponent.name : t('you_tag');
+  const winTone = item.youWon ? 'a1' : opponent.tone;
+  const loseTone = item.youWon ? opponent.tone : 'a1';
+  const winInitials = item.youWon ? 'ME' : opponent.initials;
+  const loseInitials = item.youWon ? opponent.initials : 'ME';
+  return (
+    <Card>
+      <Head initials={winInitials} tone={winTone} title={`${t('you_tag')} — ${opponent.name}`} role="player"
+        meta={`${fmtRel(0, 'minute')} · ${LADDER}`} ctx={LADDER} />
+      <View style={st.body}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={[st.side, st.sideWin]}>
+            <Avatar initials={winInitials} tone={winTone} ring="win" />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{winner}</Text>
+            <View style={[st.tag, { backgroundColor: color.win }]}>
+              <Text style={[st.tagText, { color: color.white, fontFamily: f.bodyBold }]}>{t('winner')}</Text>
+            </View>
+          </View>
+          <View style={{ justifyContent: 'center' }}>
+            <Text style={[st.vs, { fontFamily: f.display }]}>{t('vs')}</Text>
+          </View>
+          <View style={[st.side, st.sideLose]}>
+            <Avatar initials={loseInitials} tone={loseTone} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{loser}</Text>
+            <View style={[st.tag, { backgroundColor: color.lossSoft }]}>
+              <Text style={[st.tagText, { color: color.loss, fontFamily: f.bodyBold }]}>{t('defeated')}</Text>
+            </View>
+          </View>
+        </View>
+        <LtrRow style={{ justifyContent: 'center', gap: 6, marginTop: 12 }}>
+          {item.sets!.map((s, i) => {
+            const a = item.youWon ? s.you : s.opp;
+            const b = item.youWon ? s.opp : s.you;
+            return (
+              <View key={i} style={st.set}>
+                <Text style={[st.setNum, { color: a > b ? color.win : color.ink }]}>{fmtNum(a)}</Text>
+                <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(b)}</Text>
+              </View>
+            );
+          })}
+        </LtrRow>
+      </View>
+      <ActionBar likes={0} comments={0} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Feed list                                                           */
+/* ------------------------------------------------------------------ */
+const RENDERERS: Record<FeedItem['kind'], React.ComponentType> = {
+  match: MatchResultCard,
+  challenge: ChallengeCard,
+  accepted: AcceptedCard,
+  scheduled: ScheduledCard,
+  event: EventCard,
+  poll: PollCard,
+  announcement: AnnouncementCard,
+  news: NewsCard,
+};
+
+type ListRow =
+  | { rowId: string; dynamic: true; activity: ActivityItem }
+  | { rowId: string; dynamic: false; kind: FeedItem['kind'] };
+
+export function Feed({ header }: { header?: React.ReactElement }) {
+  const { i18n } = useTranslation();
+  const activityItems = useActivityStore((s) => s.items);
+
+  const data: ListRow[] = [
+    ...activityItems.map((activity): ListRow => ({ rowId: activity.id, dynamic: true, activity })),
+    ...FEED.map((f): ListRow => ({ rowId: f.id, dynamic: false, kind: f.kind })),
+  ];
+
+  return (
+    <FlatList
+      key={i18n.language}
+      data={data}
+      keyExtractor={(it) => it.rowId}
+      ListHeaderComponent={header}
+      renderItem={({ item }) => {
+        if (item.dynamic) return <DynamicActivityCard item={item.activity} />;
+        const C = RENDERERS[item.kind];
+        return <C />;
+      }}
+      contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space.xl }}
+      showsVerticalScrollIndicator={false}
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+const st = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 13 },
+  name: { fontSize: 14, color: color.ink },
+  meta: { fontSize: 12, color: color.ink3, marginTop: 2 },
+  body: { paddingHorizontal: 14, paddingTop: 12 },
+
+  side: { flex: 1, alignItems: 'center', gap: 7, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.module, borderWidth: 1, borderColor: color.line },
+  sideWin: { borderColor: 'rgba(23,138,76,.35)', backgroundColor: color.winSoft },
+  sideLose: { backgroundColor: '#FAFAF9' },
+  pname: { fontSize: 12.5, color: color.ink, textAlign: 'center' },
+  tag: { borderRadius: radius.tag, paddingVertical: 2.5, paddingHorizontal: 8 },
+  tagText: { fontSize: 9.5, textTransform: 'uppercase', letterSpacing: 0.4 },
+  vs: { fontSize: 11, color: color.ink3, letterSpacing: 1 },
+
+  set: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderRadius: 9, paddingVertical: 6, paddingHorizontal: 9, alignItems: 'center', gap: 3 },
+  setNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 14, lineHeight: 16 },
+
+  rankMove: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: color.winSoft, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, marginTop: 12 },
+  rankMoveText: { fontSize: 12.5, color: color.win, flex: 1 },
+
+  photo: { flex: 1, height: 84, borderRadius: 11 },
+
+  duelP: { alignItems: 'center', gap: 6, width: 108 },
+  bolt: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.ball, alignItems: 'center', justifyContent: 'center' },
+  countdown: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: color.amberSoft, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 12, marginTop: 14 },
+  countdownText: { fontSize: 12.5, color: color.amber },
+
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderStyle: 'dashed', borderRadius: 11, paddingVertical: 10, paddingHorizontal: 12 },
+  pulse: { width: 8, height: 8, borderRadius: 4 },
+  stripText: { fontSize: 12.5, color: color.ink2, flex: 1, lineHeight: 18 },
+
+  fixture: { borderWidth: 1, borderColor: color.line, borderRadius: radius.module, overflow: 'hidden' },
+  fixtureTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 13, backgroundColor: '#FAFBF9' },
+  fixDay: { fontSize: 15, color: color.ink },
+  fixTime: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12.5, color: color.court, marginTop: 3, writingDirection: 'ltr' },
+  wx: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: color.paper, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 11 },
+  wxText: { fontSize: 12, color: color.ink2 },
+  mapStrip: { height: 72, backgroundColor: '#DDE5DC', borderTopWidth: 1, borderTopColor: color.line, alignItems: 'center', justifyContent: 'center' },
+  pin: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.ink, borderRadius: radius.chip, paddingVertical: 5, paddingHorizontal: 10 },
+  pinText: { fontSize: 11, color: color.white },
+  fixActions: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.card },
+  fixBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 11 },
+  fixBtnText: { fontSize: 12.5, color: color.court },
+  fixDivider: { width: 1, backgroundColor: color.line },
+
+  eventHero: { backgroundColor: color.court, borderRadius: radius.module, padding: 14, overflow: 'hidden' },
+  eventRing: { position: 'absolute', top: -34, end: -34, width: 130, height: 130, borderRadius: 65, borderWidth: 2, borderColor: 'rgba(216,242,75,.5)' },
+  eventType: { fontSize: 10, color: color.ball, textTransform: 'uppercase', letterSpacing: 1 },
+  eventTitle: { fontSize: 19, color: color.white, marginTop: 5 },
+  eDetail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  eDetailText: { fontSize: 12, color: 'rgba(255,255,255,.85)' },
+  stackAv: { borderWidth: 2, borderColor: color.card, borderRadius: 16 },
+
+  pollQ: { fontSize: 14, color: color.ink, lineHeight: 20 },
+  opt: { borderWidth: 1, borderColor: color.line, borderRadius: 11, paddingVertical: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', overflow: 'hidden', backgroundColor: color.card },
+  optFill: { position: 'absolute', start: 0, top: 0, bottom: 0, backgroundColor: color.courtSoft },
+  optLabel: { fontSize: 13.5, color: color.ink },
+  optPct: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12, color: color.ink2 },
+  pollMeta: { fontSize: 11.5, color: color.ink3, marginTop: 10 },
+
+  textBody: { fontSize: 14, color: color.ink, lineHeight: 21 },
+
+  newsThumb: { height: 108, borderRadius: 12, backgroundColor: '#27536B', justifyContent: 'flex-end', padding: 12 },
+  newsHeadline: { fontSize: 14, color: color.white, lineHeight: 19 },
+  newsNote: { fontSize: 11, color: color.ink3, flex: 1, lineHeight: 16 },
+});

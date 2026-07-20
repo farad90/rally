@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Rally",
+    "slug": "rally",
+    "version": "0.1.0",
+    "scheme": "rally",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "backgroundColor": "#F3F4F1",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.rally.mobile",
+      "infoPlist": { "CFBundleAllowMixedLocalizations": true }
+    },
+    "android": {
+      "package": "app.rally.mobile",
+      "softwareKeyboardLayoutMode": "pan",
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": ["expo-router", "expo-localization"]
+  }
+}

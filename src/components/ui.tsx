@@ -1,0 +1,334 @@
+/**
+ * Rally shared UI primitives. ONE file by design — new primitives get
+ * APPENDED here as stages progress (Chip, TopBar today; Card, Avatar,
+ * ActionBar, ScoreSet arrive with the Home feed stage).
+ */
+import React from 'react';
+import { Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { Feather } from '@expo/vector-icons';
+import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
+import { currentLocale } from '@/i18n';
+
+export const useFonts2 = () => fontsFor(currentLocale().script);
+
+/* ---------- Screen shell ---------- */
+export function Screen({ children, scroll = true }: { children: React.ReactNode; scroll?: boolean }) {
+  const body = <View style={styles.screenPad}>{children}</View>;
+  return scroll ? (
+    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space.xl }} showsVerticalScrollIndicator={false}>
+      {body}
+    </ScrollView>
+  ) : (
+    <View style={styles.screen}>{body}</View>
+  );
+}
+
+export function ScreenTitle({ children }: { children: string }) {
+  const f = useFonts2();
+  return <Text style={[styles.screenTitle, { fontFamily: f.display }]}>{children}</Text>;
+}
+
+/* ---------- Top bar: wordmark · scope pill · bell ---------- */
+export function TopBar({ onBell }: { onBell?: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <View style={[styles.topbar, { paddingTop: insets.top + space.sm }]}>
+      {/* Brand wordmark: always Latin Archivo, never localized */}
+      <View style={styles.wordmarkRow}>
+        <Text style={styles.wordmark}>Rally</Text>
+        <View style={styles.ballDot} />
+      </View>
+      <View style={styles.scopeWrap}>
+        <Pressable style={[styles.scope, shadow.card]}>
+          <Text style={[styles.scopeText, { fontFamily: f.bodyMed }]}>{t('scope_all')}</Text>
+          <Feather name="chevron-down" size={14} color={color.ink2} />
+        </Pressable>
+      </View>
+      <Pressable style={[styles.iconBtn, shadow.card]} onPress={onBell} hitSlop={8}>
+        <Feather name="bell" size={17} color={color.ink} />
+      </Pressable>
+    </View>
+  );
+}
+
+/* ---------- Filter chip ---------- */
+export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+  const f = useFonts2();
+  return (
+    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipOn]}>
+      <Text style={[styles.chipText, { fontFamily: f.bodyMed }, active && styles.chipTextOn]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function ChipRow({ children }: { children: React.ReactNode }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+      {children}
+    </ScrollView>
+  );
+}
+
+/* ---------- Placeholder for unbuilt stages ---------- */
+export function StagePlaceholder() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <View style={[styles.placeholder, shadow.card]}>
+      <View style={styles.placeholderDot} />
+      <Text style={[styles.placeholderText, { fontFamily: f.bodyMed }]}>{t('stage_placeholder')}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.paper },
+  screenPad: { paddingHorizontal: space.md },
+  screenTitle: { fontSize: type.screenTitle, color: color.ink, letterSpacing: -0.4, paddingVertical: space.sm },
+  topbar: {
+    flexDirection: 'row', alignItems: 'center', gap: space.sm + 2,
+    paddingHorizontal: space.lg, paddingBottom: space.sm, backgroundColor: color.paper,
+  },
+  wordmarkRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  wordmark: { fontFamily: 'Archivo_800ExtraBold', fontSize: 21, color: color.ink, letterSpacing: -0.4 },
+  ballDot: {
+    width: 9, height: 9, borderRadius: 5, backgroundColor: color.ball,
+    borderWidth: 2, borderColor: color.ink, marginStart: 3, marginBottom: 4,
+  },
+  scopeWrap: { flex: 1, alignItems: 'center' },
+  scope: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 12,
+  },
+  scopeText: { fontSize: 13, color: color.ink },
+  iconBtn: {
+    width: 38, height: 38, borderRadius: 19, backgroundColor: color.card,
+    borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
+  },
+  chipRow: { gap: space.sm, paddingVertical: space.xs, paddingBottom: space.md },
+  chip: {
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 13,
+  },
+  chipOn: { backgroundColor: color.ink, borderColor: color.ink },
+  chipText: { fontSize: 12.5, color: color.ink2 },
+  chipTextOn: { color: color.white },
+  placeholder: {
+    flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.card, padding: space.lg, marginTop: space.sm,
+  },
+  placeholderDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.amber },
+  placeholderText: { fontSize: type.body, color: color.ink2, flex: 1, lineHeight: 20 },
+});
+
+/* ================================================================
+   Stage 2 appends — feed primitives
+   ================================================================ */
+import { I18nManager } from 'react-native';
+
+/** Row that stays visually LTR even under RTL (scoreboard convention). */
+export function LtrRow({ children, style }: { children: React.ReactNode; style?: object }) {
+  return (
+    <View style={[{ flexDirection: I18nManager.isRTL ? 'row-reverse' : 'row' }, style]}>
+      {children}
+    </View>
+  );
+}
+
+const AVATAR_BG: Record<string, string> = {
+  a1: '#1E6B55', a2: '#5D48C0', a3: '#C86F2C', a4: '#2F65C4', a5: '#BE4877', a6: '#3A8A86',
+};
+
+export function Avatar({ initials, tone = 'a1', size = 40, ring }: {
+  initials: string; tone?: keyof typeof AVATAR_BG | string; size?: number; ring?: 'win' | 'court';
+}) {
+  return (
+    <View
+      style={[
+        {
+          width: size, height: size, borderRadius: size / 2,
+          backgroundColor: AVATAR_BG[tone] ?? AVATAR_BG.a1,
+          alignItems: 'center', justifyContent: 'center',
+        },
+        ring === 'win' && { borderWidth: 2.5, borderColor: color.win },
+        ring === 'court' && { borderWidth: 2.5, borderColor: color.court },
+      ]}
+    >
+      <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: size * 0.36 }}>
+        {initials}
+      </Text>
+    </View>
+  );
+}
+
+export function Card({ children, railColor }: { children: React.ReactNode; railColor?: string }) {
+  return (
+    <View style={[st2.card, shadow.card, railColor ? { borderStartWidth: 3, borderStartColor: railColor } : null]}>
+      {children}
+    </View>
+  );
+}
+
+export function RoleChip({ kind }: { kind: 'player' | 'org' | 'club' }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const org = kind !== 'player';
+  return (
+    <View style={[st2.role, org && st2.roleOrg]}>
+      <Text style={[st2.roleText, { fontFamily: f.bodyBold }, org && st2.roleTextOrg]}>
+        {t(kind === 'player' ? 'role_player' : kind === 'org' ? 'role_org' : 'role_club')}
+      </Text>
+    </View>
+  );
+}
+
+export function CtxChip({ label }: { label: string }) {
+  const f = useFonts2();
+  return (
+    <View style={st2.ctx}>
+      <Text numberOfLines={1} style={[st2.ctxText, { fontFamily: f.bodyMed }]}>{label}</Text>
+    </View>
+  );
+}
+
+export function Kicker({ icon, label }: { icon: keyof typeof Feather.glyphMap; label: string }) {
+  const f = useFonts2();
+  return (
+    <View style={st2.kicker}>
+      <Feather name={icon} size={13} color={color.ink3} />
+      <Text style={[st2.kickerText, { fontFamily: f.bodyBold }]}>{label}</Text>
+    </View>
+  );
+}
+
+export function Btn({ label, kind = 'court', onPress }: {
+  label: string; kind?: 'court' | 'ghost' | 'ink'; onPress?: () => void;
+}) {
+  const f = useFonts2();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        st2.btn,
+        kind === 'court' && { backgroundColor: color.court },
+        kind === 'ink' && { backgroundColor: color.ink },
+        kind === 'ghost' && st2.btnGhost,
+        pressed && { transform: [{ scale: 0.98 }] },
+      ]}
+    >
+      <Text style={[st2.btnText, { fontFamily: f.bodyBold }, kind === 'ghost' && { color: color.ink }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function ActionBar({ likes, comments, onShare }: { likes: number; comments?: number; onShare?: () => void }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [liked, setLiked] = React.useState(false);
+  const [disliked, setDisliked] = React.useState(false);
+  return (
+    <View style={st2.actions}>
+      <Pressable style={st2.act} onPress={() => { setLiked(!liked); if (!liked) setDisliked(false); }} hitSlop={6}>
+        <Feather name="thumbs-up" size={16} color={liked ? color.court : color.ink2} />
+        <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, liked && { color: color.court }]}>
+          {fmtNumber(likes + (liked ? 1 : 0))}
+        </Text>
+      </Pressable>
+      <Pressable style={st2.act} onPress={() => { setDisliked(!disliked); if (!disliked) setLiked(false); }} hitSlop={6}>
+        <Feather name="thumbs-down" size={16} color={disliked ? color.loss : color.ink2} />
+      </Pressable>
+      <Pressable style={st2.act} hitSlop={6}>
+        <Feather name="message-circle" size={16} color={color.ink2} />
+        {comments != null && (
+          <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }]}>{fmtNumber(comments)}</Text>
+        )}
+      </Pressable>
+      <View style={{ flex: 1 }} />
+      <Pressable style={st2.act} onPress={onShare} hitSlop={6}>
+        <Feather name="share" size={16} color={color.ink2} />
+        <Text style={[st2.actText, { fontFamily: f.bodyMed }]}>{t('share')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+import { fmtNum as fmtNumber } from '@/i18n';
+
+const st2 = StyleSheet.create({
+  card: {
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.card, marginBottom: space.md, overflow: 'hidden',
+  },
+  role: {
+    backgroundColor: color.courtSoft, borderRadius: radius.tag,
+    paddingVertical: 2.5, paddingHorizontal: 6, marginStart: 6, alignSelf: 'center',
+  },
+  roleOrg: { backgroundColor: color.amberSoft },
+  roleText: { fontSize: 9, color: color.court, textTransform: 'uppercase', letterSpacing: 0.6 },
+  roleTextOrg: { color: color.amber },
+  ctx: {
+    backgroundColor: color.courtSoft, borderRadius: radius.chip,
+    paddingVertical: 5, paddingHorizontal: 10, maxWidth: 132,
+  },
+  ctxText: { fontSize: 11, color: color.court, writingDirection: 'ltr' },
+  kicker: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: space.md + 2, paddingTop: space.md,
+  },
+  kickerText: { fontSize: 10.5, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.9 },
+  btn: {
+    flex: 1, borderRadius: radius.btn, paddingVertical: 12, paddingHorizontal: 8,
+    minHeight: 44, alignItems: 'center', justifyContent: 'center',
+  },
+  btnGhost: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line },
+  btnText: { fontSize: 13, color: color.white, textAlign: 'center' },
+  actions: {
+    flexDirection: 'row', alignItems: 'center', gap: 2,
+    borderTopWidth: 1, borderTopColor: color.line,
+    paddingVertical: 6, paddingHorizontal: 8, marginTop: space.md,
+  },
+  act: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10 },
+  actText: { fontSize: 12, color: color.ink2 },
+});
+
+/* ================================================================
+   Stage 3 appends — segmented control
+   ================================================================ */
+export function SegmentedControl({ segments, active, onChange }: {
+  segments: Array<{ key: string; label: string }>; active: string; onChange: (key: string) => void;
+}) {
+  const f = useFonts2();
+  return (
+    <View style={st3.wrap}>
+      {segments.map((s) => {
+        const on = s.key === active;
+        return (
+          <Pressable key={s.key} onPress={() => onChange(s.key)} style={[st3.seg, on && st3.segOn]} hitSlop={4}>
+            <Text numberOfLines={1} style={[st3.segText, { fontFamily: f.bodyBold }, on && st3.segTextOn]}>
+              {s.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const st3 = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row', backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.chip, padding: 3, marginBottom: space.md,
+  },
+  seg: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: radius.chip - 3 },
+  segOn: { backgroundColor: color.ink },
+  segText: { fontSize: 12, color: color.ink2 },
+  segTextOn: { color: color.white },
+});
