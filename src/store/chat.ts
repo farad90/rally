@@ -10,6 +10,7 @@
  * what creates the dm) — that pre-accept state lives in pendingChallenges.
  */
 import { create } from 'zustand';
+import { MatchFormat, PartnerRequest, SportId } from '@/types/engine';
 
 export interface Opponent {
   id: string;
@@ -32,6 +33,22 @@ export const OPPONENTS: Opponent[] = [
 
 export function findOpponent(id: string): Opponent | undefined {
   return OPPONENTS.find((o) => o.id === id);
+}
+
+/**
+ * Contact registry — Stage 5 addition. Ladder challenge dms resolve the
+ * other party via findOpponent (unchanged, existing behavior). Coach dms
+ * and Partner Finder groups involve people who aren't ladder OPPONENTS
+ * (e.g. a coach), so explore.tsx registers them here once at module
+ * load; findPerson checks both. Additive only — nothing above changes.
+ */
+export interface Contact { id: string; name: string; initials: string; tone: string; }
+const EXTRA_CONTACTS: Record<string, Contact> = {};
+export function registerContacts(contacts: Contact[]) {
+  contacts.forEach((c) => { EXTRA_CONTACTS[c.id] = c; });
+}
+export function findPerson(id: string): Contact | undefined {
+  return OPPONENTS.find((o) => o.id === id) ?? EXTRA_CONTACTS[id];
 }
 
 export interface Venue { id: string; name: string; courts: string[]; }
@@ -66,13 +83,18 @@ export interface PendingChallenge {
 
 export type ConversationType = 'dm' | 'group' | 'competition' | 'club' | 'event' | 'marketplace-thread';
 
-/** v2 doc §6.1: Conversation { type, members, contextRef?, policy }. This
- *  mock only ever creates 1:1 dm threads, so memberIds is just [opponentId]
- *  (the current user is implicit — every screen already renders "you"). */
+/** v2 doc §6.1: Conversation { type, members, contextRef?, policy }.
+ *  Ladder-challenge/ad-hoc-match dms set `opponentId` (unchanged,
+ *  existing behavior, resolved via findOpponent). Stage 5 adds group
+ *  conversations (Partner Finder acceptance) which set `memberIds`
+ *  instead (resolved via findPerson) and an optional `contextRef` for
+ *  what the group is about. */
 export interface Conversation {
   id: string;
   type: ConversationType;
-  opponentId: string;
+  opponentId?: string;
+  memberIds?: string[];
+  contextRef?: { type: string; id: string; name: string };
   createdAt: number;
 }
 
@@ -90,7 +112,12 @@ export interface ScoreSubmission {
   youWon: boolean;
 }
 
-export type MessageKind = 'schedule_proposal' | 'score_submission';
+/** A quiet system line (e.g. "Group created for your padel match") —
+ *  stores a translation key + params, never a frozen rendered string,
+ *  so it re-localizes if the viewer's language changes later. */
+export interface SystemMessage { key: string; params?: Record<string, unknown>; }
+
+export type MessageKind = 'schedule_proposal' | 'score_submission' | 'system';
 
 export interface Message {
   id: string;
@@ -99,6 +126,7 @@ export interface Message {
   createdAt: number;
   schedule?: ScheduleProposal;
   score?: ScoreSubmission;
+  system?: SystemMessage;
 }
 
 export function latestMessage(messages: Message[], conversationId: string): Message | undefined {
@@ -107,10 +135,17 @@ export function latestMessage(messages: Message[], conversationId: string): Mess
     .sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
+const SEED_PARTNER_REQUESTS: PartnerRequest[] = [
+  { id: 'pr1', creatorId: 'p6', sport: 'tennis', levelMin: 4, levelMax: 5, dayOffset: 2, hour: 18, venueId: 'v1', format: 'singles', playersNeeded: 1, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
+  { id: 'pr2', creatorId: 'p3', sport: 'padel', levelMin: 3, levelMax: 4, dayOffset: 1, hour: 9, venueId: 'v3', format: 'doubles', playersNeeded: 2, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
+  { id: 'pr3', creatorId: 'p7', sport: 'padel', levelMin: 2.5, levelMax: 3.5, dayOffset: 4, hour: 17, venueId: 'v2', format: 'doubles', playersNeeded: 1, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
+];
+
 interface ChatState {
   pendingChallenges: PendingChallenge[];
   conversations: Conversation[];
   messages: Message[];
+  partnerRequests: PartnerRequest[];
 
   createChallenge: (opponentId: string) => string;
   respondToChallenge: (id: string, accepted: boolean) => void;
@@ -121,6 +156,19 @@ interface ChatState {
   postScore: (conversationId: string, sets: SetScore[]) => void;
   reportAdHocMatch: (opponentId: string, sets: SetScore[]) => string;
   confirmScore: (conversationId: string, messageId: string) => void;
+
+  /** Plain dm, no gate (coach doc §5: "Contact coach... opens/reuses a dm"). */
+  openOrCreateDm: (contact: Contact) => string;
+
+  createPartnerRequest: (data: {
+    sport: SportId; levelMin: number; levelMax: number; dayOffset: number; hour: number;
+    venueId: string; format: MatchFormat; playersNeeded: number;
+  }) => string;
+  applyToPartnerRequest: (requestId: string) => void;
+  /** Accepting the last needed applicant fills the request and
+   *  auto-creates the group conversation + a system line (v2 doc §5,
+   *  coach doc §5's structured-message pattern) + a calendar-entry stub. */
+  acceptApplicant: (requestId: string, applicantId: string) => void;
 }
 
 function scoreToWin(sets: SetScore[]): boolean {
@@ -131,6 +179,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pendingChallenges: [],
   conversations: [],
   messages: [],
+  partnerRequests: SEED_PARTNER_REQUESTS,
 
   createChallenge: (opponentId) => {
     const id = `pc_${Date.now()}`;
@@ -214,6 +263,70 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ? { ...m, score: { ...m.score, status: 'confirmed' } }
           : m
       ),
+    }));
+  },
+
+  openOrCreateDm: (contact) => {
+    registerContacts([contact]);
+    const existing = get().conversations.find((c) => c.type === 'dm' && c.opponentId === contact.id);
+    if (existing) return existing.id;
+    const conversationId = `conv_${Date.now()}`;
+    set((s) => ({
+      conversations: [{ id: conversationId, type: 'dm', opponentId: contact.id, createdAt: Date.now() }, ...s.conversations],
+    }));
+    return conversationId;
+  },
+
+  createPartnerRequest: (data) => {
+    const id = `pr_${Date.now()}`;
+    set((s) => ({
+      partnerRequests: [
+        { id, creatorId: 'me', applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now(), ...data },
+        ...s.partnerRequests,
+      ],
+    }));
+    return id;
+  },
+
+  applyToPartnerRequest: (requestId) => {
+    set((s) => ({
+      partnerRequests: s.partnerRequests.map((r) =>
+        r.id === requestId && !r.applicantIds.includes('me')
+          ? { ...r, applicantIds: [...r.applicantIds, 'me'] }
+          : r
+      ),
+    }));
+  },
+
+  acceptApplicant: (requestId, applicantId) => {
+    const request = get().partnerRequests.find((r) => r.id === requestId);
+    if (!request) return;
+    const acceptedIds = [...request.acceptedIds, applicantId];
+    const filled = acceptedIds.length >= request.playersNeeded;
+
+    set((s) => ({
+      partnerRequests: s.partnerRequests.map((r) =>
+        r.id === requestId ? { ...r, acceptedIds, status: filled ? 'filled' : 'open', calendarAdded: filled || r.calendarAdded } : r
+      ),
+    }));
+
+    if (!filled) return;
+
+    const memberIds = Array.from(new Set([request.creatorId, ...acceptedIds])).filter((id) => id !== 'me');
+    const conversationId = `conv_${Date.now()}`;
+    const messageId = `msg_${Date.now()}`;
+    set((s) => ({
+      conversations: [
+        {
+          id: conversationId, type: 'group', memberIds, createdAt: Date.now(),
+          contextRef: { type: 'partner_request', id: requestId, name: '' },
+        },
+        ...s.conversations,
+      ],
+      messages: [
+        ...s.messages,
+        { id: messageId, conversationId, kind: 'system', createdAt: Date.now(), system: { key: 'partner_group_created' } },
+      ],
     }));
   },
 }));

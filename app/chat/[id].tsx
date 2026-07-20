@@ -1,17 +1,21 @@
 /**
  * Chat thread — v2 §6.3: scheduling and score confirmation happen here as
  * structured messages, not standalone screens. Opened from the Messages
- * inbox or directly from a feed activity card.
+ * inbox or directly from a feed activity card. Stage 5 addition: group
+ * threads (Partner Finder acceptance) render a joined-names header and
+ * support the 'system' message kind — no new machinery, same bubbles.
  */
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar, useFonts2 } from '@/components/ui';
-import { ScheduleBubble, ScoreBubble } from '@/components/chat';
+import { ScheduleBubble, ScoreBubble, SystemBubble } from '@/components/chat';
 import { color, space } from '@/theme/tokens';
-import { findOpponent, useChatStore } from '@/store/chat';
+import { findPerson, useChatStore } from '@/store/chat';
 
 export default function ChatThread() {
+  const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,7 +24,14 @@ export default function ChatThread() {
   const confirmScore = useChatStore((s) => s.confirmScore);
 
   if (!conversation) return null;
-  const opponent = findOpponent(conversation.opponentId)!;
+
+  const isGroup = !!conversation.memberIds;
+  const members = isGroup
+    ? conversation.memberIds!.map((mid) => findPerson(mid)).filter((p): p is NonNullable<typeof p> => !!p)
+    : [];
+  const contact = isGroup ? undefined : findPerson(conversation.opponentId!)!;
+  const headerName = isGroup ? members.map((m) => m.name).join(', ') : contact!.name;
+
   const sorted = allMessages
     .filter((m) => m.conversationId === id)
     .sort((a, b) => a.createdAt - b.createdAt);
@@ -29,12 +40,28 @@ export default function ChatThread() {
     <View style={s.sheet}>
       <View style={s.handle} />
       <View style={s.header}>
-        <Avatar initials={opponent.initials} tone={opponent.tone} size={40} />
-        <Text style={[s.headerName, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
+        {isGroup ? (
+          <View style={s.groupAvatars}>
+            {members.slice(0, 3).map((m, i) => (
+              <View key={m.id} style={[i > 0 && s.groupAvatarOverlap]}>
+                <Avatar initials={m.initials} tone={m.tone} size={36} />
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Avatar initials={contact!.initials} tone={contact!.tone} size={40} />
+        )}
+        <Text numberOfLines={1} style={[s.headerName, { fontFamily: f.bodyBold }]}>{headerName}</Text>
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
+        {sorted.length === 0 ? (
+          <Text style={[s.emptyText, { fontFamily: f.body }]}>{t('chat_empty')}</Text>
+        ) : null}
         {sorted.map((message) => {
+          if (message.kind === 'system') {
+            return <SystemBubble key={message.id} message={message} />;
+          }
           if (message.kind === 'schedule_proposal') {
             return (
               <View key={message.id} style={s.bubbleWrap}>
@@ -50,7 +77,7 @@ export default function ChatThread() {
             <View key={message.id} style={s.bubbleWrap}>
               <ScoreBubble
                 message={message}
-                opponent={opponent}
+                opponent={contact!}
                 onConfirm={() => confirmScore(id, message.id)}
               />
             </View>
@@ -65,6 +92,9 @@ const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
-  headerName: { fontSize: 17, color: color.ink },
+  headerName: { fontSize: 17, color: color.ink, flexShrink: 1 },
+  groupAvatars: { flexDirection: 'row' },
+  groupAvatarOverlap: { marginStart: -10, borderWidth: 2, borderColor: color.paper, borderRadius: 20 },
   bubbleWrap: { marginBottom: space.sm },
+  emptyText: { fontSize: 13, color: color.ink2, textAlign: 'center', marginTop: space.xl },
 });

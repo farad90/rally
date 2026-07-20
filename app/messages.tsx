@@ -10,7 +10,7 @@ import { useRouter } from 'expo-router';
 import { ConversationRow } from '@/components/chat';
 import { useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
-import { findOpponent, latestMessage, useChatStore } from '@/store/chat';
+import { findPerson, latestMessage, useChatStore } from '@/store/chat';
 
 export default function Messages() {
   const { t } = useTranslation();
@@ -36,11 +36,24 @@ export default function Messages() {
           data={sorted}
           keyExtractor={(c) => c.id}
           renderItem={({ item }) => {
-            const opponent = findOpponent(item.opponentId)!;
             const message = latestMessage(messages, item.id);
+            let title: string; let initials: string; let tone: string;
+            if (item.memberIds) {
+              const members = item.memberIds.map((id) => findPerson(id)).filter((p): p is NonNullable<typeof p> => !!p);
+              title = members.map((m) => m.name).join(', ');
+              initials = 'GR';
+              tone = 'a2';
+            } else {
+              const contact = findPerson(item.opponentId!)!;
+              title = contact.name;
+              initials = contact.initials;
+              tone = contact.tone;
+            }
             return (
               <ConversationRow
-                opponent={opponent}
+                title={title}
+                initials={initials}
+                tone={tone}
                 message={message}
                 onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
               />

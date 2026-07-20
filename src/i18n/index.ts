@@ -142,6 +142,7 @@ const resources = {
     create_competition: 'Start a competition', create_competition_sub: 'Create a ladder, tournament, or league from a template',
     create_partner_request: 'Find a partner', create_partner_request_sub: 'Post a request for a hitting partner or doubles partner',
     create_listing: 'Sell equipment', create_listing_sub: 'List a racket, shoes, or other gear in the marketplace',
+    chat_empty: 'No messages yet', partner_group_created: 'Group created for your match',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -250,6 +251,7 @@ const resources = {
     create_competition: 'ایجاد مسابقه', create_competition_sub: 'یک نردبان، تورنمنت یا لیگ از روی یک قالب بساز',
     create_partner_request: 'پیدا کردن هم‌بازی', create_partner_request_sub: 'درخواستی برای یار تمرینی یا هم‌بازی دوبل ثبت کن',
     create_listing: 'فروش تجهیزات', create_listing_sub: 'راکت، کفش یا سایر وسایل رو در بازارچه ثبت کن',
+    chat_empty: 'هنوز پیامی نیست', partner_group_created: 'گروه برای بازی شما ساخته شد',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -358,6 +360,7 @@ const resources = {
     create_competition: 'إنشاء مسابقة', create_competition_sub: 'أنشئ سلمًا أو بطولة أو دوريًا من قالب جاهز',
     create_partner_request: 'ابحث عن شريك', create_partner_request_sub: 'انشر طلبًا للبحث عن شريك تدريب أو شريك زوجي',
     create_listing: 'بيع معدات', create_listing_sub: 'أدرج مضربًا أو حذاءً أو معدات أخرى في السوق',
+    chat_empty: 'لا توجد رسائل بعد', partner_group_created: 'تم إنشاء مجموعة لمباراتك',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -466,6 +469,7 @@ const resources = {
     create_competition: 'Yarışma oluştur', create_competition_sub: 'Bir şablondan merdiven, turnuva veya lig oluştur',
     create_partner_request: 'Partner bul', create_partner_request_sub: 'Antrenman veya çiftler partneri için ilan ver',
     create_listing: 'Ekipman sat', create_listing_sub: 'Raket, ayakkabı veya diğer ekipmanları pazar yerinde listele',
+    chat_empty: 'Henüz mesaj yok', partner_group_created: 'Maçın için grup oluşturuldu',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -574,6 +578,7 @@ const resources = {
     create_competition: 'Wettbewerb erstellen', create_competition_sub: 'Erstelle eine Rangliste, ein Turnier oder eine Liga aus einer Vorlage',
     create_partner_request: 'Partner finden', create_partner_request_sub: 'Suche einen Trainingspartner oder Doppelpartner',
     create_listing: 'Ausrüstung verkaufen', create_listing_sub: 'Biete Schläger, Schuhe oder andere Ausrüstung im Marktplatz an',
+    chat_empty: 'Noch keine Nachrichten', partner_group_created: 'Gruppe für dein Match erstellt',
   }},
 } as const;
 

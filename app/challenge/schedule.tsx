@@ -23,7 +23,7 @@ export default function ScheduleMatch() {
   const conversation = useChatStore((s) => s.conversations.find((c) => c.id === conversationId));
   const proposeSchedule = useChatStore((s) => s.proposeSchedule);
   const hasConflict = useChatStore((s) => s.hasConflict);
-  const opponent = conversation ? findOpponent(conversation.opponentId) : undefined;
+  const opponent = conversation ? findOpponent(conversation.opponentId!) : undefined;
 
   const [dayOffset, setDayOffset] = useState<number | null>(null);
   const [hour, setHour] = useState<number | null>(null);

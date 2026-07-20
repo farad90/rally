@@ -10,13 +10,14 @@ import { Feather } from '@expo/vector-icons';
 import { Avatar, Btn, Card, Kicker, LtrRow, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, fmtRel } from '@/i18n';
-import { Message, Opponent, VENUES, slotDate } from '@/store/chat';
+import { Contact, Message, VENUES, slotDate } from '@/store/chat';
 
 /* ------------------------------------------------------------------ */
 /* Inbox row                                                            */
 /* ------------------------------------------------------------------ */
 export function conversationPreview(t: (k: string, opts?: Record<string, unknown>) => string, message: Message | undefined): string {
   if (!message) return '';
+  if (message.kind === 'system') return t(message.system!.key, message.system!.params);
   if (message.kind === 'schedule_proposal') {
     if (message.schedule?.status === 'accepted') {
       const date = slotDate(message.schedule.dayOffset!, message.schedule.hour!);
@@ -32,16 +33,20 @@ export function conversationPreview(t: (k: string, opts?: Record<string, unknown
   return t('preview_pending_score');
 }
 
-export function ConversationRow({ opponent, message, onPress }: {
-  opponent: Opponent; message: Message | undefined; onPress: () => void;
+/** title/initials/tone are precomputed by the caller — a single dm just
+ *  forwards the other person's contact info, a group joins member names
+ *  (Stage 5 addition, see messages.tsx). Keeps this primitive ignorant
+ *  of dm-vs-group. */
+export function ConversationRow({ title, initials, tone, message, onPress }: {
+  title: string; initials: string; tone: string; message: Message | undefined; onPress: () => void;
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
   return (
     <Pressable onPress={onPress} style={st.row}>
-      <Avatar initials={opponent.initials} tone={opponent.tone} size={44} />
+      <Avatar initials={initials} tone={tone} size={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
+        <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{title}</Text>
         <Text numberOfLines={1} style={[st.rowPreview, { fontFamily: f.body }]}>
           {conversationPreview(t, message)}
         </Text>
@@ -105,7 +110,7 @@ export function ScheduleBubble({ message, onProposeTime, onReportScore }: {
 /* Score submission bubble                                              */
 /* ------------------------------------------------------------------ */
 export function ScoreBubble({ message, opponent, onConfirm }: {
-  message: Message; opponent: Opponent; onConfirm: () => void;
+  message: Message; opponent: Contact; onConfirm: () => void;
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
@@ -153,6 +158,20 @@ export function ScoreBubble({ message, opponent, onConfirm }: {
 }
 
 /* ------------------------------------------------------------------ */
+/* System message — quiet one-line notices (v2.1 §5: e.g. a group being */
+/* created, a relationship ending). Stores a key+params, not raw text.  */
+/* ------------------------------------------------------------------ */
+export function SystemBubble({ message }: { message: Message }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <View style={st.systemRow}>
+      <Text style={[st.systemText, { fontFamily: f.body }]}>{t(message.system!.key, message.system!.params)}</Text>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
   rowName: { fontSize: 14, color: color.ink },
@@ -175,4 +194,7 @@ const st = StyleSheet.create({
 
   pendingStrip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: color.amberSoft, borderRadius: radius.module, padding: space.sm + 2 },
   pulse: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.amber },
+
+  systemRow: { alignItems: 'center', paddingVertical: space.sm },
+  systemText: { fontSize: 11.5, color: color.ink3, textAlign: 'center' },
 });

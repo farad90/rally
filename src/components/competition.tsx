@@ -67,7 +67,7 @@ function NeedsYou() {
         <Card>
           <View style={{ padding: space.md, gap: space.md }}>
             {needsSchedule.map((conversation, i) => {
-              const opponent = findOpponent(conversation.opponentId)!;
+              const opponent = findOpponent(conversation.opponentId!)!;
               return (
                 <View key={conversation.id} style={[st.needsRow, i > 0 && st.needsRowDivider]}>
                   <View style={[st.pulse, { backgroundColor: color.amber }]} />

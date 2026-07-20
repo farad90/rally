@@ -480,7 +480,7 @@ function ConversationCard({ conversation }: { conversation: Conversation }) {
   const f = useFonts2();
   const router = useRouter();
   const messages = useChatStore((s) => s.messages);
-  const opponent = findOpponent(conversation.opponentId)!;
+  const opponent = findOpponent(conversation.opponentId!)!;
   const message = latestMessage(messages, conversation.id);
   const openThread = () => router.push({ pathname: '/chat/[id]', params: { id: conversation.id } });
 
@@ -642,10 +642,20 @@ export function Feed({ header }: { header?: React.ReactElement }) {
   const { i18n } = useTranslation();
   const pendingChallenges = useChatStore((s) => s.pendingChallenges);
   const conversations = useChatStore((s) => s.conversations);
+  const messages = useChatStore((s) => s.messages);
+
+  // Only ladder-challenge/ad-hoc-match dms belong on the Home feed as
+  // activity cards — coach dms and Partner Finder groups (Stage 5) are
+  // real conversations but not part of this lifecycle, so they're
+  // excluded here by checking the kind of their latest message.
+  const matchConversations = conversations.filter((c) => {
+    const m = latestMessage(messages, c.id);
+    return m?.kind === 'schedule_proposal' || m?.kind === 'score_submission';
+  });
 
   const data: ListRow[] = [
     ...pendingChallenges.map((pending): ListRow => ({ rowId: pending.id, dynamic: 'pending', pending })),
-    ...conversations.map((conversation): ListRow => ({ rowId: conversation.id, dynamic: 'conversation', conversation })),
+    ...matchConversations.map((conversation): ListRow => ({ rowId: conversation.id, dynamic: 'conversation', conversation })),
     ...FEED.map((f): ListRow => ({ rowId: f.id, dynamic: false, kind: f.kind })),
   ];
 
