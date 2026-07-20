@@ -8,8 +8,9 @@ import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Btn, useFonts2 } from '@/components/ui';
+import { COMPETITION } from '@/components/feed';
 import { color, radius, space } from '@/theme/tokens';
-import { findOpponent, LADDER_NAME, useActivityStore } from '@/store/activity';
+import { findOpponent, useActivityStore } from '@/store/activity';
 
 export default function ConfirmChallenge() {
   const { t } = useTranslation();
@@ -43,7 +44,7 @@ export default function ConfirmChallenge() {
 
       <View style={s.ctxRow}>
         <Feather name="bar-chart-2" size={14} color={color.court} />
-        <Text style={[s.ctxText, { fontFamily: f.bodyMed }]}>{LADDER_NAME}</Text>
+        <Text style={[s.ctxText, { fontFamily: f.bodyMed }]}>{COMPETITION.name}</Text>
       </View>
 
       <View style={{ marginTop: space.xl }}>

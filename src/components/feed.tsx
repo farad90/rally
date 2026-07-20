@@ -17,9 +17,12 @@ import { fmtDate, fmtNum, fmtRel } from '@/i18n';
 import { ActivityItem, VENUES, findOpponent, slotDate, useActivityStore } from '@/store/activity';
 
 /* ------------------------------------------------------------------ */
-/* Mock data — names/venues/ladder titles are UGC → never localized.   */
+/* Mock data — names/venues/competition titles are UGC → never localized. */
 /* ------------------------------------------------------------------ */
-const LADDER = 'Metro Singles Ladder';
+/** v2: a stand-in for a real CompetitionConfig ref (src/types/engine.ts).
+ *  Single source of truth — ladder.tsx and store/activity.ts both import
+ *  this instead of holding their own copy of the name. */
+export const COMPETITION = { id: 'c1', name: 'Metro Singles Ladder', type: 'ladder' as const };
 
 type FeedItem =
   | { id: string; kind: 'match' }
@@ -89,7 +92,7 @@ function MatchResultCard() {
   return (
     <Card>
       <Head initials="LK" tone="a2" title="Lena Kovač" role="player"
-        meta={`${fmtRel(-2, 'hour')} · Riverside Racket Club`} ctx={LADDER} />
+        meta={`${fmtRel(-2, 'hour')} · Riverside Racket Club`} ctx={COMPETITION.name} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={[st.side, st.sideWin]}>
@@ -154,7 +157,7 @@ function ChallengeCard() {
     <Card>
       <Kicker icon="zap" label={t('kicker_challenge')} />
       <Head title={t('challenge_line', { a: 'Aisha Rahman', b: 'Sam Ortiz' })}
-        meta={`${fmtRel(-38, 'minute')} · ${LADDER}`} />
+        meta={`${fmtRel(-38, 'minute')} · ${COMPETITION.name}`} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
           <View style={st.duelP}>
@@ -226,7 +229,7 @@ function ScheduledCard() {
   return (
     <Card>
       <Kicker icon="calendar" label={t('kicker_scheduled')} />
-      <Head title="Marco Ruiz — Elif Aydın" meta={`${LADDER} · Court 2, Club Pinehurst`} ctx={LADDER} />
+      <Head title="Marco Ruiz — Elif Aydın" meta={`${COMPETITION.name} · Court 2, Club Pinehurst`} ctx={COMPETITION.name} />
       <View style={st.body}>
         <View style={st.fixture}>
           <View style={st.fixtureTop}>
@@ -346,7 +349,7 @@ function PollCard() {
   return (
     <Card>
       <Head initials="MO" tone="a1" role="org" title="Metro Ladder Admins"
-        meta={`${fmtRel(-1, 'day')} · ${t('poll_meta')}`} ctx={LADDER} />
+        meta={`${fmtRel(-1, 'day')} · ${t('poll_meta')}`} ctx={COMPETITION.name} />
       <View style={st.body}>
         {/* Poll question is UGC — stays in its original language */}
         <Text style={[st.pollQ, { fontFamily: f.bodyBold }]}>
@@ -441,7 +444,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
       <Card>
         <Kicker icon="zap" label={t('kicker_challenge')} />
         <Head title={t('you_challenged_line', { name: opponent.name })}
-          meta={`${fmtRel(0, 'minute')} · ${LADDER}`} />
+          meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
         <View style={st.body}>
           <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
             <View style={st.duelP}>
@@ -474,7 +477,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
       <Card>
         <Head initials={opponent.initials} tone={opponent.tone} role="player"
           title={t('accepted_line', { a: opponent.name, b: t('you_tag') })}
-          meta={`${fmtRel(0, 'minute')} · ${LADDER}`} />
+          meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
         <View style={st.body}>
           <View style={st.strip}>
             <View style={[st.pulse, { backgroundColor: color.amber }]} />
@@ -494,7 +497,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
     return (
       <Card>
         <Kicker icon="calendar" label={t('kicker_scheduled')} />
-        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${LADDER} · ${item.court}, ${venue.name}`} ctx={LADDER} />
+        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${COMPETITION.name} · ${item.court}, ${venue.name}`} ctx={COMPETITION.name} />
         <View style={st.body}>
           <View style={st.fixture}>
             <View style={st.fixtureTop}>
@@ -527,7 +530,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
       <Card>
         <Head initials={opponent.initials} tone={opponent.tone} role="player"
           title={`${t('you_tag')} — ${opponent.name}`}
-          meta={`${fmtRel(0, 'minute')} · ${LADDER}`} />
+          meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
         <View style={st.body}>
           <LtrRow style={{ justifyContent: 'center', gap: 6 }}>
             {item.sets.map((s, i) => (
@@ -561,7 +564,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
   return (
     <Card>
       <Head initials={winInitials} tone={winTone} title={`${t('you_tag')} — ${opponent.name}`} role="player"
-        meta={`${fmtRel(0, 'minute')} · ${LADDER}`} ctx={LADDER} />
+        meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} ctx={COMPETITION.name} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={[st.side, st.sideWin]}>

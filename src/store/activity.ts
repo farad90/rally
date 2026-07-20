@@ -6,8 +6,6 @@
  */
 import { create } from 'zustand';
 
-export const LADDER_NAME = 'Metro Singles Ladder';
-
 export interface Opponent {
   id: string;
   name: string;

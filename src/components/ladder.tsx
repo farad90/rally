@@ -10,13 +10,13 @@ import { useTranslation } from 'react-i18next';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Card, LtrRow, SegmentedControl, StagePlaceholder, useFonts2 } from '@/components/ui';
+import { COMPETITION } from '@/components/feed';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
 
 /* ------------------------------------------------------------------ */
 /* Mock data — ladder/player/venue names are UGC → never localized.    */
 /* ------------------------------------------------------------------ */
-const LADDER_NAME = 'Metro Singles Ladder';
 const PLAYER_COUNT = 128;
 
 type Movement = { dir: 'up' | 'down' | 'flat'; n: number };
@@ -112,7 +112,7 @@ function LadderHero() {
     <Card>
       <View style={st.heroTop}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[st.heroTitle, { fontFamily: f.display }]} numberOfLines={2}>{LADDER_NAME}</Text>
+          <Text style={[st.heroTitle, { fontFamily: f.display }]} numberOfLines={2}>{COMPETITION.name}</Text>
           <Text style={[st.heroMeta, { fontFamily: f.body }]}>
             {t('sport_tennis')} · {t('season_summer', { year: fmtNum(2026, { useGrouping: false }) })} · {t('players_count', { n: fmtNum(PLAYER_COUNT) })}
           </Text>
