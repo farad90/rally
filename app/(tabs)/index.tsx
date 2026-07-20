@@ -16,7 +16,7 @@ export default function Home() {
   const [active, setActive] = useState<string>('chip_all');
   return (
     <View style={{ flex: 1, backgroundColor: color.paper }}>
-      <TopBar onBell={() => router.push('/alerts')} />
+      <TopBar onAvatar={() => router.push('/account')} onMessages={() => router.push('/messages')} unread />
       <Feed
         header={
           <ChipRow>

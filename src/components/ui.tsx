@@ -30,26 +30,26 @@ export function ScreenTitle({ children }: { children: string }) {
   return <Text style={[styles.screenTitle, { fontFamily: f.display }]}>{children}</Text>;
 }
 
-/* ---------- Top bar: wordmark · scope pill · bell ---------- */
-export function TopBar({ onBell }: { onBell?: () => void }) {
+/* ---------- Top bar: avatar · wordmark · messages (v2 IA) ---------- */
+export function TopBar({ onAvatar, onMessages, unread = false }: {
+  onAvatar?: () => void; onMessages?: () => void; unread?: boolean;
+}) {
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
-  const f = useFonts2();
   return (
     <View style={[styles.topbar, { paddingTop: insets.top + space.sm }]}>
-      {/* Brand wordmark: always Latin Archivo, never localized */}
-      <View style={styles.wordmarkRow}>
-        <Text style={styles.wordmark}>Rally</Text>
-        <View style={styles.ballDot} />
+      <Pressable style={[styles.avatarBtn, shadow.card]} onPress={onAvatar} hitSlop={8}>
+        <Avatar initials="ME" tone="a1" size={32} />
+      </Pressable>
+      <View style={styles.wordmarkWrap}>
+        {/* Brand wordmark: always Latin Archivo, never localized */}
+        <View style={styles.wordmarkRow}>
+          <Text style={styles.wordmark}>Rally</Text>
+          <View style={styles.ballDot} />
+        </View>
       </View>
-      <View style={styles.scopeWrap}>
-        <Pressable style={[styles.scope, shadow.card]}>
-          <Text style={[styles.scopeText, { fontFamily: f.bodyMed }]}>{t('scope_all')}</Text>
-          <Feather name="chevron-down" size={14} color={color.ink2} />
-        </Pressable>
-      </View>
-      <Pressable style={[styles.iconBtn, shadow.card]} onPress={onBell} hitSlop={8}>
-        <Feather name="bell" size={17} color={color.ink} />
+      <Pressable style={[styles.iconBtn, shadow.card]} onPress={onMessages} hitSlop={8}>
+        <Feather name="message-circle" size={17} color={color.ink} />
+        {unread ? <View style={styles.msgBadge} /> : null}
       </Pressable>
     </View>
   );
@@ -99,16 +99,18 @@ const styles = StyleSheet.create({
     width: 9, height: 9, borderRadius: 5, backgroundColor: color.ball,
     borderWidth: 2, borderColor: color.ink, marginStart: 3, marginBottom: 4,
   },
-  scopeWrap: { flex: 1, alignItems: 'center' },
-  scope: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
-    borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 12,
+  wordmarkWrap: { flex: 1, alignItems: 'center' },
+  avatarBtn: {
+    width: 38, height: 38, borderRadius: 19, backgroundColor: color.card,
+    borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
   },
-  scopeText: { fontSize: 13, color: color.ink },
   iconBtn: {
     width: 38, height: 38, borderRadius: 19, backgroundColor: color.card,
     borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
+  },
+  msgBadge: {
+    position: 'absolute', top: 6, end: 6, width: 8, height: 8, borderRadius: 4,
+    backgroundColor: color.loss, borderWidth: 1.5, borderColor: color.paper,
   },
   chipRow: { gap: space.sm, paddingVertical: space.xs, paddingBottom: space.md },
   chip: {

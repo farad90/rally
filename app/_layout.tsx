@@ -38,6 +38,8 @@ export default function RootLayout() {
       <StatusBar style="dark" backgroundColor="#F3F4F1" />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="messages" options={{ presentation: 'modal' }} />
         <Stack.Screen name="create" options={{ presentation: 'modal' }} />
         <Stack.Screen name="challenge/pick-opponent" options={{ presentation: 'modal' }} />
         <Stack.Screen name="challenge/confirm" options={{ presentation: 'modal' }} />
