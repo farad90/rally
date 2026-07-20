@@ -36,7 +36,6 @@ export const LOCALES: Record<LocaleId, LocaleConfig> = {
 /* ------------------------------------------------------------------ */
 const resources = {
   en: { common: {
-    scope_all: 'All activity',
     chip_all: 'All', chip_ladders: 'My ladders', chip_clubs: 'My clubs',
     chip_conn: 'Connections', chip_tours: 'Tournaments',
     tab_home: 'Home', tab_alerts: 'Alerts', tab_me: 'Me',
@@ -122,9 +121,10 @@ const resources = {
     confirm_schedule: 'Confirm schedule',
     report_score_title: 'Report score vs {name}',
     set_no: 'Set {n}', add_set: 'Add set', submit_score: 'Submit score',
+    /* ---- topbar v2 (account sheet / messages stubs) ---- */
+    messages_title: 'Messages', account_title: 'Account',
   }},
   fa: { common: {
-    scope_all: 'همه فعالیت‌ها',
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
     chip_conn: 'دوستان', chip_tours: 'تورنمنت‌ها',
     tab_home: 'خانه', tab_alerts: 'اعلان‌ها', tab_me: 'من',
@@ -210,9 +210,10 @@ const resources = {
     confirm_schedule: 'تأیید زمان‌بندی',
     report_score_title: 'ثبت نتیجه مقابل {name}',
     set_no: 'ست {n}', add_set: 'افزودن ست', submit_score: 'ثبت نتیجه',
+    /* ---- topbar v2 (account sheet / messages stubs) ---- */
+    messages_title: 'پیام‌ها', account_title: 'حساب کاربری',
   }},
   ar: { common: {
-    scope_all: 'كل الأنشطة',
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
     chip_conn: 'الأصدقاء', chip_tours: 'البطولات',
     tab_home: 'الرئيسية', tab_alerts: 'الإشعارات', tab_me: 'أنا',
@@ -298,9 +299,10 @@ const resources = {
     confirm_schedule: 'تأكيد الموعد',
     report_score_title: 'تسجيل النتيجة ضد {name}',
     set_no: 'المجموعة {n}', add_set: 'إضافة مجموعة', submit_score: 'إرسال النتيجة',
+    /* ---- topbar v2 (account sheet / messages stubs) ---- */
+    messages_title: 'الرسائل', account_title: 'الحساب',
   }},
   tr: { common: {
-    scope_all: 'Tüm etkinlikler',
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
     chip_conn: 'Bağlantılar', chip_tours: 'Turnuvalar',
     tab_home: 'Ana sayfa', tab_alerts: 'Bildirimler', tab_me: 'Ben',
@@ -386,9 +388,10 @@ const resources = {
     confirm_schedule: 'Planı onayla',
     report_score_title: '{name} maçının skorunu bildir',
     set_no: '{n}. set', add_set: 'Set ekle', submit_score: 'Skoru gönder',
+    /* ---- topbar v2 (account sheet / messages stubs) ---- */
+    messages_title: 'Mesajlar', account_title: 'Hesap',
   }},
   de: { common: {
-    scope_all: 'Alle Aktivitäten',
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
     chip_conn: 'Kontakte', chip_tours: 'Turniere',
     tab_home: 'Start', tab_alerts: 'Mitteilungen', tab_me: 'Ich',
@@ -453,6 +456,29 @@ const resources = {
     ach_streak: '5 Siege in Folge', ach_champion: 'Ranglisten-Champion', ach_century: '100 Spiele absolviert',
     ach_early_bird: 'Frühaufsteher', ach_social: 'Geselliger Typ', ach_fairplay: 'Fairplay',
     week_title: 'Diese Woche',
+    /* ---- activity flows (stage 4) ---- */
+    you_challenged_line: 'Du hast {name} gefordert',
+    waiting_response: 'Warten auf Antwort von {name}',
+    sim_accepts: 'Simulation: Gegner nimmt an', sim_declines: 'Simulation: Gegner lehnt ab',
+    schedule_now: 'Match terminieren', report_score_btn: 'Ergebnis melden',
+    waiting_confirm: 'Warten auf Bestätigung des Ergebnisses von {name}',
+    sim_confirm: 'Simulation: Gegner bestätigt',
+    create_title: 'Erstellen',
+    create_report_match: 'Match melden', create_report_match_sub: 'Ergebnis eines bereits gespielten Matches eintragen',
+    create_challenge: 'Jemanden fordern', create_challenge_sub: 'Eine Ranglisten-Forderung senden',
+    create_event: 'Event erstellen', create_event_sub: 'Ein soziales Treffen oder Vereinsevent organisieren',
+    create_poll: 'Umfrage erstellen', create_poll_sub: 'Deiner Rangliste oder deinem Verein eine Frage stellen',
+    pick_opponent_title: 'Gegner auswählen',
+    confirm_challenge_title: 'Deine Forderung bestätigen',
+    send_challenge: 'Forderung senden',
+    schedule_title: 'Termin gegen {name}',
+    pick_day: 'Tag', pick_time: 'Uhrzeit', pick_venue: 'Ort', pick_court: 'Platz',
+    schedule_conflict: 'Dieser Termin ist bereits belegt — wähle eine andere Zeit oder einen anderen Platz',
+    confirm_schedule: 'Termin bestätigen',
+    report_score_title: 'Ergebnis gegen {name} melden',
+    set_no: 'Satz {n}', add_set: 'Satz hinzufügen', submit_score: 'Ergebnis senden',
+    /* ---- topbar v2 (account sheet / messages stubs) ---- */
+    messages_title: 'Nachrichten', account_title: 'Konto',
   }},
 } as const;
 
