@@ -123,6 +123,7 @@ const resources = {
     set_no: 'Set {n}', add_set: 'Add set', submit_score: 'Submit score',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Messages', account_title: 'Account',
+    switch_role_label: 'Switch role',
     /* ---- competitions tab shell (v2) ---- */
     needs_you_title: 'Needs you', needs_you_empty: 'You’re all caught up',
     playing_title: 'Playing',
@@ -220,6 +221,7 @@ const resources = {
     set_no: 'ست {n}', add_set: 'افزودن ست', submit_score: 'ثبت نتیجه',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'پیام‌ها', account_title: 'حساب کاربری',
+    switch_role_label: 'تغییر نقش',
     /* ---- competitions tab shell (v2) ---- */
     needs_you_title: 'نیازمند اقدام شما', needs_you_empty: 'کاری برایت باقی نمانده',
     playing_title: 'در حال بازی',
@@ -317,6 +319,7 @@ const resources = {
     set_no: 'المجموعة {n}', add_set: 'إضافة مجموعة', submit_score: 'إرسال النتيجة',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'الرسائل', account_title: 'الحساب',
+    switch_role_label: 'تبديل الدور',
     /* ---- competitions tab shell (v2) ---- */
     needs_you_title: 'بانتظارك', needs_you_empty: 'لا يوجد ما ينتظرك الآن',
     playing_title: 'أشارك فيها',
@@ -414,6 +417,7 @@ const resources = {
     set_no: '{n}. set', add_set: 'Set ekle', submit_score: 'Skoru gönder',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Mesajlar', account_title: 'Hesap',
+    switch_role_label: 'Rolü değiştir',
     /* ---- competitions tab shell (v2) ---- */
     needs_you_title: 'Senden bekleyenler', needs_you_empty: 'Bekleyen bir şey yok',
     playing_title: 'Oynadıkların',
@@ -511,6 +515,7 @@ const resources = {
     set_no: 'Satz {n}', add_set: 'Satz hinzufügen', submit_score: 'Ergebnis senden',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Nachrichten', account_title: 'Konto',
+    switch_role_label: 'Rolle wechseln',
     /* ---- competitions tab shell (v2) ---- */
     needs_you_title: 'Für dich', needs_you_empty: 'Alles erledigt',
     playing_title: 'Aktive Wettbewerbe',

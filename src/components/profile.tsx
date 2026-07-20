@@ -1,11 +1,13 @@
 /**
- * Rally profile — Stage 3 (Me tab identity). Hero (cover, avatar, bio,
- * sport chips, role switcher, socials), 4-stat grid, achievements rail,
+ * Rally profile — Me tab identity, v2 IA (v2 doc §5.1: Me is the
+ * public-facing profile; role switching moved to the Account sheet
+ * opened from the TopBar avatar, see app/account.tsx). Hero (cover,
+ * avatar, bio, sport chips, socials), 4-stat grid, achievements rail,
  * week strip. Mock data lives in this file (per project workflow).
  * The language switcher stays in app/(tabs)/me.tsx under Settings.
  */
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather, FontAwesome } from '@expo/vector-icons';
 import { Avatar, Card, useFonts2 } from '@/components/ui';
@@ -21,9 +23,6 @@ const AGE = 29;
 const BIO = 'Weekend warrior chasing a top-3 ladder finish. Two-handed backhand, one-handed excuses.';
 const INITIALS = 'YO';
 const AVATAR_TONE = 'a1';
-
-type Role = 'player' | 'org' | 'club';
-const ROLES: Role[] = ['player', 'org', 'club'];
 
 interface SportLevel { sport: 'tennis' | 'padel' | 'pickleball'; level: number; }
 const SPORTS: SportLevel[] = [
@@ -59,31 +58,15 @@ function getWeekDates(): Date[] {
 }
 
 /* ------------------------------------------------------------------ */
-/* Role switcher pill                                                   */
-/* ------------------------------------------------------------------ */
-function RoleSwitcherPill({ role, onPress }: { role: Role; onPress: () => void }) {
-  const { t } = useTranslation();
-  const f = useFonts2();
-  const label = role === 'player' ? t('role_player') : role === 'org' ? t('role_org') : t('role_club');
-  return (
-    <Pressable style={st.rolePill} onPress={onPress} hitSlop={6}>
-      <Text numberOfLines={1} style={[st.rolePillText, { fontFamily: f.bodyBold }]}>{label}</Text>
-      <Feather name="chevron-down" size={13} color={color.white} />
-    </Pressable>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Cover with court-line pattern                                       */
 /* ------------------------------------------------------------------ */
-function Cover({ role, onCycleRole }: { role: Role; onCycleRole: () => void }) {
+function Cover() {
   return (
     <View style={st.cover}>
       <View style={st.coverRing} />
       <View style={st.coverBaseline} />
       <View style={st.coverCenterline} />
       <View style={st.coverServiceBox} />
-      <RoleSwitcherPill role={role} onPress={onCycleRole} />
     </View>
   );
 }
@@ -121,11 +104,9 @@ function SocialButtons() {
 function ProfileHero() {
   const { t } = useTranslation();
   const f = useFonts2();
-  const [roleIdx, setRoleIdx] = useState(0);
-  const role = ROLES[roleIdx];
   return (
     <Card>
-      <Cover role={role} onCycleRole={() => setRoleIdx((i) => (i + 1) % ROLES.length)} />
+      <Cover />
       <View style={st.identity}>
         <View style={st.avatarFrame}>
           <Avatar initials={INITIALS} tone={AVATAR_TONE} size={84} />
@@ -254,14 +235,6 @@ const st = StyleSheet.create({
     position: 'absolute', start: 24, end: 24, bottom: 46, height: 46,
     borderWidth: 2, borderColor: 'rgba(255,255,255,.16)', borderBottomWidth: 0,
   },
-  rolePill: {
-    position: 'absolute', top: space.md, end: space.md,
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(20,26,31,.4)', borderRadius: radius.chip,
-    paddingVertical: 7, paddingHorizontal: 12,
-  },
-  rolePillText: { fontSize: 12, color: color.white },
-
   identity: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   avatarFrame: {
     width: 90, height: 90, borderRadius: 45, backgroundColor: color.card,
