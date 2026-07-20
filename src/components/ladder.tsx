@@ -1,6 +1,9 @@
 /**
- * Rally ladder — Stage 3. Ladder hero, segmented control (Rankings live,
- * Matches/Stats/Calendar are stubs), rank table, and upcoming matches.
+ * Rally LadderView — v2 renderer (v2 doc §2.4: "LadderView (rank rows +
+ * challenge affordances — v1's ladder screen, demoted to a renderer)").
+ * Mock data is modeled in Competition Engine primitives (src/types/engine.ts):
+ * Entry (players), Stage (this ladder), StandingPolicy (position-swap).
+ * Segmented control (Rankings live, Matches/Stats/Calendar are stubs).
  * Mock data lives in this file (per project workflow). New segments/rows
  * get APPENDED here.
  */
@@ -13,54 +16,79 @@ import { Avatar, Card, LtrRow, SegmentedControl, StagePlaceholder, useFonts2 } f
 import { COMPETITION } from '@/components/feed';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
+import { Entry, Fixture, Stage, StandingPolicy } from '@/types/engine';
 
 /* ------------------------------------------------------------------ */
 /* Mock data — ladder/player/venue names are UGC → never localized.    */
+/* Modeled as engine primitives: Entry (who), Stage (this ladder),      */
+/* StandingPolicy (how it's ordered), Fixture (upcoming matches).       */
 /* ------------------------------------------------------------------ */
 const PLAYER_COUNT = 128;
 
 type Movement = { dir: 'up' | 'down' | 'flat'; n: number };
 
-interface RankRow {
+/** What a position-swap StandingPolicy computes for one Entry — not
+ *  itself an engine primitive, but the shape the UI renders. */
+interface LadderStanding {
+  entryId: string;
   rank: number;
   movement: Movement;
-  initials: string;
-  tone: string;
-  name: string;
   wins: number;
   losses: number;
   form: Array<'W' | 'L'>;
   points: number;
-  isYou?: boolean;
 }
 
 const RANK_TREND = [11, 10, 9, 7, 5, 4]; // your rank over the last 6 weeks — lower is better
 
-const ROWS: RankRow[] = [
-  { rank: 1, movement: { dir: 'flat', n: 0 }, initials: 'TS', tone: 'a4', name: 'Tomasz Sikora', wins: 18, losses: 2, form: ['W', 'W', 'W', 'W', 'W'], points: 2340 },
-  { rank: 2, movement: { dir: 'up', n: 1 }, initials: 'LK', tone: 'a2', name: 'Lena Kovač', wins: 16, losses: 4, form: ['W', 'W', 'L', 'W', 'W'], points: 2205 },
-  { rank: 3, movement: { dir: 'down', n: 1 }, initials: 'AR', tone: 'a5', name: 'Aisha Rahman', wins: 15, losses: 5, form: ['L', 'W', 'W', 'W', 'L'], points: 2140 },
-  { rank: 4, movement: { dir: 'up', n: 3 }, initials: 'YO', tone: 'a1', name: 'Yasmin Okafor', wins: 14, losses: 6, form: ['W', 'W', 'W', 'L', 'W'], points: 2080, isYou: true },
-  { rank: 5, movement: { dir: 'down', n: 1 }, initials: 'MR', tone: 'a3', name: 'Marco Ruiz', wins: 13, losses: 7, form: ['L', 'L', 'W', 'W', 'W'], points: 1990 },
-  { rank: 6, movement: { dir: 'up', n: 2 }, initials: 'SO', tone: 'a1', name: 'Sam Ortiz', wins: 12, losses: 8, form: ['W', 'L', 'W', 'L', 'W'], points: 1915 },
-  { rank: 7, movement: { dir: 'flat', n: 0 }, initials: 'EA', tone: 'a6', name: 'Elif Aydın', wins: 11, losses: 9, form: ['W', 'W', 'L', 'L', 'W'], points: 1860 },
-  { rank: 8, movement: { dir: 'down', n: 2 }, initials: 'NP', tone: 'a6', name: 'Nadia Petrova', wins: 10, losses: 10, form: ['L', 'W', 'L', 'W', 'L'], points: 1790 },
-  { rank: 9, movement: { dir: 'up', n: 1 }, initials: 'JB', tone: 'a2', name: 'Jon Beck', wins: 9, losses: 11, form: ['L', 'L', 'W', 'L', 'W'], points: 1705 },
-  { rank: 10, movement: { dir: 'down', n: 1 }, initials: 'CP', tone: 'a3', name: 'Chidi Pham', wins: 8, losses: 12, form: ['L', 'W', 'L', 'L', 'L'], points: 1630 },
+export const YOU_ENTRY_ID = 'e4';
+
+const ENTRIES: Entry[] = [
+  { id: 'e1', type: 'player', name: 'Tomasz Sikora' },
+  { id: 'e2', type: 'player', name: 'Lena Kovač' },
+  { id: 'e3', type: 'player', name: 'Aisha Rahman' },
+  { id: 'e4', type: 'player', name: 'Yasmin Okafor' },
+  { id: 'e5', type: 'player', name: 'Marco Ruiz' },
+  { id: 'e6', type: 'player', name: 'Sam Ortiz' },
+  { id: 'e7', type: 'player', name: 'Elif Aydın' },
+  { id: 'e8', type: 'player', name: 'Nadia Petrova' },
+  { id: 'e9', type: 'player', name: 'Jon Beck' },
+  { id: 'e10', type: 'player', name: 'Chidi Pham' },
 ];
 
-interface UpcomingMatch {
-  id: string;
-  opponent: string;
-  opponentInitials: string;
-  opponentTone: string;
-  venue: string;
-  date: Date;
-}
+/** Avatar initials/tone aren't part of Entry — kept as presentation-only
+ *  lookup, same as the rest of the app's mock avatars. */
+const AVATAR: Record<string, { initials: string; tone: string }> = {
+  e1: { initials: 'TS', tone: 'a4' }, e2: { initials: 'LK', tone: 'a2' },
+  e3: { initials: 'AR', tone: 'a5' }, e4: { initials: 'YO', tone: 'a1' },
+  e5: { initials: 'MR', tone: 'a3' }, e6: { initials: 'SO', tone: 'a1' },
+  e7: { initials: 'EA', tone: 'a6' }, e8: { initials: 'NP', tone: 'a6' },
+  e9: { initials: 'JB', tone: 'a2' }, e10: { initials: 'CP', tone: 'a3' },
+};
 
-const UPCOMING: UpcomingMatch[] = [
-  { id: 'u1', opponent: 'Marco Ruiz', opponentInitials: 'MR', opponentTone: 'a3', venue: 'Riverside Racket Club', date: new Date(2026, 6, 22, 18, 0) },
-  { id: 'u2', opponent: 'Sam Ortiz', opponentInitials: 'SO', opponentTone: 'a1', venue: 'Club Pinehurst', date: new Date(2026, 6, 26, 9, 30) },
+const STANDING_POLICY: StandingPolicy = { id: 'sp1', type: 'position-swap' };
+
+const LADDER_STAGE: Stage = {
+  id: 'st1', type: 'ladder', name: COMPETITION.name,
+  entryIds: ENTRIES.map((e) => e.id), standingPolicyId: STANDING_POLICY.id,
+};
+
+const STANDINGS: LadderStanding[] = [
+  { entryId: 'e1', rank: 1, movement: { dir: 'flat', n: 0 }, wins: 18, losses: 2, form: ['W', 'W', 'W', 'W', 'W'], points: 2340 },
+  { entryId: 'e2', rank: 2, movement: { dir: 'up', n: 1 }, wins: 16, losses: 4, form: ['W', 'W', 'L', 'W', 'W'], points: 2205 },
+  { entryId: 'e3', rank: 3, movement: { dir: 'down', n: 1 }, wins: 15, losses: 5, form: ['L', 'W', 'W', 'W', 'L'], points: 2140 },
+  { entryId: 'e4', rank: 4, movement: { dir: 'up', n: 3 }, wins: 14, losses: 6, form: ['W', 'W', 'W', 'L', 'W'], points: 2080 },
+  { entryId: 'e5', rank: 5, movement: { dir: 'down', n: 1 }, wins: 13, losses: 7, form: ['L', 'L', 'W', 'W', 'W'], points: 1990 },
+  { entryId: 'e6', rank: 6, movement: { dir: 'up', n: 2 }, wins: 12, losses: 8, form: ['W', 'L', 'W', 'L', 'W'], points: 1915 },
+  { entryId: 'e7', rank: 7, movement: { dir: 'flat', n: 0 }, wins: 11, losses: 9, form: ['W', 'W', 'L', 'L', 'W'], points: 1860 },
+  { entryId: 'e8', rank: 8, movement: { dir: 'down', n: 2 }, wins: 10, losses: 10, form: ['L', 'W', 'L', 'W', 'L'], points: 1790 },
+  { entryId: 'e9', rank: 9, movement: { dir: 'up', n: 1 }, wins: 9, losses: 11, form: ['L', 'L', 'W', 'L', 'W'], points: 1705 },
+  { entryId: 'e10', rank: 10, movement: { dir: 'down', n: 1 }, wins: 8, losses: 12, form: ['L', 'W', 'L', 'L', 'L'], points: 1630 },
+];
+
+const UPCOMING_FIXTURES: Fixture[] = [
+  { id: 'f1', stageId: LADDER_STAGE.id, entryIds: [YOU_ENTRY_ID, 'e5'], status: 'scheduled', scheduledAt: new Date(2026, 6, 22, 18, 0).toISOString(), venueId: 'Riverside Racket Club' },
+  { id: 'f2', stageId: LADDER_STAGE.id, entryIds: [YOU_ENTRY_ID, 'e6'], status: 'scheduled', scheduledAt: new Date(2026, 6, 26, 9, 30).toISOString(), venueId: 'Club Pinehurst' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -107,7 +135,7 @@ function MovementIcon({ movement }: { movement: Movement }) {
 function LadderHero() {
   const { t } = useTranslation();
   const f = useFonts2();
-  const you = ROWS.find((r) => r.isYou)!;
+  const you = STANDINGS.find((s) => s.entryId === YOU_ENTRY_ID)!;
   return (
     <Card>
       <View style={st.heroTop}>
@@ -159,37 +187,40 @@ function RankingsHeader() {
   );
 }
 
-function RankRowItem({ row }: { row: RankRow }) {
+function RankRowItem({ standing }: { standing: LadderStanding }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const entry = ENTRIES.find((e) => e.id === standing.entryId)!;
+  const avatar = AVATAR[standing.entryId];
+  const isYou = standing.entryId === YOU_ENTRY_ID;
   return (
-    <View style={[st.row, row.isYou && st.rowYou]}>
+    <View style={[st.row, isYou && st.rowYou]}>
       <View style={st.colRank}>
-        <Text style={[st.rankNum, { color: row.isYou ? color.court : color.ink }]}>{fmtNum(row.rank)}</Text>
-        <MovementIcon movement={row.movement} />
+        <Text style={[st.rankNum, { color: isYou ? color.court : color.ink }]}>{fmtNum(standing.rank)}</Text>
+        <MovementIcon movement={standing.movement} />
       </View>
       <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 }}>
-        <Avatar initials={row.initials} tone={row.tone} size={34} ring={row.isYou ? 'court' : undefined} />
+        <Avatar initials={avatar.initials} tone={avatar.tone} size={34} ring={isYou ? 'court' : undefined} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{row.name}</Text>
-            {row.isYou ? (
+            <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{entry.name}</Text>
+            {isYou ? (
               <View style={st.youTag}>
                 <Text style={[st.youTagText, { fontFamily: f.bodyBold }]}>{t('you_tag')}</Text>
               </View>
             ) : null}
           </View>
           <LtrRow>
-            <Text style={st.wl}>{fmtNum(row.wins)}–{fmtNum(row.losses)}</Text>
+            <Text style={st.wl}>{fmtNum(standing.wins)}–{fmtNum(standing.losses)}</Text>
           </LtrRow>
         </View>
       </View>
       <View style={[st.colForm, { flexDirection: 'row', gap: 3 }]}>
-        {row.form.map((r, i) => (
+        {standing.form.map((r, i) => (
           <View key={i} style={[st.formDot, { backgroundColor: r === 'W' ? color.win : color.loss }]} />
         ))}
       </View>
-      <Text style={[st.pts, st.colPts]}>{fmtNum(row.points)}</Text>
+      <Text style={[st.pts, st.colPts]}>{fmtNum(standing.points)}</Text>
     </View>
   );
 }
@@ -199,8 +230,8 @@ function Rankings() {
     <Card>
       <View style={{ padding: space.md }}>
         <RankingsHeader />
-        {ROWS.map((row) => (
-          <RankRowItem key={row.rank} row={row} />
+        {STANDINGS.map((standing) => (
+          <RankRowItem key={standing.entryId} standing={standing} />
         ))}
       </View>
     </Card>
@@ -213,28 +244,33 @@ function Rankings() {
 function UpcomingMatches() {
   const { t } = useTranslation();
   const f = useFonts2();
-  if (UPCOMING.length === 0) return null;
+  if (UPCOMING_FIXTURES.length === 0) return null;
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('upcoming_matches')}</Text>
       <Card>
         <View style={{ padding: space.md, gap: space.md }}>
-          {UPCOMING.map((m, i) => (
-            <View key={m.id} style={[st.upRow, i > 0 && st.upRowDivider]}>
-              <Avatar initials={m.opponentInitials} tone={m.opponentTone} size={38} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={[st.upName, { fontFamily: f.bodyBold }]}>
-                  {t('vs')} {m.opponent}
-                </Text>
-                <Text numberOfLines={1} style={[st.upVenue, { fontFamily: f.body }]}>{m.venue}</Text>
+          {UPCOMING_FIXTURES.map((fixture, i) => {
+            const opponentId = fixture.entryIds.find((id) => id !== YOU_ENTRY_ID)!;
+            const opponent = ENTRIES.find((e) => e.id === opponentId)!;
+            const avatar = AVATAR[opponentId];
+            return (
+              <View key={fixture.id} style={[st.upRow, i > 0 && st.upRowDivider]}>
+                <Avatar initials={avatar.initials} tone={avatar.tone} size={38} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={[st.upName, { fontFamily: f.bodyBold }]}>
+                    {t('vs')} {opponent.name}
+                  </Text>
+                  <Text numberOfLines={1} style={[st.upVenue, { fontFamily: f.body }]}>{fixture.venueId}</Text>
+                </View>
+                <LtrRow style={{ alignItems: 'center' }}>
+                  <Text style={st.upDate}>
+                    {fmtDate(new Date(fixture.scheduledAt!), { day: '2-digit', month: 'short' })}
+                  </Text>
+                </LtrRow>
               </View>
-              <LtrRow style={{ alignItems: 'center' }}>
-                <Text style={st.upDate}>
-                  {fmtDate(m.date, { day: '2-digit', month: 'short' })}
-                </Text>
-              </LtrRow>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </Card>
     </>
@@ -247,7 +283,7 @@ function UpcomingMatches() {
 const SEGMENTS = ['rankings', 'matches', 'stats', 'calendar'] as const;
 type Segment = (typeof SEGMENTS)[number];
 
-export function LadderScreen() {
+export function LadderView() {
   const { t } = useTranslation();
   const [segment, setSegment] = useState<Segment>('rankings');
   return (
