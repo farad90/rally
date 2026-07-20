@@ -43,11 +43,11 @@ export default function TabsLayout() {
         tabBarBadge: 4,
         tabBarBadgeStyle: { backgroundColor: color.loss, fontSize: 9 },
       }} />
-      <Tabs.Screen name="ladders" options={{
+      <Tabs.Screen name="competitions" options={{
         title: t('tab_ladders'),
-        tabBarIcon: ({ focused }) => <TabIcon name="bar-chart-2" focused={focused} />,
+        tabBarIcon: ({ focused }) => <TabIcon name="award" focused={focused} />,
       }} />
-      <Tabs.Screen name="discover" options={{
+      <Tabs.Screen name="explore" options={{
         title: t('tab_discover'),
         tabBarIcon: ({ focused }) => <TabIcon name="compass" focused={focused} />,
       }} />
