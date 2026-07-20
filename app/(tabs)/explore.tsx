@@ -5,12 +5,12 @@ import { Screen, ScreenTitle } from '@/components/ui';
 import { color, fontsFor, radius } from '@/theme/tokens';
 import { currentLocale } from '@/i18n';
 
-export default function Discover() {
+export default function Explore() {
   const { t } = useTranslation();
   const f = fontsFor(currentLocale().script);
   return (
     <Screen>
-      <ScreenTitle>{t('tab_discover')}</ScreenTitle>
+      <ScreenTitle>{t('tab_explore')}</ScreenTitle>
       <View style={s.soon}>
         <Text style={[s.soonText, { fontFamily: f.bodyBold }]}>{t('coming_soon')}</Text>
       </View>
