@@ -1,6 +1,9 @@
 /**
- * Create menu — Stage 4 "+" modal. Report match / challenge are wired to
- * real flows; event/poll are stubbed (Stage 3/4 don't build those flows).
+ * Create menu — v2 IA (v2 doc §3): report match · challenge ·
+ * competition (from template) · event · poll · partner request · listing.
+ * Report match / challenge are wired to real flows; the other five are
+ * stubbed (their flows/systems ship in later stages: Explore/Partner
+ * Finder in Stage 5, Marketplace and full competition templates later).
  */
 import React from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,8 +16,11 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 const OPTIONS = [
   { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const },
   { key: 'challenge', icon: 'zap' as const, mode: 'challenge' as const },
+  { key: 'competition', icon: 'award' as const, mode: null },
   { key: 'event', icon: 'calendar' as const, mode: null },
   { key: 'poll', icon: 'bar-chart-2' as const, mode: null },
+  { key: 'partner_request', icon: 'user-plus' as const, mode: null },
+  { key: 'listing', icon: 'shopping-bag' as const, mode: null },
 ];
 
 export default function CreateMenu() {

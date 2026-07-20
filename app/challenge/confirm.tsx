@@ -1,6 +1,7 @@
 /**
  * Challenge flow — step 2: confirm and send. Creates a pending challenge
- * in the activity store and returns to the Home feed to show it.
+ * (pre-accept; no conversation exists yet per v2 §6.2) and returns to the
+ * Home feed to show it.
  */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -10,14 +11,14 @@ import { Feather } from '@expo/vector-icons';
 import { Avatar, Btn, useFonts2 } from '@/components/ui';
 import { COMPETITION } from '@/components/feed';
 import { color, radius, space } from '@/theme/tokens';
-import { findOpponent, useActivityStore } from '@/store/activity';
+import { findOpponent, useChatStore } from '@/store/chat';
 
 export default function ConfirmChallenge() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
   const { opponentId } = useLocalSearchParams<{ opponentId: string }>();
-  const createChallenge = useActivityStore((s) => s.createChallenge);
+  const createChallenge = useChatStore((s) => s.createChallenge);
   const opponent = findOpponent(opponentId)!;
 
   const onSend = () => {

@@ -1,0 +1,178 @@
+/**
+ * Rally chat — Stage 4 domain UI (v2 §6). ConversationRow for the inbox
+ * list, and structured message bubbles (schedule_proposal, score_submission)
+ * for the thread screen. New message-kind bubbles get APPENDED here.
+ */
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { Feather } from '@expo/vector-icons';
+import { Avatar, Btn, Card, Kicker, LtrRow, useFonts2 } from '@/components/ui';
+import { color, radius, space } from '@/theme/tokens';
+import { fmtDate, fmtNum, fmtRel } from '@/i18n';
+import { Message, Opponent, VENUES, slotDate } from '@/store/chat';
+
+/* ------------------------------------------------------------------ */
+/* Inbox row                                                            */
+/* ------------------------------------------------------------------ */
+export function conversationPreview(t: (k: string, opts?: Record<string, unknown>) => string, message: Message | undefined): string {
+  if (!message) return '';
+  if (message.kind === 'schedule_proposal') {
+    if (message.schedule?.status === 'accepted') {
+      const date = slotDate(message.schedule.dayOffset!, message.schedule.hour!);
+      return `${t('kicker_scheduled')} · ${fmtDate(date, { day: 'numeric', month: 'short' })}`;
+    }
+    return t('preview_pending_schedule');
+  }
+  if (message.score?.status === 'confirmed') {
+    const won = message.score.youWon;
+    const top = message.score.sets[0];
+    return `${won ? t('preview_you_won') : t('preview_you_lost')} ${top.you}–${top.opp}`;
+  }
+  return t('preview_pending_score');
+}
+
+export function ConversationRow({ opponent, message, onPress }: {
+  opponent: Opponent; message: Message | undefined; onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <Pressable onPress={onPress} style={st.row}>
+      <Avatar initials={opponent.initials} tone={opponent.tone} size={44} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
+        <Text numberOfLines={1} style={[st.rowPreview, { fontFamily: f.body }]}>
+          {conversationPreview(t, message)}
+        </Text>
+      </View>
+      {message ? (
+        <Text style={st.rowTime}>{fmtRel(0, 'minute')}</Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Schedule proposal bubble                                             */
+/* ------------------------------------------------------------------ */
+export function ScheduleBubble({ message, onProposeTime, onReportScore }: {
+  message: Message; onProposeTime: () => void; onReportScore: () => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const sch = message.schedule!;
+
+  if (sch.status === 'pending') {
+    return (
+      <Card>
+        <Kicker icon="calendar" label={t('kicker_schedule_proposal')} />
+        <View style={st.bubbleBody}>
+          <Text style={[st.bubbleText, { fontFamily: f.body }]}>{t('waiting_schedule')}</Text>
+          <View style={{ marginTop: space.sm }}>
+            <Btn label={t('schedule_now')} kind="court" onPress={onProposeTime} />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  const venue = VENUES.find((v) => v.id === sch.venueId)!;
+  const date = slotDate(sch.dayOffset!, sch.hour!);
+  return (
+    <Card>
+      <Kicker icon="calendar" label={t('kicker_scheduled')} />
+      <View style={st.bubbleBody}>
+        <View style={st.fixture}>
+          <Text style={[st.fixDay, { fontFamily: f.display }]}>
+            {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'long' })}
+          </Text>
+          <Text style={st.fixTime}>{fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
+          <View style={st.pin}>
+            <Feather name="map-pin" size={12} color={color.court} />
+            <Text style={[st.pinText, { fontFamily: f.bodyMed }]}>{venue.name} · {sch.court}</Text>
+          </View>
+        </View>
+        <View style={{ marginTop: space.sm }}>
+          <Btn label={t('report_score_btn')} kind="court" onPress={onReportScore} />
+        </View>
+      </View>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Score submission bubble                                              */
+/* ------------------------------------------------------------------ */
+export function ScoreBubble({ message, opponent, onConfirm }: {
+  message: Message; opponent: Opponent; onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const sc = message.score!;
+  const winner = sc.youWon ? t('you_tag') : opponent.name;
+  const loser = sc.youWon ? opponent.name : t('you_tag');
+
+  return (
+    <Card>
+      <Kicker icon="award" label={t('kicker_score_submission')} />
+      <View style={st.bubbleBody}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: space.sm }}>
+          <Text style={[st.bubbleName, { fontFamily: f.bodyBold }]}>{winner}</Text>
+          <Text style={[st.bubbleVs, { fontFamily: f.body }]}>{t('vs')}</Text>
+          <Text style={[st.bubbleName, { fontFamily: f.bodyBold }]}>{loser}</Text>
+        </View>
+        <LtrRow style={{ justifyContent: 'center', gap: 6 }}>
+          {sc.sets.map((s, i) => {
+            const a = sc.youWon ? s.you : s.opp;
+            const b = sc.youWon ? s.opp : s.you;
+            return (
+              <View key={i} style={st.set}>
+                <Text style={[st.setNum, { color: a > b ? color.win : color.ink }]}>{fmtNum(a)}</Text>
+                <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(b)}</Text>
+              </View>
+            );
+          })}
+        </LtrRow>
+        {sc.status === 'pending' ? (
+          <>
+            <View style={[st.pendingStrip, { marginTop: space.sm }]}>
+              <View style={st.pulse} />
+              <Text style={[st.bubbleText, { fontFamily: f.bodyMed }]}>
+                {t('waiting_confirm', { name: opponent.name })}
+              </Text>
+            </View>
+            <View style={{ marginTop: space.sm }}>
+              <Btn label={t('sim_confirm')} kind="court" onPress={onConfirm} />
+            </View>
+          </>
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+const st = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
+  rowName: { fontSize: 14, color: color.ink },
+  rowPreview: { fontSize: 12.5, color: color.ink2, marginTop: 2 },
+  rowTime: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 11, color: color.ink3 },
+
+  bubbleBody: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 4 },
+  bubbleText: { fontSize: 13, color: color.ink2, lineHeight: 19, flex: 1 },
+  bubbleName: { fontSize: 13.5, color: color.ink },
+  bubbleVs: { fontSize: 11, color: color.ink3 },
+
+  fixture: { backgroundColor: color.paper, borderRadius: radius.module, padding: space.md, borderWidth: 1, borderColor: color.line },
+  fixDay: { fontSize: 15, color: color.ink },
+  fixTime: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12.5, color: color.court, marginTop: 3, writingDirection: 'ltr' },
+  pin: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  pinText: { fontSize: 12, color: color.court },
+
+  set: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderRadius: 9, paddingVertical: 6, paddingHorizontal: 9, alignItems: 'center', gap: 3 },
+  setNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 14, lineHeight: 16 },
+
+  pendingStrip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: color.amberSoft, borderRadius: radius.module, padding: space.sm + 2 },
+  pulse: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.amber },
+});

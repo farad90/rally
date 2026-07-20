@@ -10,7 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Btn, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
-import { findOpponent, useActivityStore } from '@/store/activity';
+import { findOpponent, useChatStore } from '@/store/chat';
 
 type Side = 'you' | 'opp';
 interface SetInput { you: string; opp: string; }
@@ -22,15 +22,17 @@ export default function ReportScore() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const item = useActivityStore((s) => s.items.find((it) => it.id === id));
-  const reportScore = useActivityStore((s) => s.reportScore);
-  const opponent = item ? findOpponent(item.opponentId) : undefined;
+  const { conversationId, opponentId } = useLocalSearchParams<{ conversationId?: string; opponentId?: string }>();
+  const conversation = useChatStore((s) => (conversationId ? s.conversations.find((c) => c.id === conversationId) : undefined));
+  const postScore = useChatStore((s) => s.postScore);
+  const reportAdHocMatch = useChatStore((s) => s.reportAdHocMatch);
+  const resolvedOpponentId = conversation?.opponentId ?? opponentId;
+  const opponent = resolvedOpponentId ? findOpponent(resolvedOpponentId) : undefined;
 
   const [sets, setSets] = useState<SetInput[]>([{ you: '', opp: '' }]);
   const [active, setActive] = useState<{ i: number; side: Side }>({ i: 0, side: 'you' });
 
-  if (!item || !opponent) return null;
+  if (!opponent) return null;
 
   const onKey = (key: (typeof KEYS)[number]) => {
     setSets((prev) => prev.map((s, i) => {
@@ -54,9 +56,15 @@ export default function ReportScore() {
     const parsed = sets
       .filter((s) => s.you !== '' && s.opp !== '')
       .map((s) => ({ you: parseInt(s.you, 10), opp: parseInt(s.opp, 10) }));
-    if (!id || parsed.length === 0) return;
-    reportScore(id, parsed);
-    router.dismissTo('/');
+    if (parsed.length === 0) return;
+
+    if (conversationId) {
+      postScore(conversationId, parsed);
+      router.dismissTo({ pathname: '/chat/[id]', params: { id: conversationId } });
+    } else if (opponentId) {
+      const newConversationId = reportAdHocMatch(opponentId, parsed);
+      router.dismissTo({ pathname: '/chat/[id]', params: { id: newConversationId } });
+    }
   };
 
   return (

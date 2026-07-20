@@ -14,13 +14,15 @@ import { useRouter } from 'expo-router';
 import { ActionBar, Avatar, Btn, Card, CtxChip, Kicker, LtrRow, RoleChip, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, fmtRel } from '@/i18n';
-import { ActivityItem, VENUES, findOpponent, slotDate, useActivityStore } from '@/store/activity';
+import {
+  Conversation, PendingChallenge, VENUES, findOpponent, latestMessage, slotDate, useChatStore,
+} from '@/store/chat';
 
 /* ------------------------------------------------------------------ */
 /* Mock data — names/venues/competition titles are UGC → never localized. */
 /* ------------------------------------------------------------------ */
 /** v2: a stand-in for a real CompetitionConfig ref (src/types/engine.ts).
- *  Single source of truth — ladder.tsx and store/activity.ts both import
+ *  Single source of truth — ladder.tsx and store/chat.ts both import
  *  this instead of holding their own copy of the name. */
 export const COMPETITION = { id: 'c1', name: 'Metro Singles Ladder', type: 'ladder' as const };
 
@@ -429,50 +431,62 @@ function NewsCard() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Stage 4 · Dynamic activity card — driven by the challenge/schedule/  */
-/* score lifecycle (src/store/activity.ts) instead of static mock data. */
+/* Stage 4 · Dynamic activity cards — driven by the chat store          */
+/* (src/store/chat.ts) instead of static mock data. Pre-accept challenges */
+/* are resolved right on the card (v2 §6.2: no conversation exists yet); */
+/* everything past acceptance is a pointer into the chat thread, where   */
+/* the actual schedule/score actions live as structured messages.        */
 /* ------------------------------------------------------------------ */
-function DynamicActivityCard({ item }: { item: ActivityItem }) {
+function PendingChallengeCard({ pending }: { pending: PendingChallenge }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const respondToChallenge = useChatStore((s) => s.respondToChallenge);
+  const opponent = findOpponent(pending.opponentId)!;
+
+  return (
+    <Card>
+      <Kicker icon="zap" label={t('kicker_challenge')} />
+      <Head title={t('you_challenged_line', { name: opponent.name })}
+        meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
+      <View style={st.body}>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+          <View style={st.duelP}>
+            <Avatar initials="ME" tone="a1" size={54} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{t('you_tag')}</Text>
+          </View>
+          <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
+          <View style={st.duelP}>
+            <Avatar initials={opponent.initials} tone={opponent.tone} size={54} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
+          </View>
+        </View>
+        <View style={[st.strip, { marginTop: 14 }]}>
+          <View style={[st.pulse, { backgroundColor: color.amber }]} />
+          <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
+            {t('waiting_response', { name: opponent.name })}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+          <Btn label={t('sim_accepts')} kind="court" onPress={() => respondToChallenge(pending.id, true)} />
+          <Btn label={t('sim_declines')} kind="ghost" onPress={() => respondToChallenge(pending.id, false)} />
+        </View>
+      </View>
+    </Card>
+  );
+}
+
+function ConversationCard({ conversation }: { conversation: Conversation }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const store = useActivityStore();
-  const opponent = findOpponent(item.opponentId)!;
+  const messages = useChatStore((s) => s.messages);
+  const opponent = findOpponent(conversation.opponentId)!;
+  const message = latestMessage(messages, conversation.id);
+  const openThread = () => router.push({ pathname: '/chat/[id]', params: { id: conversation.id } });
 
-  if (item.stage === 'challenge_pending') {
-    return (
-      <Card>
-        <Kicker icon="zap" label={t('kicker_challenge')} />
-        <Head title={t('you_challenged_line', { name: opponent.name })}
-          meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
-        <View style={st.body}>
-          <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
-            <View style={st.duelP}>
-              <Avatar initials="ME" tone="a1" size={54} />
-              <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{t('you_tag')}</Text>
-            </View>
-            <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
-            <View style={st.duelP}>
-              <Avatar initials={opponent.initials} tone={opponent.tone} size={54} />
-              <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
-            </View>
-          </View>
-          <View style={[st.strip, { marginTop: 14 }]}>
-            <View style={[st.pulse, { backgroundColor: color.amber }]} />
-            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
-              {t('waiting_response', { name: opponent.name })}
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <Btn label={t('sim_accepts')} kind="court" onPress={() => store.respondToChallenge(item.id, true)} />
-            <Btn label={t('sim_declines')} kind="ghost" onPress={() => store.respondToChallenge(item.id, false)} />
-          </View>
-        </View>
-      </Card>
-    );
-  }
+  if (!message) return null;
 
-  if (item.stage === 'challenge_accepted') {
+  if (message.kind === 'schedule_proposal' && message.schedule!.status === 'pending') {
     return (
       <Card>
         <Head initials={opponent.initials} tone={opponent.tone} role="player"
@@ -484,20 +498,21 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
             <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>{t('waiting_schedule')}</Text>
           </View>
           <View style={{ marginTop: 12 }}>
-            <Btn label={t('schedule_now')} kind="court" onPress={() => router.push({ pathname: '/challenge/schedule', params: { id: item.id } })} />
+            <Btn label={t('schedule_now')} kind="court" onPress={openThread} />
           </View>
         </View>
       </Card>
     );
   }
 
-  if (item.stage === 'scheduled' && !item.sets) {
-    const venue = VENUES.find((v) => v.id === item.venueId)!;
-    const date = slotDate(item.dayOffset!, item.hour!);
+  if (message.kind === 'schedule_proposal' && message.schedule!.status === 'accepted') {
+    const sch = message.schedule!;
+    const venue = VENUES.find((v) => v.id === sch.venueId)!;
+    const date = slotDate(sch.dayOffset!, sch.hour!);
     return (
       <Card>
         <Kicker icon="calendar" label={t('kicker_scheduled')} />
-        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${COMPETITION.name} · ${item.court}, ${venue.name}`} ctx={COMPETITION.name} />
+        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${COMPETITION.name} · ${sch.court}, ${venue.name}`} ctx={COMPETITION.name} />
         <View style={st.body}>
           <View style={st.fixture}>
             <View style={st.fixtureTop}>
@@ -513,19 +528,20 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
             <View style={st.mapStrip}>
               <View style={st.pin}>
                 <Feather name="map-pin" size={12} color={color.ball} />
-                <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>{venue.name} · {item.court}</Text>
+                <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>{venue.name} · {sch.court}</Text>
               </View>
             </View>
           </View>
           <View style={{ marginTop: 12 }}>
-            <Btn label={t('report_score_btn')} kind="court" onPress={() => router.push({ pathname: '/match/report-score', params: { id: item.id } })} />
+            <Btn label={t('report_score_btn')} kind="court" onPress={openThread} />
           </View>
         </View>
       </Card>
     );
   }
 
-  if (item.stage === 'scheduled' && item.sets) {
+  const sc = message.score!;
+  if (sc.status === 'pending') {
     return (
       <Card>
         <Head initials={opponent.initials} tone={opponent.tone} role="player"
@@ -533,7 +549,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
           meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
         <View style={st.body}>
           <LtrRow style={{ justifyContent: 'center', gap: 6 }}>
-            {item.sets.map((s, i) => (
+            {sc.sets.map((s, i) => (
               <View key={i} style={st.set}>
                 <Text style={[st.setNum, { color: s.you > s.opp ? color.win : color.ink }]}>{fmtNum(s.you)}</Text>
                 <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(s.opp)}</Text>
@@ -547,7 +563,7 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
             </Text>
           </View>
           <View style={{ marginTop: 12 }}>
-            <Btn label={t('sim_confirm')} kind="court" onPress={() => store.confirmScore(item.id)} />
+            <Btn label={t('sim_confirm')} kind="court" onPress={openThread} />
           </View>
         </View>
       </Card>
@@ -555,12 +571,12 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
   }
 
   // confirmed → published MatchResult
-  const winner = item.youWon ? t('you_tag') : opponent.name;
-  const loser = item.youWon ? opponent.name : t('you_tag');
-  const winTone = item.youWon ? 'a1' : opponent.tone;
-  const loseTone = item.youWon ? opponent.tone : 'a1';
-  const winInitials = item.youWon ? 'ME' : opponent.initials;
-  const loseInitials = item.youWon ? opponent.initials : 'ME';
+  const winner = sc.youWon ? t('you_tag') : opponent.name;
+  const loser = sc.youWon ? opponent.name : t('you_tag');
+  const winTone = sc.youWon ? 'a1' : opponent.tone;
+  const loseTone = sc.youWon ? opponent.tone : 'a1';
+  const winInitials = sc.youWon ? 'ME' : opponent.initials;
+  const loseInitials = sc.youWon ? opponent.initials : 'ME';
   return (
     <Card>
       <Head initials={winInitials} tone={winTone} title={`${t('you_tag')} — ${opponent.name}`} role="player"
@@ -586,9 +602,9 @@ function DynamicActivityCard({ item }: { item: ActivityItem }) {
           </View>
         </View>
         <LtrRow style={{ justifyContent: 'center', gap: 6, marginTop: 12 }}>
-          {item.sets!.map((s, i) => {
-            const a = item.youWon ? s.you : s.opp;
-            const b = item.youWon ? s.opp : s.you;
+          {sc.sets.map((s, i) => {
+            const a = sc.youWon ? s.you : s.opp;
+            const b = sc.youWon ? s.opp : s.you;
             return (
               <View key={i} style={st.set}>
                 <Text style={[st.setNum, { color: a > b ? color.win : color.ink }]}>{fmtNum(a)}</Text>
@@ -618,15 +634,18 @@ const RENDERERS: Record<FeedItem['kind'], React.ComponentType> = {
 };
 
 type ListRow =
-  | { rowId: string; dynamic: true; activity: ActivityItem }
+  | { rowId: string; dynamic: 'pending'; pending: PendingChallenge }
+  | { rowId: string; dynamic: 'conversation'; conversation: Conversation }
   | { rowId: string; dynamic: false; kind: FeedItem['kind'] };
 
 export function Feed({ header }: { header?: React.ReactElement }) {
   const { i18n } = useTranslation();
-  const activityItems = useActivityStore((s) => s.items);
+  const pendingChallenges = useChatStore((s) => s.pendingChallenges);
+  const conversations = useChatStore((s) => s.conversations);
 
   const data: ListRow[] = [
-    ...activityItems.map((activity): ListRow => ({ rowId: activity.id, dynamic: true, activity })),
+    ...pendingChallenges.map((pending): ListRow => ({ rowId: pending.id, dynamic: 'pending', pending })),
+    ...conversations.map((conversation): ListRow => ({ rowId: conversation.id, dynamic: 'conversation', conversation })),
     ...FEED.map((f): ListRow => ({ rowId: f.id, dynamic: false, kind: f.kind })),
   ];
 
@@ -637,7 +656,8 @@ export function Feed({ header }: { header?: React.ReactElement }) {
       keyExtractor={(it) => it.rowId}
       ListHeaderComponent={header}
       renderItem={({ item }) => {
-        if (item.dynamic) return <DynamicActivityCard item={item.activity} />;
+        if (item.dynamic === 'pending') return <PendingChallengeCard pending={item.pending} />;
+        if (item.dynamic === 'conversation') return <ConversationCard conversation={item.conversation} />;
         const C = RENDERERS[item.kind];
         return <C />;
       }}

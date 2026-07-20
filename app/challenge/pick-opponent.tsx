@@ -10,19 +10,19 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtNum } from '@/i18n';
-import { OPPONENTS, useActivityStore } from '@/store/activity';
+import { OPPONENTS } from '@/store/chat';
 
 export default function PickOpponent() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const startAdHocMatch = useActivityStore((s) => s.startAdHocMatch);
 
   const onPick = (opponentId: string) => {
     if (mode === 'report') {
-      const id = startAdHocMatch(opponentId);
-      router.replace({ pathname: '/match/report-score', params: { id } });
+      // Ad-hoc "already played" report: no conversation exists yet — score
+      // entry creates it (see report-score.tsx's reportAdHocMatch call).
+      router.replace({ pathname: '/match/report-score', params: { opponentId } });
     } else {
       router.push({ pathname: '/challenge/confirm', params: { opponentId } });
     }

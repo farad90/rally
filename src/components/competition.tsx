@@ -14,7 +14,7 @@ import { Feather } from '@expo/vector-icons';
 import { Card, Chip, ChipRow, useFonts2 } from '@/components/ui';
 import { AVATAR, ENTRIES, LadderView, STANDINGS, UPCOMING_FIXTURES, YOU_ENTRY_ID } from '@/components/ladder';
 import { COMPETITION } from '@/components/feed';
-import { useActivityStore, findOpponent } from '@/store/activity';
+import { findOpponent, latestMessage, useChatStore } from '@/store/chat';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtNum } from '@/i18n';
 
@@ -46,12 +46,17 @@ function NeedsYou() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const items = useActivityStore((s) => s.items).filter((it) => it.stage === 'challenge_accepted');
+  const conversations = useChatStore((s) => s.conversations);
+  const messages = useChatStore((s) => s.messages);
+  const needsSchedule = conversations.filter((c) => {
+    const m = latestMessage(messages, c.id);
+    return m?.kind === 'schedule_proposal' && m.schedule?.status === 'pending';
+  });
 
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('needs_you_title')}</Text>
-      {items.length === 0 ? (
+      {needsSchedule.length === 0 ? (
         <Card>
           <View style={st.emptyRow}>
             <Feather name="check-circle" size={16} color={color.win} />
@@ -61,17 +66,17 @@ function NeedsYou() {
       ) : (
         <Card>
           <View style={{ padding: space.md, gap: space.md }}>
-            {items.map((item, i) => {
-              const opponent = findOpponent(item.opponentId)!;
+            {needsSchedule.map((conversation, i) => {
+              const opponent = findOpponent(conversation.opponentId)!;
               return (
-                <View key={item.id} style={[st.needsRow, i > 0 && st.needsRowDivider]}>
+                <View key={conversation.id} style={[st.needsRow, i > 0 && st.needsRowDivider]}>
                   <View style={[st.pulse, { backgroundColor: color.amber }]} />
                   <Text style={[st.needsText, { fontFamily: f.bodyMed }]}>
                     {t('waiting_schedule')} · {opponent.name}
                   </Text>
                   <Pressable
                     style={st.needsBtn}
-                    onPress={() => router.push({ pathname: '/challenge/schedule', params: { id: item.id } })}
+                    onPress={() => router.push({ pathname: '/chat/[id]', params: { id: conversation.id } })}
                   >
                     <Text style={[st.needsBtnText, { fontFamily: f.bodyBold }]}>{t('schedule_now')}</Text>
                   </Pressable>

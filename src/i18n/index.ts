@@ -133,6 +133,15 @@ const resources = {
     history_title: 'History', history_empty: 'No past competitions yet',
     fmt_all: 'All', fmt_ladders: 'Ladders', fmt_tournaments: 'Tournaments',
     fmt_leagues: 'Leagues', fmt_team: 'Team', fmt_box: 'Box',
+    /* ---- chat (stage 4 rebuild) ---- */
+    messages_empty: 'No conversations yet',
+    preview_pending_schedule: 'Waiting to schedule',
+    preview_pending_score: 'Score reported — awaiting confirmation',
+    preview_you_won: 'You won', preview_you_lost: 'You lost',
+    kicker_schedule_proposal: 'Schedule proposal', kicker_score_submission: 'Match score',
+    create_competition: 'Start a competition', create_competition_sub: 'Create a ladder, tournament, or league from a template',
+    create_partner_request: 'Find a partner', create_partner_request_sub: 'Post a request for a hitting partner or doubles partner',
+    create_listing: 'Sell equipment', create_listing_sub: 'List a racket, shoes, or other gear in the marketplace',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -232,6 +241,15 @@ const resources = {
     history_title: 'تاریخچه', history_empty: 'هنوز مسابقه‌ای در تاریخچه نیست',
     fmt_all: 'همه', fmt_ladders: 'نردبان‌ها', fmt_tournaments: 'تورنمنت‌ها',
     fmt_leagues: 'لیگ‌ها', fmt_team: 'تیمی', fmt_box: 'باکس',
+    /* ---- chat (stage 4 rebuild) ---- */
+    messages_empty: 'هنوز گفتگویی نیست',
+    preview_pending_schedule: 'در انتظار زمان‌بندی',
+    preview_pending_score: 'نتیجه ثبت شد — در انتظار تأیید',
+    preview_you_won: 'بردی', preview_you_lost: 'باختی',
+    kicker_schedule_proposal: 'پیشنهاد زمان‌بندی', kicker_score_submission: 'نتیجه بازی',
+    create_competition: 'ایجاد مسابقه', create_competition_sub: 'یک نردبان، تورنمنت یا لیگ از روی یک قالب بساز',
+    create_partner_request: 'پیدا کردن هم‌بازی', create_partner_request_sub: 'درخواستی برای یار تمرینی یا هم‌بازی دوبل ثبت کن',
+    create_listing: 'فروش تجهیزات', create_listing_sub: 'راکت، کفش یا سایر وسایل رو در بازارچه ثبت کن',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -331,6 +349,15 @@ const resources = {
     history_title: 'السجل', history_empty: 'لا توجد مسابقات سابقة بعد',
     fmt_all: 'الكل', fmt_ladders: 'السلالم', fmt_tournaments: 'البطولات',
     fmt_leagues: 'الدوريات', fmt_team: 'الفرق', fmt_box: 'بوكس',
+    /* ---- chat (stage 4 rebuild) ---- */
+    messages_empty: 'لا توجد محادثات بعد',
+    preview_pending_schedule: 'بانتظار الجدولة',
+    preview_pending_score: 'تم تسجيل النتيجة — بانتظار التأكيد',
+    preview_you_won: 'فزت', preview_you_lost: 'خسرت',
+    kicker_schedule_proposal: 'اقتراح موعد', kicker_score_submission: 'نتيجة المباراة',
+    create_competition: 'إنشاء مسابقة', create_competition_sub: 'أنشئ سلمًا أو بطولة أو دوريًا من قالب جاهز',
+    create_partner_request: 'ابحث عن شريك', create_partner_request_sub: 'انشر طلبًا للبحث عن شريك تدريب أو شريك زوجي',
+    create_listing: 'بيع معدات', create_listing_sub: 'أدرج مضربًا أو حذاءً أو معدات أخرى في السوق',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -430,6 +457,15 @@ const resources = {
     history_title: 'Geçmiş', history_empty: 'Henüz geçmiş bir yarışma yok',
     fmt_all: 'Tümü', fmt_ladders: 'Merdivenler', fmt_tournaments: 'Turnuvalar',
     fmt_leagues: 'Ligler', fmt_team: 'Takım', fmt_box: 'Box',
+    /* ---- chat (stage 4 rebuild) ---- */
+    messages_empty: 'Henüz konuşma yok',
+    preview_pending_schedule: 'Planlama bekleniyor',
+    preview_pending_score: 'Skor bildirildi — onay bekleniyor',
+    preview_you_won: 'Kazandın', preview_you_lost: 'Kaybettin',
+    kicker_schedule_proposal: 'Planlama önerisi', kicker_score_submission: 'Maç skoru',
+    create_competition: 'Yarışma oluştur', create_competition_sub: 'Bir şablondan merdiven, turnuva veya lig oluştur',
+    create_partner_request: 'Partner bul', create_partner_request_sub: 'Antrenman veya çiftler partneri için ilan ver',
+    create_listing: 'Ekipman sat', create_listing_sub: 'Raket, ayakkabı veya diğer ekipmanları pazar yerinde listele',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -529,6 +565,15 @@ const resources = {
     history_title: 'Verlauf', history_empty: 'Noch keine vergangenen Wettbewerbe',
     fmt_all: 'Alle', fmt_ladders: 'Ranglisten', fmt_tournaments: 'Turniere',
     fmt_leagues: 'Ligen', fmt_team: 'Team', fmt_box: 'Box',
+    /* ---- chat (stage 4 rebuild) ---- */
+    messages_empty: 'Noch keine Unterhaltungen',
+    preview_pending_schedule: 'Warten auf Terminierung',
+    preview_pending_score: 'Ergebnis gemeldet — Bestätigung ausstehend',
+    preview_you_won: 'Gewonnen', preview_you_lost: 'Verloren',
+    kicker_schedule_proposal: 'Terminvorschlag', kicker_score_submission: 'Spielergebnis',
+    create_competition: 'Wettbewerb erstellen', create_competition_sub: 'Erstelle eine Rangliste, ein Turnier oder eine Liga aus einer Vorlage',
+    create_partner_request: 'Partner finden', create_partner_request_sub: 'Suche einen Trainingspartner oder Doppelpartner',
+    create_listing: 'Ausrüstung verkaufen', create_listing_sub: 'Biete Schläger, Schuhe oder andere Ausrüstung im Marktplatz an',
   }},
 } as const;
 

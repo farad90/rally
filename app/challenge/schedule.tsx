@@ -10,7 +10,7 @@ import { Feather } from '@expo/vector-icons';
 import { Btn, Chip, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate } from '@/i18n';
-import { VENUES, findOpponent, slotDate, useActivityStore } from '@/store/activity';
+import { VENUES, findOpponent, slotDate, useChatStore } from '@/store/chat';
 
 const HOURS = [9, 11, 13, 15, 17, 18, 19, 20];
 const DAY_OFFSETS = [0, 1, 2, 3, 4, 5, 6];
@@ -19,11 +19,11 @@ export default function ScheduleMatch() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const item = useActivityStore((s) => s.items.find((it) => it.id === id));
-  const scheduleMatch = useActivityStore((s) => s.scheduleMatch);
-  const hasConflict = useActivityStore((s) => s.hasConflict);
-  const opponent = item ? findOpponent(item.opponentId) : undefined;
+  const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
+  const conversation = useChatStore((s) => s.conversations.find((c) => c.id === conversationId));
+  const proposeSchedule = useChatStore((s) => s.proposeSchedule);
+  const hasConflict = useChatStore((s) => s.hasConflict);
+  const opponent = conversation ? findOpponent(conversation.opponentId) : undefined;
 
   const [dayOffset, setDayOffset] = useState<number | null>(null);
   const [hour, setHour] = useState<number | null>(null);
@@ -39,12 +39,12 @@ export default function ScheduleMatch() {
   const ready = dayOffset != null && hour != null && venueId && court && !conflict;
 
   const onConfirm = () => {
-    if (!ready || !id) return;
-    scheduleMatch(id, { dayOffset: dayOffset!, hour: hour!, venueId: venueId!, court: court! });
-    router.dismissTo('/');
+    if (!ready || !conversationId) return;
+    proposeSchedule(conversationId, { dayOffset: dayOffset!, hour: hour!, venueId: venueId!, court: court! });
+    router.dismissTo({ pathname: '/chat/[id]', params: { id: conversationId } });
   };
 
-  if (!item || !opponent) return null;
+  if (!conversation || !opponent) return null;
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
