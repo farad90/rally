@@ -11,13 +11,19 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.rally.mobile",
-      "infoPlist": { "CFBundleAllowMixedLocalizations": true }
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "package": "app.rally.mobile",
       "softwareKeyboardLayoutMode": "pan",
       "edgeToEdgeEnabled": true
     },
-    "plugins": ["expo-router", "expo-localization"]
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-secure-store"
+    ]
   }
 }

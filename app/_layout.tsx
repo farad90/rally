@@ -25,6 +25,7 @@ import {
 } from '@expo-google-fonts/vazirmatn';
 import '@/i18n'; // side-effect: initializes i18next before first render
 import { useAuthStore } from '@/store/auth';
+import { ToastHost } from '@/components/ui';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -56,6 +57,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" backgroundColor="#F3F4F1" />
+      <ToastHost />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={showLanguageGate}>
           <Stack.Screen name="lang-confirm" />

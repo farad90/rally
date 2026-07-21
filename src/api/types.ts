@@ -1,0 +1,325 @@
+/**
+ * Hand-typed interfaces for the Stage 7 backend's HTTP surface (api/src/**).
+ * No OpenAPI/Swagger exists on the backend (confirmed absent) so these are
+ * maintained by hand against the actual controllers/DTOs/Prisma schema —
+ * keep in sync when api/ changes shape. Two date encodings coexist on the
+ * wire: mapped responses (SessionUser, WireConversation, WireMessage) use
+ * epoch-ms numbers; raw Prisma-row responses (Competition, Membership,
+ * Relationship, Follow, Challenge, Result, NotificationEvent, ...) use ISO
+ * 8601 strings, since Nest just JSON.stringifies whatever the service
+ * returns.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Auth / Users                                                        */
+/* ------------------------------------------------------------------ */
+export type AuthMethodType = 'email' | 'mobile' | 'telegram';
+export type Visibility = 'public' | 'private';
+export type ChallengePolicy = 'anyone' | 'connections';
+export type CalendarSystem = 'gregorian' | 'jalali';
+export type NotificationCategory = 'challenges' | 'messages' | 'competitions' | 'community';
+export type SportId = 'tennis' | 'padel' | 'pickleball';
+
+export interface WireAuthMethod {
+  type: AuthMethodType;
+  identifier: string;
+  verifiedAt: number; // epoch ms
+}
+
+export interface SessionUserDto {
+  id: string;
+  name: string;
+  initials: string;
+  tone: string;
+  locale: string;
+  calendarSystem: CalendarSystem;
+  avatarUrl: string | null;
+  avatarSource: 'telegram' | 'upload' | 'initials';
+  authMethods: WireAuthMethod[];
+  onboarded: boolean;
+  profileVisibility: Visibility;
+  coachVisibility: Visibility;
+  challengePolicy: ChallengePolicy;
+  notifications: Record<NotificationCategory, boolean>;
+  sports: Array<{ sport: SportId; level: number }>;
+  city: string;
+  bio: string;
+}
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface AuthResult {
+  user: SessionUserDto;
+  tokens: TokenPair;
+}
+
+/* ------------------------------------------------------------------ */
+/* Chat                                                                 */
+/* ------------------------------------------------------------------ */
+export type WireConversationType = 'dm' | 'group' | 'competition' | 'club' | 'event' | 'marketplace-thread';
+
+export interface WireConversation {
+  id: string;
+  type: WireConversationType;
+  createdAt: number;
+  contextRef?: { type: string; id: string | null; name: string | null };
+  opponentId?: string | null;
+  memberIds?: string[];
+}
+
+export type WireMessageKind = 'text' | 'schedule_proposal' | 'score_submission' | 'system' | 'training_request';
+
+export interface WireSchedule {
+  status: 'pending' | 'accepted';
+  dayOffset?: number;
+  hour?: number;
+  venueId?: string;
+  court?: string;
+}
+
+export interface WireSetScore { you: number; opp: number; }
+
+export interface WireScore {
+  status: 'pending' | 'confirmed';
+  sets: WireSetScore[];
+  youWon: boolean;
+}
+
+export interface WireSystem { key: string; params?: Record<string, unknown>; }
+
+export interface WireMessage {
+  id: string;
+  conversationId: string;
+  kind: WireMessageKind;
+  createdAt: number;
+  schedule?: WireSchedule;
+  score?: WireScore;
+  system?: WireSystem;
+  training?: { relationshipId: string; status: 'pending' | 'accepted' | 'declined' };
+}
+
+/* ------------------------------------------------------------------ */
+/* Competition Engine                                                   */
+/* ------------------------------------------------------------------ */
+export type EntryType = 'player' | 'pair' | 'team';
+export type FormatType = 'ladder' | 'bracket' | 'pool' | 'swiss' | 'team';
+export type StageType = 'bracket' | 'pool' | 'ladder' | 'swiss';
+export type FixtureStatus = 'pending' | 'scheduled' | 'reported' | 'confirmed' | 'disputed' | 'voided';
+
+export interface Entry {
+  id: string;
+  stageId: string;
+  type: EntryType;
+  memberUserIds: string[];
+  seed: number | null;
+  name: string | null;
+  rating: number | null;
+}
+
+export interface Result {
+  id: string;
+  fixtureId: string;
+  scoreJson: { sets: Array<{ a: number; b: number }> };
+  winnerEntryId: string | null;
+  reportedByUserId: string | null;
+  confirmedByUserId: string | null;
+  disputedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Fixture {
+  id: string;
+  stageId: string;
+  parentFixtureId: string | null;
+  entryAId: string | null;
+  entryBId: string | null;
+  scheduledAt: string | null;
+  venueId: string | null;
+  court: string | null;
+  round: number | null;
+  status: FixtureStatus;
+  result: Result | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StandingEntry {
+  id: string;
+  stageId: string;
+  entryId: string;
+  rank: number;
+  wins: number;
+  losses: number;
+  points: number;
+  [key: string]: unknown;
+}
+
+export interface Stage {
+  id: string;
+  competitionId: string;
+  type: StageType;
+  config: Record<string, unknown>;
+  order: number;
+  entries: Entry[];
+  fixtures: Fixture[];
+  standingEntries: StandingEntry[];
+}
+
+export interface Competition {
+  id: string;
+  communityId: string | null;
+  sportId: SportId;
+  name: string;
+  formatType: FormatType;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+  stages: Stage[];
+  initialStageId?: string;
+}
+
+export type ChallengeStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'cancelled';
+
+export interface Challenge {
+  id: string;
+  stageId: string;
+  challengerEntryId: string;
+  challengedEntryId: string;
+  status: ChallengeStatus;
+  createdAt: string;
+  respondBy: string;
+  respondedAt: string | null;
+  fixtureId: string | null;
+}
+
+/* Additions for Stage 7.5 — see WIRING-PROGRESS.md 4a */
+export type MyCompetitionRole = 'organizer' | 'player' | 'both';
+
+export interface MyCompetitionSummary {
+  id: string;
+  name: string;
+  sportId: SportId;
+  formatType: FormatType;
+  communityId: string | null;
+  role: MyCompetitionRole;
+  stages: Array<{ id: string; type: StageType; order: number }>;
+}
+
+export interface MyChallengeSummary {
+  id: string;
+  stageId: string;
+  competitionId: string;
+  competitionName: string;
+  status: ChallengeStatus;
+  createdAt: string;
+  respondBy: string;
+  direction: 'incoming' | 'outgoing';
+  myEntryId: string;
+  opponentEntryId: string;
+  opponentName: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Communities                                                          */
+/* ------------------------------------------------------------------ */
+export type CommunityVisibility = 'public' | 'private';
+export type JoinPolicy = 'open' | 'request_approval' | 'invite_only';
+export type MembershipStatus = 'requested' | 'active' | 'left' | 'removed';
+export type MembershipRole = 'member' | 'manager';
+
+export interface Community {
+  id: string;
+  name: string;
+  sports: SportId[];
+  visibility: CommunityVisibility;
+  joinPolicy: JoinPolicy;
+  telegramGroupId: string | null;
+  telegramGroupLanguage: string | null;
+  createdAt: string;
+}
+
+export interface Membership {
+  id: string;
+  communityId: string;
+  userId: string;
+  status: MembershipStatus;
+  role: MembershipRole;
+  joinedVia: 'request' | 'telegram_bridge' | null;
+  requestedAt: string;
+  updatedAt: string;
+  user?: { id: string; name: string; initials: string; tone: string; avatarUrl: string | null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Social — Relationship / Follow / Profile                            */
+/* ------------------------------------------------------------------ */
+export type RelationshipType = 'coaching' | 'connection';
+export type RelationshipStatus = 'requested' | 'active' | 'ended' | 'declined' | 'removed';
+
+export interface Relationship {
+  id: string;
+  type: RelationshipType;
+  partyAId: string;
+  partyBId: string;
+  status: RelationshipStatus;
+  requestedById: string;
+  visibilityA: Visibility;
+  visibilityB: Visibility;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+}
+
+export type FolloweeType = 'user' | 'community';
+export type FollowStatus = 'pending' | 'active';
+
+export interface Follow {
+  id: string;
+  followerId: string;
+  followeeType: FolloweeType;
+  followeeUserId: string | null;
+  followeeCommunityId: string | null;
+  status: FollowStatus;
+  createdAt: string;
+  follower?: { id: string; name: string; initials: string; tone: string; avatarUrl: string | null };
+}
+
+export type ProfileTier = 'none' | 'follow' | 'public' | 'connection';
+
+export interface ProfileBasics {
+  id: string;
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  avatarSource: 'telegram' | 'upload' | 'initials';
+  sports: Array<{ sport: SportId; level: number }>;
+  communities: Array<{ id: string; name: string }>;
+}
+
+export interface VisibleProfile extends ProfileBasics {
+  tier: ProfileTier;
+  recentActivity?: unknown[];
+  bio?: string;
+  city?: string;
+  achievements?: unknown[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Notifications                                                        */
+/* ------------------------------------------------------------------ */
+export type NotificationChannel = 'in_app' | 'push' | 'telegram';
+
+export interface NotificationEvent {
+  id: string;
+  userId: string;
+  templateKey: string;
+  params: Record<string, unknown>;
+  channels: NotificationChannel[];
+  createdAt: string;
+  readAt: string | null;
+}

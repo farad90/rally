@@ -285,6 +285,8 @@ const resources = {
     danger_delete_confirm_body: 'This permanently deletes your Rally account and all its data. This can’t be undone.',
     danger_delete_confirm_action: 'Delete',
     danger_cancel: 'Cancel',
+    /* ---- stage 7.5: api client ---- */
+    toast_network_error: 'Couldn’t reach the server — check your connection and try again.',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -536,6 +538,8 @@ const resources = {
     danger_delete_confirm_body: 'این کار حساب Rally و همه اطلاعاتش را برای همیشه حذف می‌کند و قابل بازگشت نیست.',
     danger_delete_confirm_action: 'حذف',
     danger_cancel: 'انصراف',
+    /* ---- stage 7.5: api client ---- */
+    toast_network_error: 'ارتباط با سرور برقرار نشد — اتصال اینترنت را بررسی کن و دوباره تلاش کن.',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -786,6 +790,8 @@ const resources = {
     danger_delete_confirm_body: 'سيؤدي هذا إلى حذف حساب Rally الخاص بك وجميع بياناته نهائيًا. لا يمكن التراجع عن ذلك.',
     danger_delete_confirm_action: 'حذف',
     danger_cancel: 'إلغاء',
+    /* ---- stage 7.5: api client ---- */
+    toast_network_error: 'تعذر الوصول إلى الخادم — تحقق من اتصالك وحاول مرة أخرى.',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -1036,6 +1042,8 @@ const resources = {
     danger_delete_confirm_body: 'Bu işlem Rally hesabını ve tüm verilerini kalıcı olarak siler. Bu geri alınamaz.',
     danger_delete_confirm_action: 'Sil',
     danger_cancel: 'Vazgeç',
+    /* ---- stage 7.5: api client ---- */
+    toast_network_error: 'Sunucuya ulaşılamadı — bağlantını kontrol edip tekrar dene.',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -1287,6 +1295,8 @@ const resources = {
     danger_delete_confirm_body: 'Dies löscht dein Rally-Konto und alle Daten dauerhaft. Das kann nicht rückgängig gemacht werden.',
     danger_delete_confirm_action: 'Löschen',
     danger_cancel: 'Abbrechen',
+    /* ---- stage 7.5: api client ---- */
+    toast_network_error: 'Server nicht erreichbar — Verbindung prüfen und erneut versuchen.',
   }},
 } as const;
 

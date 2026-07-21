@@ -3,7 +3,7 @@
  * APPENDED here as stages progress (Chip, TopBar today; Card, Avatar,
  * ActionBar, ScoreSet arrive with the Home feed stage).
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { Feather } from '@expo/vector-icons';
 import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
 import { currentLocale } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
+import { useToastStore } from '@/store/toast';
 
 export const useFonts2 = () => fontsFor(currentLocale().script);
 
@@ -539,4 +540,44 @@ const st6 = StyleSheet.create({
   toggleOn: { backgroundColor: color.court },
   toggleDisabled: { opacity: 0.5 },
   toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: color.white },
+});
+
+/* ---------- Toast (Stage 7.5 — network-error surfacing) ---------- */
+/** Global, ephemeral, self-dismissing banner. `message` is stored as an
+ *  i18n key (never a frozen string) by src/api/client.ts, so it re-
+ *  localizes correctly and never bypasses the zero-hardcoded-strings rule.
+ *  Mount ToastHost exactly once, at the root layout. */
+export function ToastHost() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const insets = useSafeAreaInsets();
+  const { message, kind, dismiss } = useToastStore();
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(dismiss, 4000);
+    return () => clearTimeout(timer);
+  }, [message, dismiss]);
+
+  if (!message) return null;
+  return (
+    <Pressable
+      onPress={dismiss}
+      style={[st7.toast, { top: insets.top + space.sm }, kind === 'error' && st7.toastError]}
+    >
+      <Feather name={kind === 'error' ? 'wifi-off' : 'info'} size={16} color={color.white} />
+      <Text style={[st7.toastText, { fontFamily: f.body }]}>{t(message)}</Text>
+    </Pressable>
+  );
+}
+
+const st7 = StyleSheet.create({
+  toast: {
+    position: 'absolute', start: space.md, end: space.md, zIndex: 999,
+    flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    backgroundColor: color.ink, borderRadius: radius.btn, paddingHorizontal: space.md, paddingVertical: 12,
+    ...shadow.card,
+  },
+  toastError: { backgroundColor: color.loss },
+  toastText: { flex: 1, fontSize: 13, color: color.white },
 });

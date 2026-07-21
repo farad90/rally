@@ -41,3 +41,34 @@ Type check: `npm run typecheck`
 3. Ladders, Notifications, Profile
 4. Challenge / schedule / report flows
 5. Backend
+
+## Backend (Stage 7.5 — running the app against the real API)
+
+The app talks to the real NestJS backend in [`api/`](api/) — see
+[`BACKEND-DONE.md`](BACKEND-DONE.md) for the full backend contract and
+[`WIRING-PROGRESS.md`](WIRING-PROGRESS.md) for what's wired so far.
+
+1. From the repo root: `docker compose up -d` — starts Postgres 16 + Redis 7.
+2. `cd api && cp .env.example .env` (defaults match `docker-compose.yml`),
+   then `npx prisma migrate dev && npx prisma db seed`.
+3. `cd api && npm run start:dev` — API listens on `http://localhost:3000`.
+4. From the repo root: `cp .env.example .env`, then set
+   `EXPO_PUBLIC_API_URL` to point at the API:
+   - iOS Simulator / Android Emulator: `http://localhost:3000` usually
+     works as-is (Android emulator occasionally needs
+     `http://10.0.2.2:3000` instead).
+   - Physical device on the same Wi-Fi (or some simulators): your
+     machine's LAN IP, e.g. `http://192.168.1.23:3000` — find it with
+     `ipconfig` (Windows) / `ifconfig` (macOS/Linux).
+   - Expo tunnel (`npx expo start --tunnel`): the device can't reach
+     `localhost` over a tunnel — run the API somewhere reachable over that
+     network path, or skip `--tunnel` while testing against a local
+     backend.
+5. `npx expo start` — restart the dev server after editing `.env` (Expo
+   only re-reads `EXPO_PUBLIC_*` vars on startup, not via Fast Refresh).
+
+Auth tokens: the refresh token is stored in `expo-secure-store`; the access
+token lives only in memory and is re-derived from the refresh token on
+every app boot. There's no real SMS/email provider in local dev — OTP
+codes are logged by the API process (or query `SELECT code FROM
+otp_codes ORDER BY "createdAt" DESC LIMIT 1;` against the local Postgres).
