@@ -8,6 +8,8 @@ import { validateEnv } from './config/env.validation';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { CompetitionsModule } from './competitions/competitions.module';
+import { CommunitiesModule } from './communities/communities.module';
+import { SocialModule } from './social/social.module';
 
 @Module({
   imports: [
@@ -28,6 +30,8 @@ import { CompetitionsModule } from './competitions/competitions.module';
     AuthModule,
     UsersModule,
     CompetitionsModule,
+    CommunitiesModule,
+    SocialModule,
   ],
   controllers: [AppController],
   providers: [AppService],

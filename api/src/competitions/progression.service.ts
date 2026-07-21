@@ -69,7 +69,9 @@ export class ProgressionService {
         competitionId,
         type: 'bracket',
         order,
-        config: defaultBracketRules('single') as unknown as Prisma.InputJsonValue,
+        config: defaultBracketRules(
+          'single',
+        ) as unknown as Prisma.InputJsonValue,
       },
     });
 

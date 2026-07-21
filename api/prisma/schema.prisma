@@ -392,7 +392,13 @@ model Follow {
   status              FollowStatus
   createdAt           DateTime     @default(now())
 
-  @@unique([followerId, followeeType, followeeUserId, followeeCommunityId])
+  // No compound @@unique here on purpose: with two nullable polymorphic FK
+  // columns, Postgres treats NULL <> NULL, so a naive
+  // (followerId, followeeType, followeeUserId, followeeCommunityId) unique
+  // constraint would silently fail to prevent duplicates (every row has a
+  // NULL in one of the two columns). Enforced instead as two partial
+  // unique indexes below (raw SQL in the migration) plus an application-
+  // level existence check in FollowsService.
   @@index([followeeUserId])
   @@index([followeeCommunityId])
   @@map("follows")

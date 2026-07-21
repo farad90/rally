@@ -331,7 +331,80 @@ bracket/Compass/Consolation/Feed-in are the documented fast-follow (below).
   in a fast-follow pass"). `resolveFormatRulesConfig` rejects `formatType:
   swiss`/`team` with a clear 400 rather than silently mis-seeding them.
 
-## Phase 4 — Community, Membership, Social graph — NOT STARTED
+## Phase 4 — Community, Membership, Social graph — DONE
+
+- **Schema fix found along the way**: `Follow`'s original compound
+  `@@unique([followerId, followeeType, followeeUserId, followeeCommunityId])`
+  (Phase 1) doesn't actually work — Postgres treats `NULL <> NULL`, and
+  every row has a `NULL` in one of the two polymorphic FK columns
+  (`followeeUserId`/`followeeCommunityId`), so the constraint would never
+  catch a real duplicate. Migration `20260721170311_follow_partial_unique_
+  indexes` drops it and adds two raw-SQL partial unique indexes instead
+  (`WHERE followeeType = 'user'` / `= 'community'`), plus
+  `FollowsService` still checks explicitly before creating. Caught by
+  reasoning through the constraint, not by a failing test — worth flagging
+  since it's the kind of bug that looks fine until two duplicate follows
+  actually land.
+- **Communities** (`api/src/communities/`): `POST /communities`, `GET
+  /communities/:id`, `GET /communities/:id/members`, `POST .../join`
+  (open→active, request_approval→requested, invite_only→403 self-service),
+  `POST .../memberships/:id/approve|decline` (manager-only), `POST
+  .../members` (manager-only direct add — the practical "invite"
+  mechanism, no separate invite-token system this phase), `DELETE
+  .../membership` (leave), `DELETE .../members/:userId` (manager-only
+  remove), `POST .../telegram/verify-member`.
+- **`TelegramVerifier`** (`communities/telegram-verifier.ts`): abstract
+  class + `StubTelegramVerifier` (always returns `false`, logs a Stage-8
+  TODO), bound via `{ provide: TelegramVerifier, useClass:
+  StubTelegramVerifier }` in `CommunitiesModule` — Stage 8 swaps this one
+  provider binding for a real Bot API `getChatMember` implementation;
+  nothing else in the controller/service changes. Verified membership
+  overrides `joinPolicy` entirely, including `invite_only`, per the doc's
+  explicit default (v2.2 §2.3).
+- **Relationships** (`api/src/social/relationships.service.ts`): one
+  entity, `type: 'coaching' | 'connection'` — `partyA`/`partyB` convention
+  documented in code (coaching: A=coach, B=student; connection has no
+  named roles). `POST /relationships/coaching { coachUserId, studentUserId
+  }` (caller must be one of the two — coaches recruit too, Coach doc §5),
+  `POST /relationships/connections { targetUserId }`, `.../accept`
+  (requester can't accept their own request), `.../decline`, `.../end`
+  (sets `status: 'ended'` for coaching vs. `'removed'` for connection —
+  same lifecycle, the doc's own per-type label), `PATCH .../visibility`
+  (per-side, coaching only — connection ignores stored visibility, see
+  below). One active-or-pending relationship of a given type per pair,
+  enforced before creating a new request.
+- **Follows** (`api/src/social/follows.service.ts`): `POST /follows
+  {followeeType, followeeId}` — public user profile or any community →
+  instant `active`; private profile → `pending` until the owner accepts.
+  `.../accept` (owner only), `.../decline` (owner only — deletes the row,
+  Instagram-style, no lingering "declined" state), `DELETE /follows/:id`
+  (unfollow).
+- **Two-tier profile visibility** (`social/profile-visibility.service.ts`,
+  v2.3 §1.3) — the ONE shared place this is computed, per CLAUDE.md's hard
+  rule: `GET /users/:id/profile` (works for an anonymous viewer too, via a
+  new `OptionalJwtAuthGuard`/`OptionalCurrentUser` pair — absent/invalid
+  token just leaves the viewer anonymous instead of 401ing). Public
+  profiles: everyone gets the full tier. Private: none → basics (name,
+  photo, sports, community memberships) · approved Follow → +
+  `recentActivity` (empty array — Phase 5's Activity Engine populates it
+  for real) · active Connection → + `bio`/`city`/`achievements`. Connection
+  does not require also Following, per the doc.
+- **Tests**: 15 new e2e tests (`api/test/social.e2e-spec.ts`) — all three
+  join policies, the Telegram bridge stub's shape (correctly does NOT
+  grant membership while unverified), coaching request/accept/end,
+  connection request/accept/end (and the duplicate-request conflict),
+  Follow on a public vs. private target, and all four visibility tiers
+  end-to-end (public / none / follow / connection) including the
+  "Connection alone, no Follow needed" case. `npm run build`, `npm test`,
+  `npm run test:e2e`, `npm run lint` all clean.
+- **Infra note**: running 4 e2e spec files that each boot a full Nest app
+  (DB + Redis/BullMQ connections) concurrently under Jest's default
+  parallel workers caused real timeouts under this sandbox's CPU
+  contention (bcrypt hashing across many concurrent signups) — not a code
+  bug. Fixed by setting `maxWorkers: 1` and `testTimeout: 30000` in
+  `test/jest-e2e.json`; e2e suites now run sequentially. If e2e run time
+  becomes a problem as more phases add spec files, consider a dedicated
+  test-only Postgres/Redis pair instead of sharing the dev instances.
 
 ## Phase 5 — Activity Engine + Notifications — NOT STARTED
 
