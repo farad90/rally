@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
 import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
 import { currentLocale } from '@/i18n';
+import { useAuthStore } from '@/store/auth';
 
 export const useFonts2 = () => fontsFor(currentLocale().script);
 
@@ -35,10 +36,11 @@ export function TopBar({ onAvatar, onMessages, unread = false }: {
   onAvatar?: () => void; onMessages?: () => void; unread?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const user = useAuthStore((s) => s.user);
   return (
     <View style={[styles.topbar, { paddingTop: insets.top + space.sm }]}>
       <Pressable style={[styles.avatarBtn, shadow.card]} onPress={onAvatar} hitSlop={8}>
-        <Avatar initials="ME" tone="a1" size={32} />
+        <Avatar initials={user?.initials ?? 'ME'} tone={user?.tone ?? 'a1'} size={32} />
       </Pressable>
       <View style={styles.wordmarkWrap}>
         {/* Brand wordmark: always Latin Archivo, never localized */}

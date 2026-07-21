@@ -3,8 +3,10 @@
  * public-facing profile; role switching moved to the Account sheet
  * opened from the TopBar avatar, see app/account.tsx). Hero (cover,
  * avatar, bio, sport chips, socials), 4-stat grid, achievements rail,
- * week strip. Mock data lives in this file (per project workflow).
- * The language switcher stays in app/(tabs)/me.tsx under Settings.
+ * week strip. Name/city/bio/sports come from the onboarded session
+ * (Stage 6 — src/store/auth.ts); everything else stays mock data (per
+ * project workflow) until the Activity Engine ships. The language
+ * switcher moved to app/settings/language.tsx (Stage 6).
  */
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -13,22 +15,10 @@ import { Feather, FontAwesome } from '@expo/vector-icons';
 import { Avatar, Card, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
+import { useAuthStore } from '@/store/auth';
+import { SportId } from '@/types/engine';
 
-/* ------------------------------------------------------------------ */
-/* Mock data — name/city/bio are UGC → never localized.                */
-/* ------------------------------------------------------------------ */
-const NAME = 'Yasmin Okafor';
-const CITY = 'Rotterdam';
-const AGE = 29;
-const BIO = 'Weekend warrior chasing a top-3 ladder finish. Two-handed backhand, one-handed excuses.';
-const INITIALS = 'YO';
-const AVATAR_TONE = 'a1';
-
-interface SportLevel { sport: 'tennis' | 'padel' | 'pickleball'; level: number; }
-const SPORTS: SportLevel[] = [
-  { sport: 'tennis', level: 4.5 },
-  { sport: 'padel', level: 3.5 },
-];
+interface SportLevel { sport: SportId; level: number; }
 
 const STATS = { matches: 68, wins: 46, losses: 22, rank: 4 };
 
@@ -102,25 +92,27 @@ function SocialButtons() {
 /* Hero                                                                 */
 /* ------------------------------------------------------------------ */
 function ProfileHero() {
-  const { t } = useTranslation();
   const f = useFonts2();
+  const user = useAuthStore((s) => s.user);
+  const sports: SportLevel[] = user?.sports ?? [];
+
   return (
     <Card>
       <Cover />
       <View style={st.identity}>
         <View style={st.avatarFrame}>
-          <Avatar initials={INITIALS} tone={AVATAR_TONE} size={84} />
+          <Avatar initials={user?.initials ?? '?'} tone={user?.tone ?? 'a1'} size={84} />
         </View>
 
         <View style={st.nameRow}>
-          <Text style={[st.name, { fontFamily: f.display }]} numberOfLines={1}>{NAME}</Text>
+          <Text style={[st.name, { fontFamily: f.display }]} numberOfLines={1}>{user?.name ?? ''}</Text>
           <SocialButtons />
         </View>
-        <Text style={[st.ageCity, { fontFamily: f.body }]}>{fmtNum(AGE)} · {CITY}</Text>
-        <Text style={[st.bio, { fontFamily: f.body }]}>{BIO}</Text>
+        {user?.city ? <Text style={[st.ageCity, { fontFamily: f.body }]}>{user.city}</Text> : null}
+        {user?.bio ? <Text style={[st.bio, { fontFamily: f.body }]}>{user.bio}</Text> : null}
 
         <View style={st.sportsRow}>
-          {SPORTS.map((s) => <SportChip key={s.sport} item={s} />)}
+          {sports.map((s) => <SportChip key={s.sport} item={s} />)}
         </View>
       </View>
     </Card>
