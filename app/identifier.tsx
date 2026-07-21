@@ -1,0 +1,47 @@
+/**
+ * Identifier entry (email or mobile) — a TOP-LEVEL route, not inside
+ * app/(auth)/, because it's shared by three flows that live in different
+ * parts of the navigator: pre-login signup and login (app/(auth)/…) AND
+ * Settings → Account → Link, reached only once already authenticated
+ * (app/settings/account.tsx). A route nested inside app/(auth)/ would be
+ * unreachable once authed (app/_layout.tsx's Stack.Protected only mounts
+ * that group for a guest). `mode` distinguishes the three: 'signup' |
+ * 'login' | 'link'.
+ */
+import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Btn, Screen, StepHeader, TextField } from '@/components/ui';
+
+type Mode = 'signup' | 'login' | 'link';
+
+export default function Identifier() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { mode, method } = useLocalSearchParams<{ mode: Mode; method: 'email' | 'mobile' }>();
+  const [value, setValue] = useState('');
+
+  const isEmail = method === 'email';
+  const valid = isEmail
+    ? /^\S+@\S+\.\S+$/.test(value.trim())
+    : value.replace(/[^0-9]/g, '').length >= 7;
+
+  const onContinue = () => {
+    if (!valid) return;
+    router.push({ pathname: '/otp', params: { mode, method, identifier: value.trim() } });
+  };
+
+  return (
+    <Screen>
+      <StepHeader title={t(isEmail ? 'identifier_email_label' : 'identifier_mobile_label')} onBack={() => router.back()} safeTop />
+      <TextField
+        value={value}
+        onChangeText={setValue}
+        placeholder={t(isEmail ? 'identifier_email_placeholder' : 'identifier_mobile_placeholder')}
+        keyboardType={isEmail ? 'email-address' : 'phone-pad'}
+        autoCapitalize="none"
+      />
+      <Btn label={t('identifier_continue')} kind={valid ? 'court' : 'ghost'} onPress={onContinue} />
+    </Screen>
+  );
+}

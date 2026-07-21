@@ -1,0 +1,96 @@
+/**
+ * Forgot password — email/mobile only (Telegram has no password to
+ * forget). Self-contained multi-step screen (method+identifier -> code ->
+ * new password) rather than three separate routes, since nothing else in
+ * the app reuses these steps individually.
+ */
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { Btn, Chip, OTPInput, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
+import { useAuthStore } from '@/store/auth';
+import { color, space } from '@/theme/tokens';
+
+type Step = 'identifier' | 'code' | 'new-password';
+
+export default function ForgotPassword() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const mockResetPassword = useAuthStore((s) => s.mockResetPassword);
+
+  const [step, setStep] = useState<Step>('identifier');
+  const [method, setMethod] = useState<'email' | 'mobile'>('email');
+  const [identifier, setIdentifier] = useState('');
+  const [code, setCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const isEmail = method === 'email';
+  const identifierValid = isEmail ? /^\S+@\S+\.\S+$/.test(identifier.trim()) : identifier.replace(/[^0-9]/g, '').length >= 7;
+
+  const back = () => {
+    if (step === 'identifier') router.back();
+    else if (step === 'code') setStep('identifier');
+    else setStep('code');
+  };
+
+  return (
+    <Screen>
+      <StepHeader title={t('forgot_title')} onBack={back} safeTop />
+
+      {step === 'identifier' ? (
+        <>
+          <Text style={[s.hint, { fontFamily: f.body }]}>{t('forgot_choose_method')}</Text>
+          <View style={s.chipRow}>
+            <Chip label={t('identifier_email_label')} active={isEmail} onPress={() => setMethod('email')} />
+            <Chip label={t('identifier_mobile_label')} active={!isEmail} onPress={() => setMethod('mobile')} />
+          </View>
+          <TextField
+            value={identifier}
+            onChangeText={setIdentifier}
+            placeholder={t(isEmail ? 'identifier_email_placeholder' : 'identifier_mobile_placeholder')}
+            keyboardType={isEmail ? 'email-address' : 'phone-pad'}
+            autoCapitalize="none"
+          />
+          <Btn label={t('identifier_continue')} kind={identifierValid ? 'court' : 'ghost'} onPress={() => identifierValid && setStep('code')} />
+        </>
+      ) : null}
+
+      {step === 'code' ? (
+        <>
+          <Text style={[s.hint, { fontFamily: f.body }]}>{t('otp_sent_to', { identifier })}</Text>
+          <View style={{ marginVertical: space.xl }}>
+            <OTPInput value={code} onChange={setCode} />
+          </View>
+          <Btn label={t('otp_verify')} kind={code.length === 6 ? 'court' : 'ghost'} onPress={() => code.length === 6 && setStep('new-password')} />
+        </>
+      ) : null}
+
+      {step === 'new-password' ? (
+        <>
+          <TextField label={t('forgot_new_password_label')} value={newPassword} onChangeText={setNewPassword} placeholder={t('password_placeholder')} secureTextEntry
+            error={newPassword.length > 0 && newPassword.length < 6 ? t('password_error') : undefined} />
+          <Btn
+            label={submitting ? '…' : t('forgot_reset_btn')}
+            kind={newPassword.length >= 6 && !submitting ? 'court' : 'ghost'}
+            onPress={() => {
+              if (newPassword.length < 6 || submitting) return;
+              setSubmitting(true);
+              setTimeout(() => {
+                mockResetPassword(identifier, newPassword);
+                router.replace('/login');
+              }, 500);
+            }}
+          />
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+const s = StyleSheet.create({
+  hint: { fontSize: 13.5, color: color.ink2, marginBottom: space.md },
+  chipRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.lg },
+});
