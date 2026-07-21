@@ -239,7 +239,7 @@ Every response matched `src/api/types.ts` exactly.
 
 ## Deliverable 4 — Competition Engine
 
-Status: in progress
+Status: DONE (4a, 4b, 4c, 4d all complete)
 
 ### 4a — backend: GET /me/competitions, GET /me/challenges — DONE
 
@@ -364,7 +364,41 @@ case too: `formatType: 'team'` (a disabled tile) still correctly 400s at
 the backend regardless — the frontend gate and the backend's own guard
 agree, belt-and-suspenders rather than the frontend being the only thing
 standing between a user and a broken creation.
-### 4d — Alerts real wiring
+### 4d — Alerts real wiring — DONE
+
+- `src/components/alerts.tsx` rewritten: incoming pending challenges
+  (`GET /me/challenges`, same store as deliverable 4b/competition.tsx's
+  Needs-you) with real Accept/Decline via `respondToChallenge`. New/
+  Earlier grouping now uses the real `createdAt` timestamp (24h cutoff)
+  instead of a mock `minutesAgo` field.
+- **Dropped, not faked**: `like`/`comment`/`mention`/`reminder`/
+  `birthday`/`opponent_available` — zero backend data source for any of
+  these (grepped every `notifications.notify(` call site in `api/src`;
+  the Activity/Notification Engine only ever emits challenge/result/
+  relationship/membership events).
+- **`friend_request` dropped too — a real gap found while wiring, not a
+  simplification I chose upfront**: my plan assumed `GET /follows/
+  followers?followeeType=user&followeeId=<me>` filtered to
+  `status==='pending'` would surface incoming follow requests. Tested
+  against the real backend and got back an empty array even with a
+  genuinely pending Follow row in Postgres — read
+  `api/src/social/follows.service.ts`'s `listFollowers()` and found it
+  hardcodes `status: 'active'` in the query. There is no endpoint
+  anywhere that lists pending follow requests targeting a user; accept/
+  decline endpoints exist but nothing surfaces which ids need one. Built
+  and then **deleted** a `src/store/social.ts` scaffold once this became
+  clear — shipping a `fetchPendingFollowers()` that always returns empty
+  would be exactly the "misleading success" this stage has been avoiding
+  elsewhere. Adding a 4th backend endpoint wasn't part of the minimal-
+  endpoints scope already agreed (`GET /me/competitions`, `GET
+  /me/challenges`, `GET /communities`) — flagged here for a future pass
+  rather than silently expanding that agreement.
+
+**Verified against the real local backend via curl**: issued a fresh
+challenge, confirmed it appears in `GET /me/challenges` (matching what
+Alerts renders), declined it, confirmed `GET /me/challenges?status=
+pending` no longer lists it — both the Accept and Decline paths exercised
+end to end (Accept was already verified in deliverable 4b's testing).
 
 ## Deliverable 5 — Community, Relationship, Follow
 
