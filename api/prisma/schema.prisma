@@ -490,6 +490,8 @@ model Stage {
   progressionRulesFrom ProgressionRule[] @relation("ProgressionFromStage")
   progressionRulesTo   ProgressionRule[] @relation("ProgressionToStage")
   standingEntries      StandingEntry[]
+  challenges           Challenge[]
+  ladderLeaves         LadderLeave[]
 
   @@index([competitionId])
   @@map("stages")
@@ -511,6 +513,9 @@ model Entry {
   fixturesAsA     Fixture[]       @relation("FixtureEntryA")
   fixturesAsB     Fixture[]       @relation("FixtureEntryB")
   standingEntry   StandingEntry?
+  challengesAsChallenger Challenge[] @relation("ChallengerEntry")
+  challengesAsChallenged Challenge[] @relation("ChallengedEntry")
+  ladderLeaves    LadderLeave[]
 
   @@index([stageId])
   @@map("entries")
@@ -533,6 +538,7 @@ model Fixture {
   round            Int?
   status           FixtureStatus @default(pending)
   result           Result?
+  challenge        Challenge?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -587,6 +593,57 @@ model StandingEntry {
 
   @@index([stageId])
   @@map("standings")
+}
+
+// Not in the Phase 1 spec's literal entity list — added at the start of
+// Phase 3 (flagged in BACKEND-PROGRESS.md) because the Ladder Rules Engine's
+// challenge lifecycle (v2.3 §2.3-§2.4: reach, rematch limits, cooldowns,
+// challengeResponseWindowHours auto-expiry, matchDeadlineDaysAfterAccept)
+// needs somewhere to live between "issued" and "became a Fixture."
+enum ChallengeStatus {
+  pending
+  accepted
+  declined
+  expired
+  cancelled
+}
+
+model Challenge {
+  id                 String          @id @default(uuid())
+  stageId            String
+  stage              Stage           @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  challengerEntryId  String
+  challengerEntry    Entry           @relation("ChallengerEntry", fields: [challengerEntryId], references: [id])
+  challengedEntryId  String
+  challengedEntry    Entry           @relation("ChallengedEntry", fields: [challengedEntryId], references: [id])
+  status             ChallengeStatus @default(pending)
+  createdAt          DateTime        @default(now())
+  respondBy          DateTime // createdAt + challengeResponseWindowHours
+  respondedAt        DateTime?
+  fixtureId          String?         @unique
+  fixture            Fixture?        @relation(fields: [fixtureId], references: [id])
+
+  @@index([stageId])
+  @@index([challengerEntryId])
+  @@index([challengedEntryId])
+  @@map("challenges")
+}
+
+// v2.3 §2.3 "leaveDaysPerCycle" — vacation windows an entry can declare
+// during a ladder cycle. Also not in the Phase 1 literal entity list.
+model LadderLeave {
+  id        String   @id @default(uuid())
+  stageId   String
+  stage     Stage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  entryId   String
+  entry     Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+
+  @@index([stageId])
+  @@index([entryId])
+  @@map("ladder_leaves")
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,0 +1,63 @@
+/**
+ * Pool family — v2.4 §3. Round Robin is the base (§3.1); Group+Knockout
+ * extends it plus the bracket base fields for its knockout phase (§3.2).
+ * Swiss (§3.3) is typed here for completeness but its engine logic is a
+ * fast-follow (BACKEND-PROGRESS.md) — Phase 3 builds Round Robin +
+ * Group+Knockout only, per the CLAUDE.md phase scope.
+ */
+export type PoolVariant = 'roundRobin' | 'groupKnockout' | 'swiss';
+export type Tiebreaker =
+  'headToHead' | 'setRatio' | 'gameRatio' | 'random' | 'buchholz';
+export type CrossGroupSeeding = 'avoidSameGroupEarly' | 'straightSeeded';
+
+export interface PoolRules {
+  variant: PoolVariant;
+
+  // §3.1 base (Round Robin)
+  legs: 'single' | 'double';
+  pointsPerWin: number;
+  pointsPerLoss: number;
+  tiebreakerOrder: Tiebreaker[];
+
+  // §1 shared fields for organizer-scheduled fixtures
+  walkoverPolicy: 'opponentAdvances' | 'organizerReview';
+  resultReportingWindowHours: number;
+
+  // §3.2 Group Stage + Knockout
+  numberOfGroups?: number; // auto from capacity (~4/group) if omitted
+  advancingPerGroup?: number;
+  crossGroupSeeding?: CrossGroupSeeding;
+
+  // §3.3 Swiss (fast-follow — typed now, not engine-wired this phase)
+  numberOfRounds?: number;
+  byeHandling?: 'lowestUnpairedRanked' | 'random';
+}
+
+export function defaultPoolRules(
+  variant: PoolVariant = 'roundRobin',
+): PoolRules {
+  const base: PoolRules = {
+    variant,
+    legs: 'single',
+    pointsPerWin: 1,
+    pointsPerLoss: 0,
+    tiebreakerOrder: ['headToHead', 'setRatio', 'gameRatio', 'random'],
+    walkoverPolicy: 'opponentAdvances',
+    resultReportingWindowHours: 48,
+  };
+  if (variant === 'groupKnockout') {
+    return {
+      ...base,
+      advancingPerGroup: 2,
+      crossGroupSeeding: 'avoidSameGroupEarly',
+    };
+  }
+  if (variant === 'swiss') {
+    return {
+      ...base,
+      tiebreakerOrder: ['buchholz', 'headToHead', 'random'],
+      byeHandling: 'lowestUnpairedRanked',
+    };
+  }
+  return base;
+}

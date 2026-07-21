@@ -1,0 +1,350 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { reachableEntryIds } from '../engine/ladder-reach';
+import { LadderRules } from '../format-rules/resolve';
+import { DeadlinesService } from '../deadlines/deadlines.service';
+
+/**
+ * The Ladder Rules Engine's challenge lifecycle (v2.3 §2.3-§2.4) — issue,
+ * accept/decline, expire. Every LadderRules field is a real, enforced
+ * filter here, not a decorative default (this is the load-bearing proof
+ * the doc itself calls out, §13.3).
+ */
+@Injectable()
+export class ChallengesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => DeadlinesService))
+    private readonly deadlines: DeadlinesService,
+  ) {}
+
+  private async loadStageAndRules(stageId: string) {
+    const stage = await this.prisma.stage.findUnique({
+      where: { id: stageId },
+    });
+    if (!stage) throw new NotFoundException('Stage not found');
+    if (stage.type !== 'ladder')
+      throw new BadRequestException('Challenges only apply to ladder stages');
+    return { stage, rules: stage.config as unknown as LadderRules };
+  }
+
+  private async assertMember(entryId: string, userId: string) {
+    const entry = await this.prisma.entry.findUnique({
+      where: { id: entryId },
+    });
+    if (!entry) throw new NotFoundException('Entry not found');
+    if (!(entry.memberUserIds as string[]).includes(userId)) {
+      throw new ForbiddenException('You are not a member of this entry');
+    }
+    return entry;
+  }
+
+  private async entriesOnLeaveToday(stageId: string): Promise<Set<string>> {
+    const now = new Date();
+    const leaves = await this.prisma.ladderLeave.findMany({
+      where: { stageId, startDate: { lte: now }, endDate: { gte: now } },
+    });
+    return new Set(leaves.map((l) => l.entryId));
+  }
+
+  private async lastCompletedFixture(stageId: string, entryId: string) {
+    return this.prisma.fixture.findFirst({
+      where: {
+        stageId,
+        OR: [{ entryAId: entryId }, { entryBId: entryId }],
+        result: { confirmedByUserId: { not: null } },
+      },
+      include: { result: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  private async assertNotInCooldown(
+    stageId: string,
+    entryId: string,
+    rules: LadderRules,
+  ) {
+    const last = await this.lastCompletedFixture(stageId, entryId);
+    if (!last?.result) return;
+    const won = last.result.winnerEntryId === entryId;
+    const cooldownHours = won
+      ? rules.winnerCooldownHours
+      : rules.loserCooldownHours;
+    if (cooldownHours <= 0) return;
+    const readyAt = new Date(
+      last.updatedAt.getTime() + cooldownHours * 3_600_000,
+    );
+    if (readyAt > new Date()) {
+      throw new BadRequestException(
+        `This entry is in a post-match cooldown until ${readyAt.toISOString()}`,
+      );
+    }
+  }
+
+  private async openChallengeCount(
+    stageId: string,
+    entryId: string,
+  ): Promise<number> {
+    return this.prisma.challenge.count({
+      where: {
+        stageId,
+        status: 'pending',
+        OR: [{ challengerEntryId: entryId }, { challengedEntryId: entryId }],
+      },
+    });
+  }
+
+  private async rematchCountThisCycle(
+    stageId: string,
+    entryAId: string,
+    entryBId: string,
+  ): Promise<number> {
+    return this.prisma.fixture.count({
+      where: {
+        stageId,
+        result: { confirmedByUserId: { not: null } },
+        OR: [
+          { entryAId, entryBId },
+          { entryAId: entryBId, entryBId: entryAId },
+        ],
+      },
+    });
+  }
+
+  async getChallengeableEntries(
+    stageId: string,
+    entryId: string,
+  ): Promise<string[]> {
+    const { rules } = await this.loadStageAndRules(stageId);
+    const standings = await this.prisma.standingEntry.findMany({
+      where: { stageId },
+      orderBy: { rank: 'asc' },
+    });
+    const order = standings.map((s) => s.entryId);
+    const onLeave = await this.entriesOnLeaveToday(stageId);
+
+    const candidates = reachableEntryIds(
+      order,
+      entryId,
+      rules.challengeReachUp,
+      rules.challengeReachDown,
+      rules.leavePlayersCountTowardReach,
+      (id) => onLeave.has(id),
+    );
+
+    const eligible: string[] = [];
+    for (const candidateId of candidates) {
+      if (
+        (await this.openChallengeCount(stageId, candidateId)) >=
+        rules.maxConcurrentChallengesPerPlayer
+      )
+        continue;
+      if (
+        (await this.rematchCountThisCycle(stageId, entryId, candidateId)) >=
+        rules.maxRematchesPerPairPerCycle
+      )
+        continue;
+      if (!rules.allowConsecutiveRematches) {
+        const last = await this.lastCompletedFixture(stageId, entryId);
+        const lastOpponent = last
+          ? last.entryAId === entryId
+            ? last.entryBId
+            : last.entryAId
+          : null;
+        if (lastOpponent === candidateId) continue;
+      }
+      eligible.push(candidateId);
+    }
+    return eligible;
+  }
+
+  async issueChallenge(
+    stageId: string,
+    userId: string,
+    challengerEntryId: string,
+    challengedEntryId: string,
+  ) {
+    if (challengerEntryId === challengedEntryId)
+      throw new BadRequestException('An entry cannot challenge itself');
+    const { rules } = await this.loadStageAndRules(stageId);
+    await this.assertMember(challengerEntryId, userId);
+
+    if (
+      (await this.openChallengeCount(stageId, challengerEntryId)) >=
+      rules.maxConcurrentChallengesPerPlayer
+    ) {
+      throw new BadRequestException(
+        'You already have the maximum number of open challenges',
+      );
+    }
+    await this.assertNotInCooldown(stageId, challengerEntryId, rules);
+
+    const eligible = await this.getChallengeableEntries(
+      stageId,
+      challengerEntryId,
+    );
+    if (!eligible.includes(challengedEntryId)) {
+      throw new BadRequestException(
+        'This entry is not currently challengeable (reach, leave, rematch limit, or their own concurrent-challenge cap)',
+      );
+    }
+
+    const respondBy = new Date(
+      Date.now() + rules.challengeResponseWindowHours * 3_600_000,
+    );
+    const challenge = await this.prisma.challenge.create({
+      data: {
+        stageId,
+        challengerEntryId,
+        challengedEntryId,
+        status: 'pending',
+        respondBy,
+      },
+    });
+    await this.deadlines.scheduleChallengeExpiry(challenge.id, respondBy);
+    return challenge;
+  }
+
+  async respondToChallenge(
+    challengeId: string,
+    userId: string,
+    accept: boolean,
+  ) {
+    const challenge = await this.prisma.challenge.findUnique({
+      where: { id: challengeId },
+    });
+    if (!challenge) throw new NotFoundException('Challenge not found');
+    if (challenge.status !== 'pending')
+      throw new BadRequestException(`Challenge is already ${challenge.status}`);
+    await this.assertMember(challenge.challengedEntryId, userId);
+
+    if (!accept) {
+      await this.prisma.challenge.update({
+        where: { id: challengeId },
+        data: { status: 'declined', respondedAt: new Date() },
+      });
+      return this.prisma.challenge.findUniqueOrThrow({
+        where: { id: challengeId },
+      });
+    }
+
+    const { rules } = await this.loadStageAndRules(challenge.stageId);
+    const fixture = await this.prisma.fixture.create({
+      data: {
+        stageId: challenge.stageId,
+        entryAId: challenge.challengerEntryId,
+        entryBId: challenge.challengedEntryId,
+        status: 'pending',
+      },
+    });
+    await this.prisma.challenge.update({
+      where: { id: challengeId },
+      data: {
+        status: 'accepted',
+        respondedAt: new Date(),
+        fixtureId: fixture.id,
+      },
+    });
+
+    // v2.3 §2.4: ONE combined window covering both agreeing on time/place
+    // AND playing — not a separate scheduling deadline. Falls through to
+    // the same noShowPolicy as resultReportingWindowHours.
+    const matchDeadline = new Date(
+      Date.now() + rules.matchDeadlineDaysAfterAccept * 86_400_000,
+    );
+    await this.deadlines.scheduleMatchDeadline(fixture.id, matchDeadline);
+
+    return this.prisma.challenge.findUniqueOrThrow({
+      where: { id: challengeId },
+    });
+  }
+
+  async cancelChallenge(challengeId: string, userId: string) {
+    const challenge = await this.prisma.challenge.findUnique({
+      where: { id: challengeId },
+    });
+    if (!challenge) throw new NotFoundException('Challenge not found');
+    if (challenge.status !== 'pending')
+      throw new BadRequestException(`Challenge is already ${challenge.status}`);
+    await this.assertMember(challenge.challengerEntryId, userId);
+
+    await this.prisma.challenge.update({
+      where: { id: challengeId },
+      data: { status: 'cancelled', respondedAt: new Date() },
+    });
+    return this.prisma.challenge.findUniqueOrThrow({
+      where: { id: challengeId },
+    });
+  }
+
+  /** Called by the BullMQ deadline processor — no-op if already resolved by the time the job fires. */
+  async expireIfStillPending(challengeId: string) {
+    const challenge = await this.prisma.challenge.findUnique({
+      where: { id: challengeId },
+    });
+    if (!challenge || challenge.status !== 'pending') return;
+    await this.prisma.challenge.update({
+      where: { id: challengeId },
+      data: { status: 'expired', respondedAt: new Date() },
+    });
+  }
+
+  async declareLeave(
+    stageId: string,
+    userId: string,
+    entryId: string,
+    startDate: Date,
+    endDate: Date,
+  ) {
+    const { rules } = await this.loadStageAndRules(stageId);
+    await this.assertMember(entryId, userId);
+    if (endDate <= startDate)
+      throw new BadRequestException('endDate must be after startDate');
+
+    const existing = await this.prisma.ladderLeave.findMany({
+      where: { stageId, entryId },
+    });
+    const existingDays = existing.reduce(
+      (sum, l) =>
+        sum + (l.endDate.getTime() - l.startDate.getTime()) / 86_400_000,
+      0,
+    );
+    const newDays = (endDate.getTime() - startDate.getTime()) / 86_400_000;
+    if (existingDays + newDays > rules.leaveDaysPerCycle) {
+      throw new BadRequestException(
+        `This would exceed the ${rules.leaveDaysPerCycle}-day leave allowance for this cycle`,
+      );
+    }
+
+    return this.prisma.ladderLeave.create({
+      data: { stageId, entryId, startDate, endDate },
+    });
+  }
+
+  /**
+   * v2.3 §2.4 `declinePenalty` — counts declines AND auto-expiries (a
+   * silent non-response is the most obvious way to duck a challenge, so it
+   * counts the same as an explicit decline toward the penalty threshold;
+   * a judgment call documented in BACKEND-PROGRESS.md, the doc itself only
+   * discusses explicit declines).
+   */
+  async declineCountThisCycle(
+    stageId: string,
+    entryId: string,
+  ): Promise<number> {
+    return this.prisma.challenge.count({
+      where: {
+        stageId,
+        challengedEntryId: entryId,
+        status: { in: ['declined', 'expired'] },
+      },
+    });
+  }
+}

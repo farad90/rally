@@ -1,0 +1,26 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsInt,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+// Matches src/store/chat.ts's SetScore { you, opp } — reporter-relative,
+// not entryA/entryB-relative, because that's the shape Stage 4's
+// score_submission structured message already sends (Phase 6 wires that
+// message to this same endpoint). The service translates you/opp into
+// the fixture's canonical entryA/entryB-relative storage.
+class SetScoreDto {
+  @IsInt() @Min(0) you!: number;
+  @IsInt() @Min(0) opp!: number;
+}
+
+export class SubmitResultDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => SetScoreDto)
+  sets!: SetScoreDto[];
+}

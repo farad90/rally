@@ -203,16 +203,133 @@ instruction to flag divergence rather than silently changing shape)
   deviations section above (opaque high-entropy tokens don't need bcrypt's
   slow hashing; passwords and OTP codes still use bcrypt).
 
-## Phase 3 — Competition Engine core — NOT STARTED
+## Phase 3 — Competition Engine core — DONE
 
-## Phase 3 — Competition Engine core — NOT STARTED
+Ladder (full rules, built first and thoroughly per the brief), Single
+Elimination (seeding, byes, round advancement, champion), and Round Robin
+(+ Group+Knockout composition). Swiss/League/Box/Team/Double-Elim-loser-
+bracket/Compass/Consolation/Feed-in are the documented fast-follow (below).
 
-Ladder (full rules) + Single Elim (+Double Elim/Consolation/Feed-in) +
-Round Robin (+Group+Knockout). Will need to extend the schema with
-`Challenge` and `LadderLeave` tables (not in the Phase 1 spec's literal
-entity list — inferred as necessary for the challenge lifecycle's
-reach/rematch/cooldown business logic) via a new migration at the start of
-this phase.
+- **Schema**: new migration `20260721153609_competition_engine_challenge_leave`
+  adds `Challenge` (issue/accept/decline/expire lifecycle) and `LadderLeave`
+  (vacation windows) — flagged in the Phase 1 notes as an expected Phase 3
+  addition, not in the literal entity list.
+- **Pure engine functions** (`api/src/competitions/engine/`, 49 unit tests,
+  no DB — deliberately isolated so the trickiest math is independently
+  verifiable): `bracket-seeding.ts` (standard reflection-seeding + bye
+  placement — **caught and fixed a real bug during testing**: byes were
+  originally being handed to the *seed's own* draw slot instead of their
+  *opponent's* slot, which would have eliminated top seeds instead of
+  advancing them for free), `round-robin.ts` (circle-method scheduling +
+  snake-draft group assignment), `ladder-standing-policy.ts` (swap/cascade),
+  `ladder-reach.ts` (reach-window walk with leave-skipping), `score-
+  validation.ts` (tennis/padel/pickleball score legality + winner
+  determination, reads `scoringFormatConfig` — never hardcodes "best of 3").
+- **Format rules** (`api/src/competitions/format-rules/`): `LadderRules`
+  (v2.3 §2, every field + the Standard Ladder preset), `BracketRules`
+  (v2.4 §2.1 base + variant discriminator), `PoolRules` (v2.4 §3.1 base +
+  Group+Knockout fields; Swiss typed but not engine-wired yet), shared
+  `ScoringFormatConfig` (v2.3 §2.0 / v2.4 §1). `resolveFormatRulesConfig()`
+  merges organizer overrides onto the preset — ships filled-in, never a
+  wall of blank fields, per the standing instruction.
+- **Seeding** (`seeding.service.ts`): one method per Stage type, each doing
+  exactly what the doc says and nothing else — ladder gets ranked
+  `StandingEntry` rows and no fixtures (fixtures come from challenges);
+  bracket generates round-1 pairings + empty shells for later rounds and
+  auto-resolves byes, propagating the free winner into round 2 immediately;
+  pool generates every pairwise fixture (+ per-group for Group+Knockout,
+  snake-seeded).
+- **Challenge lifecycle** (`challenges/challenges.service.ts`) — every
+  LadderRules field from v2.3 §2.3-§2.4 is a real, enforced filter, not
+  decorative: reach (up/down, leave-skip-aware), `maxConcurrentChallenges
+  PerPlayer` (both challenger's own cap AND the target's), post-match
+  cooldowns (winner/loser, read from the pair's most recent *confirmed*
+  fixture), rematch limits + consecutive-rematch blocking (this cycle =
+  since the Stage was created — no cycle-rollover scheduler exists yet, see
+  below). `GET /stages/:id/challengeable?entryId=` is the same eligibility
+  computation the Telegram bot's "free to challenge" list (Stage 8, doc
+  §13.3) will call.
+- **BullMQ deadlines** (`deadlines/`) — first real use of the Redis/BullMQ
+  stack decision. One queue, three job types, all idempotent/self-checking
+  (no-op if the state already resolved by the time the job fires):
+  `challenge-expiry` (`challengeResponseWindowHours`), `match-deadline`
+  (`matchDeadlineDaysAfterAccept` — the ONE combined window per v2.3 §2.4,
+  not two separate deadlines), `result-reporting-deadline` (wired as
+  infrastructure but **not yet scheduled from anywhere** — its natural
+  trigger is a fixture's `scheduledAt` being set, which only happens once
+  Phase 6 wires the chat schedule-proposal flow; documented gap, not a bug).
+  Both deadline job types apply the same `noShowPolicy`
+  (`forfeitToChallenger` auto-creates a Result and applies the standings
+  update; `voidChallenge` marks the fixture voided; `organizerReview` is a
+  documented no-op until Phase 5's Activity Engine gives the organizer a
+  real flagged-item surface).
+- **Results** (`results/`): `POST /fixtures/:id/result` (report) → `POST
+  .../confirm` (opponent or organizer confirms, triggers the stage-
+  appropriate StandingPolicy/ProgressionRule) → `POST .../dispute`
+  (organizer can still confirm afterward to resolve it — no separate
+  dispute-resolution endpoint built, per "already routes to the organizer,
+  no new mechanism needed").
+- **Progression** (`progression.service.ts`): bracket round-advancement is
+  computed directly from round/match-index order (same math as seed-time
+  bye placement). `endOfCycleFormat: topNKnockout` and Group+Knockout's
+  advancement are BOTH literally `ProgressionRule: top-N -> new bracket
+  Stage` — organizer-triggered (`POST /competitions/stages/:id/end-ladder-
+  cycle`, `.../advance-to-knockout`) since no automatic cycle-rollover
+  scheduler exists yet (v2.3's `period.cycleLengthDays/recurring` config is
+  stored but nothing consumes it automatically this phase — a reasonable,
+  documented scope boundary, not a missing requirement).
+- **Tests**: 49 engine unit tests (bracket seeding incl. the bye bug fix,
+  round-robin scheduling, ladder swap/cascade, reach-window computation,
+  score validation for every sport/preset) + 22 e2e tests against real
+  Postgres (`api/test/competitions.e2e-spec.ts`): full ladder challenge →
+  accept → cascade-confirm flow, reach-limit rejection, cooldown rejection,
+  decline handling, non-participant rejection; bracket bye generation +
+  round-to-round advancement to a champion; round-robin standings ordering.
+  Caught two real bugs during this testing (see Deviations) before they
+  shipped. `npm run build`, `npm test`, `npm run test:e2e`, `npm run lint`
+  all clean.
+
+### Deviations / judgment calls (flagged per CLAUDE.md's instruction)
+
+- **Score-reporting API is reporter-relative (`{you, opp}`), not entryA/
+  entryB-relative.** Caught during manual smoke testing: an early `{a, b}`
+  design (matching `src/types/engine.ts`'s `Fixture.result.sets` shape)
+  required the client to already know which side of the fixture they were
+  — but `src/store/chat.ts`'s actual structured score-report message uses
+  `SetScore { you, opp }`, reporter-relative, because that's the natural
+  shape for a "report my score" UI. `POST /fixtures/:id/result` now takes
+  `{you, opp}` and `ResultsService` translates it into the fixture's
+  canonical entryA/entryB-relative storage using the reporter's own
+  membership — matching the frontend contract Phase 6 will actually call
+  this endpoint with, not the engine's internal storage shape.
+- **`declinePenalty`'s decline count includes auto-expiries, not just
+  explicit declines.** The doc (v2.3 §2.4) only discusses explicit
+  declining/ducking; a silent non-response is the most obvious way to duck
+  a challenge, so `ChallengesService.declineCountThisCycle` counts both
+  `declined` and `expired` statuses toward the penalty threshold. A
+  judgment call, not a contradiction — flagged rather than assumed silently.
+- **"This cycle" (rematch limits, decline counts) = since the ladder Stage
+  was created**, not a calendar/`period`-config-driven cycle boundary. No
+  automatic cycle-rollover exists yet (see `endOfCycleFormat` above) — a
+  new cycle would need a new Stage, which only happens via the organizer-
+  triggered end-cycle action. Reasonable proxy until cycle rollover is
+  built.
+- **`resultReportingWindowHours` is not yet scheduled from anywhere** (see
+  BullMQ notes above) — its trigger point (`Fixture.scheduledAt` being set)
+  doesn't exist until Phase 6 wires real match scheduling through chat.
+  `matchDeadlineDaysAfterAccept`'s job is the only deadline safety net live
+  in Phase 3; both fall through to the same `noShowPolicy` per the doc, so
+  nothing is unenforced today, just less granular than the full design.
+- **Bracket byes only auto-resolve one level deep** (round 1 into round 2).
+  A bye cascading through two consecutive rounds (only possible when
+  `drawSize` is organizer-overridden well beyond `nextPowerOfTwo(entries)`)
+  isn't handled. Rare in practice; documented rather than silently ignored.
+- **Compass/Consolation/Feed-in/Double-Elim-loser-bracket and Swiss aren't
+  engine-wired yet** — their config shapes exist (`BracketRules`/
+  `PoolRules` variant fields), matching the "fast-follow" scope explicitly
+  authorized by the brief ("Swiss, League, Box League, Team... can follow
+  in a fast-follow pass"). `resolveFormatRulesConfig` rejects `formatType:
+  swiss`/`team` with a clear 400 rather than silently mis-seeding them.
 
 ## Phase 4 — Community, Membership, Social graph — NOT STARTED
 
