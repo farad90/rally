@@ -15,6 +15,24 @@ import { useToastStore } from '@/store/toast';
 
 export const useFonts2 = () => fontsFor(currentLocale().script);
 
+/** Derives Avatar visuals (initials/tone) from a raw UGC name — for real
+ *  backend entities that don't come with precomputed initials/tone the way
+ *  SessionUser does (server computes those once at write time; a ladder
+ *  Entry or another user's name doesn't get that treatment). Ported from
+ *  the same logic src/store/auth.ts used pre-Stage-7.5, relocated here
+ *  since it's now a presentation concern for any name, not just the
+ *  session user. */
+const AVATAR_TONES = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'];
+export function toneFromSeed(seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h + seed.charCodeAt(i)) % AVATAR_TONES.length;
+  return AVATAR_TONES[h];
+}
+export function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?';
+}
+
 /* ---------- Screen shell ---------- */
 export function Screen({ children, scroll = true }: { children: React.ReactNode; scroll?: boolean }) {
   const body = <View style={styles.screenPad}>{children}</View>;

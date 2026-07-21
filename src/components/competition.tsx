@@ -1,46 +1,44 @@
 /**
- * Rally Competitions tab shell — v2 IA (v2 doc §4.2, "action-first, not
- * format-first"): Needs-you → Playing → Organizing (role-gated) →
- * Discover strip → History, with a format filter row as a lens above
- * the sections. Hosts LadderView for the one real competition; Table/
- * Bracket renderers are stubs until Stage 3's competition-page work adds
- * their data. Mock data lives in this file (per project workflow).
+ * Rally Competitions tab shell — Stage 7.5 deliverable 4b. Needs-you /
+ * Playing / Organizing now read real data (`GET /me/competitions`, `GET
+ * /me/challenges`, real chat conversations) instead of the Stage 3 mock
+ * arrays. Discover strip is dropped for this stage rather than faked —
+ * there is no real competition-discovery/search endpoint (only the
+ * minimal `GET /me/*` aggregates and, from deliverable 5a, `GET
+ * /communities` — neither is "browse competitions"), so a mock discover
+ * list would be pure demo data with nothing behind it. History stays as
+ * a static empty-state card (unchanged from Stage 3 — nothing to wire).
  */
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Card, Chip, ChipRow, useFonts2 } from '@/components/ui';
-import { AVATAR, ENTRIES, LadderView, STANDINGS, UPCOMING_FIXTURES, YOU_ENTRY_ID } from '@/components/ladder';
-import { COMPETITION } from '@/components/feed';
-import { findOpponent, latestMessage, useChatStore } from '@/store/chat';
-import { color, radius, shadow, space } from '@/theme/tokens';
-import { fmtNum } from '@/i18n';
+import { LadderView } from '@/components/ladder';
+import { findPerson, latestMessage, useChatStore } from '@/store/chat';
+import { useCompetitionsStore } from '@/store/competitions';
+import { MyCompetitionSummary } from '@/api/types';
+import { color, radius, space } from '@/theme/tokens';
 
-/* ------------------------------------------------------------------ */
-/* Mock data — competition/club names are UGC → never localized.       */
-/* ------------------------------------------------------------------ */
 type FormatFilter = 'fmt_all' | 'fmt_ladders' | 'fmt_tournaments' | 'fmt_leagues' | 'fmt_team' | 'fmt_box';
 const FORMAT_KEYS: FormatFilter[] = ['fmt_all', 'fmt_ladders', 'fmt_tournaments', 'fmt_leagues', 'fmt_team', 'fmt_box'];
 
-/** Mock: whether the viewer holds an organizer/club role anywhere. Stage 3
- *  doesn't have a persisted role/session yet — the Me tab's role pill is
- *  a local demo cycle, not shared app state. */
-const HAS_ORGANIZER_ROLE = true;
-
-const ORGANIZING = [
-  { id: 'o1', name: 'Bayview Padel Ladder', unscheduled: 12 },
-];
-
-interface DiscoverItem { id: string; name: string; sportKey: 'sport_tennis' | 'sport_padel'; format: Exclude<FormatFilter, 'fmt_all'>; }
-const DISCOVER: DiscoverItem[] = [
-  { id: 'd1', name: 'Spring Doubles Open', sportKey: 'sport_tennis', format: 'fmt_tournaments' },
-  { id: 'd2', name: 'Metro Padel League', sportKey: 'sport_padel', format: 'fmt_leagues' },
-];
+function matchesFormat(c: MyCompetitionSummary, format: FormatFilter): boolean {
+  if (format === 'fmt_all') return true;
+  if (format === 'fmt_ladders') return c.formatType === 'ladder';
+  if (format === 'fmt_tournaments') return c.formatType === 'bracket' || c.formatType === 'pool';
+  // fmt_leagues/fmt_team/fmt_box have no wired formatType yet (deliverable
+  // 4c gates their creation) — correctly empty rather than showing
+  // something that can't exist yet.
+  return false;
+}
 
 /* ------------------------------------------------------------------ */
-/* Needs-you                                                           */
+/* Needs-you — merges two real "needs a response from you" sources:     */
+/* an incoming pending Challenge (respond), and a pending schedule       */
+/* card in an existing conversation (schedule). Both drive the same     */
+/* per-ladder state machine v2.2 §13.3 describes for the Telegram bot.   */
 /* ------------------------------------------------------------------ */
 function NeedsYou() {
   const { t } = useTranslation();
@@ -48,15 +46,40 @@ function NeedsYou() {
   const router = useRouter();
   const conversations = useChatStore((s) => s.conversations);
   const messages = useChatStore((s) => s.messages);
+  const fetchConversations = useChatStore((s) => s.fetchConversations);
+  const myChallenges = useCompetitionsStore((s) => s.myChallenges);
+  const fetchMyChallenges = useCompetitionsStore((s) => s.fetchMyChallenges);
+  const respondToChallenge = useCompetitionsStore((s) => s.respondToChallenge);
+  const [responding, setResponding] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchConversations().catch(() => {});
+    fetchMyChallenges('pending').catch(() => {});
+  }, [fetchConversations, fetchMyChallenges]);
+
   const needsSchedule = conversations.filter((c) => {
     const m = latestMessage(messages, c.id);
     return m?.kind === 'schedule_proposal' && m.schedule?.status === 'pending';
   });
+  const incomingChallenges = myChallenges.filter((c) => c.direction === 'incoming' && c.status === 'pending');
+
+  const onRespond = async (challengeId: string, accept: boolean) => {
+    setResponding(challengeId);
+    try {
+      await respondToChallenge(challengeId, accept);
+    } catch {
+      // network/validation errors are already toasted by the api client
+    } finally {
+      setResponding(null);
+    }
+  };
+
+  const isEmpty = needsSchedule.length === 0 && incomingChallenges.length === 0;
 
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('needs_you_title')}</Text>
-      {needsSchedule.length === 0 ? (
+      {isEmpty ? (
         <Card>
           <View style={st.emptyRow}>
             <Feather name="check-circle" size={16} color={color.win} />
@@ -66,13 +89,35 @@ function NeedsYou() {
       ) : (
         <Card>
           <View style={{ padding: space.md, gap: space.md }}>
+            {incomingChallenges.map((challenge, i) => (
+              <View key={challenge.id} style={[st.needsRow, i > 0 && st.needsRowDivider]}>
+                <View style={[st.pulse, { backgroundColor: color.amber }]} />
+                <Text style={[st.needsText, { fontFamily: f.bodyMed }]} numberOfLines={1}>
+                  {t('kicker_challenge')} · {challenge.opponentName ?? ''}
+                </Text>
+                <Pressable
+                  style={st.needsBtn}
+                  disabled={responding === challenge.id}
+                  onPress={() => onRespond(challenge.id, true)}
+                >
+                  <Text style={[st.needsBtnText, { fontFamily: f.bodyBold }]}>{t('accept_generic')}</Text>
+                </Pressable>
+                <Pressable
+                  style={st.needsBtnGhost}
+                  disabled={responding === challenge.id}
+                  onPress={() => onRespond(challenge.id, false)}
+                >
+                  <Text style={[st.needsBtnGhostText, { fontFamily: f.bodyBold }]}>{t('decline')}</Text>
+                </Pressable>
+              </View>
+            ))}
             {needsSchedule.map((conversation, i) => {
-              const opponent = findOpponent(conversation.opponentId!)!;
+              const opponent = findPerson(conversation.opponentId ?? '');
               return (
-                <View key={conversation.id} style={[st.needsRow, i > 0 && st.needsRowDivider]}>
+                <View key={conversation.id} style={[st.needsRow, (i > 0 || incomingChallenges.length > 0) && st.needsRowDivider]}>
                   <View style={[st.pulse, { backgroundColor: color.amber }]} />
-                  <Text style={[st.needsText, { fontFamily: f.bodyMed }]}>
-                    {t('waiting_schedule')} · {opponent.name}
+                  <Text style={[st.needsText, { fontFamily: f.bodyMed }]} numberOfLines={1}>
+                    {t('waiting_schedule')}{opponent ? ` · ${opponent.name}` : ''}
                   </Text>
                   <Pressable
                     style={st.needsBtn}
@@ -93,91 +138,74 @@ function NeedsYou() {
 /* ------------------------------------------------------------------ */
 /* Playing                                                              */
 /* ------------------------------------------------------------------ */
-function PlayingCard() {
+function PlayingCompetitionCard({ competition }: { competition: MyCompetitionSummary }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const [expanded, setExpanded] = useState(false);
-  const you = STANDINGS.find((s) => s.entryId === YOU_ENTRY_ID)!;
-  const nextFixture = UPCOMING_FIXTURES[0];
-  const nextOpponentId = nextFixture?.entryIds.find((id) => id !== YOU_ENTRY_ID);
-  const nextOpponent = nextOpponentId ? ENTRIES.find((e) => e.id === nextOpponentId) : undefined;
-  const moveWord = you.movement.dir === 'up' ? t('moved_up', { n: fmtNum(you.movement.n) })
-    : you.movement.dir === 'down' ? t('moved_down', { n: fmtNum(you.movement.n) })
-      : t('no_move');
+  // Only ladder-stage competitions render inline — bracket/pool renderers
+  // are still unbuilt (same documented gap as Stage 5).
+  const ladderStage = competition.stages.find((s) => s.type === 'ladder');
 
   return (
     <>
-      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('playing_title')}</Text>
-      <Pressable onPress={() => setExpanded((e) => !e)}>
+      <Pressable onPress={() => ladderStage && setExpanded((e) => !e)}>
         <Card>
           <View style={{ padding: space.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold, flex: 1 }]}>{COMPETITION.name}</Text>
-              <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={color.ink3} />
+              <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold, flex: 1 }]}>{competition.name}</Text>
+              {ladderStage ? <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={color.ink3} /> : null}
             </View>
             <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
-              <View style={st.miniChip}><Text style={st.miniChipText}>{t('sport_tennis')}</Text></View>
-              <View style={st.miniChip}><Text style={st.miniChipText}>{t('fmt_ladders')}</Text></View>
+              <View style={st.miniChip}><Text style={st.miniChipText}>{t(`sport_${competition.sportId}`)}</Text></View>
+              <View style={st.miniChip}><Text style={st.miniChipText}>{t(`fmt_engine_${competition.formatType}`)}</Text></View>
             </View>
-            <Text style={[st.statusLine, { fontFamily: f.body }]}>
-              {t('rank_no', { n: fmtNum(you.rank) })} · {moveWord}
-              {nextOpponent ? ` · ${t('vs')} ${nextOpponent.name}` : ''}
-            </Text>
           </View>
         </Card>
       </Pressable>
-      {expanded ? <LadderView /> : null}
+      {expanded && ladderStage ? <LadderView competitionId={competition.id} stageId={ladderStage.id} /> : null}
+    </>
+  );
+}
+
+function Playing({ items }: { items: MyCompetitionSummary[] }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  if (items.length === 0) return null;
+  return (
+    <>
+      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('playing_title')}</Text>
+      <View style={{ gap: space.sm }}>
+        {items.map((c) => <PlayingCompetitionCard key={c.id} competition={c} />)}
+      </View>
     </>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Organizing (role-gated)                                              */
+/* Organizing                                                           */
 /* ------------------------------------------------------------------ */
-function Organizing() {
+function Organizing({ items }: { items: MyCompetitionSummary[] }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  if (!HAS_ORGANIZER_ROLE) return null;
+  if (items.length === 0) return null;
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('organizing_title')}</Text>
       <Card>
         <View style={{ padding: space.md, gap: space.md }}>
-          {ORGANIZING.map((org, i) => (
+          {items.map((org, i) => (
             <View key={org.id} style={[st.orgRow, i > 0 && st.needsRowDivider]}>
               <View style={st.orgIcon}><Feather name="settings" size={15} color={color.amber} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold }]}>{org.name}</Text>
                 <Text style={[st.orgPulse, { fontFamily: f.body }]}>
-                  {t('organizing_pulse', { n: fmtNum(org.unscheduled) })}
+                  {t(`sport_${org.sportId}`)} · {t(`fmt_engine_${org.formatType}`)}
                 </Text>
               </View>
             </View>
           ))}
         </View>
       </Card>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Discover strip                                                       */
-/* ------------------------------------------------------------------ */
-function DiscoverStrip({ items }: { items: DiscoverItem[] }) {
-  const { t } = useTranslation();
-  const f = useFonts2();
-  if (items.length === 0) return null;
-  return (
-    <>
-      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('discover_title')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: 2 }}>
-        {items.map((item) => (
-          <View key={item.id} style={[st.discoverCard, shadow.card]}>
-            <Text numberOfLines={2} style={[st.discoverName, { fontFamily: f.bodyBold }]}>{item.name}</Text>
-            <Text style={[st.discoverMeta, { fontFamily: f.body }]}>{t(item.sportKey)} · {t(item.format)}</Text>
-          </View>
-        ))}
-      </ScrollView>
     </>
   );
 }
@@ -212,9 +240,15 @@ function History() {
 export function CompetitionsScreen() {
   const { t } = useTranslation();
   const [format, setFormat] = useState<FormatFilter>('fmt_all');
+  const mine = useCompetitionsStore((s) => s.mine);
+  const fetchMine = useCompetitionsStore((s) => s.fetchMine);
 
-  const showLadder = format === 'fmt_all' || format === 'fmt_ladders';
-  const discoverItems = DISCOVER.filter((d) => format === 'fmt_all' || format === d.format);
+  useEffect(() => {
+    fetchMine().catch(() => {});
+  }, [fetchMine]);
+
+  const playing = mine.filter((c) => (c.role === 'player' || c.role === 'both') && matchesFormat(c, format));
+  const organizing = mine.filter((c) => (c.role === 'organizer' || c.role === 'both') && matchesFormat(c, format));
 
   return (
     <View>
@@ -225,9 +259,8 @@ export function CompetitionsScreen() {
       </ChipRow>
 
       <NeedsYou />
-      {showLadder ? <PlayingCard /> : null}
-      <Organizing />
-      <DiscoverStrip items={discoverItems} />
+      <Playing items={playing} />
+      <Organizing items={organizing} />
       <History />
     </View>
   );
@@ -246,22 +279,16 @@ const st = StyleSheet.create({
   needsText: { fontSize: 13, color: color.ink, flex: 1 },
   needsBtn: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 12 },
   needsBtnText: { fontSize: 12, color: color.white },
+  needsBtnGhost: { borderWidth: 1, borderColor: color.line, borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 12 },
+  needsBtnGhostText: { fontSize: 12, color: color.ink2 },
 
   playingName: { fontSize: 14, color: color.ink },
   miniChip: { backgroundColor: color.courtSoft, borderRadius: radius.tag, paddingVertical: 3, paddingHorizontal: 8 },
   miniChipText: { fontSize: 10.5, color: color.court },
-  statusLine: { fontSize: 12.5, color: color.ink2, marginTop: 8 },
 
   orgRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   orgIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.amberSoft, alignItems: 'center', justifyContent: 'center' },
   orgPulse: { fontSize: 12, color: color.ink2, marginTop: 2 },
-
-  discoverCard: {
-    width: 152, backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
-    borderRadius: radius.module, padding: space.md, gap: 6,
-  },
-  discoverName: { fontSize: 13, color: color.ink, lineHeight: 17 },
-  discoverMeta: { fontSize: 11, color: color.ink3 },
 
   historyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.md, marginBottom: 10 },
 });

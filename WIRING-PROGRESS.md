@@ -258,7 +258,80 @@ still unreliable in this sandbox (see the environment note in
 tsconfig.build.json` to produce a working `dist/main.js` and restarted the
 live server on it; confirmed `GET /me/competitions`/`GET /me/challenges`
 respond correctly (200, matching shape) against a real logged-in user.
-### 4b — ladder.tsx restructuring + competition.tsx sections
+### 4b — ladder.tsx restructuring + competition.tsx sections — DONE
+
+- `src/store/competitions.ts` (new): `fetchMine`/`fetchMyChallenges` (the
+  4a endpoints), `fetchCompetition` (lazy, cached by id), `fetchChallengeable`,
+  `issueChallenge`, `respondToChallenge` (refetches `myChallenges` after),
+  `createCompetition` (used by deliverable 4c).
+- `src/components/ladder.tsx` rewritten: `LadderView({competitionId,
+  stageId})` instead of reading module-level `STANDINGS`/`ENTRIES`/
+  `UPCOMING_FIXTURES`/`YOU_ENTRY_ID`. Real challenge-issuing affordance on
+  challengeable rows (`GET /stages/:id/challengeable` drives which rows
+  show the button — no client-side reimplementation of reach/cooldown/
+  rematch rules). This is the exact capability deliverable 3 deferred here
+  specifically because it needed real Stage/Entry data.
+- **Two things the mock had with no real backend data, dropped rather than
+  faked**: rank movement/trend and recent-form dots (`StandingEntry` is a
+  current-snapshot row — `rank`, `points`, `record.{wins,losses}` — no
+  rank-history table exists anywhere on the backend; movement always
+  renders flat, form-dots column is empty) and the 6-week rank sparkline
+  (dropped outright, nothing to chart). Fixed `StandingEntry`'s type in
+  `src/api/types.ts` to match reality (`record: Json`, not top-level
+  `wins`/`losses` — caught by testing against the real create-competition
+  response, not assumed).
+- Added `initialsFromName`/`toneFromSeed` to `ui.tsx` — real Entries (and
+  later, community members/other profiles) don't come with precomputed
+  initials/tone the way `SessionUser` does; relocated the exact logic
+  `src/store/auth.ts` used pre-Stage-7.5 rather than reinventing it.
+- `src/components/competition.tsx` rewritten: `NeedsYou` now merges two
+  real sources — incoming pending `Challenge`s (`GET /me/challenges`,
+  Accept/Decline call `respondToChallenge`) and pending `schedule_proposal`
+  messages in real conversations (unchanged concept from Stage 3, now real
+  data, and fixed a latent bug in passing: it used to call `findOpponent`,
+  which only ever resolved the 8 hardcoded mock `OPPONENTS` — switched to
+  `findPerson`, which also checks `resolveContact`'s real-profile cache).
+  `Playing`/`Organizing` now list from `GET /me/competitions` filtered by
+  role; the format-filter chip row now filters those lists by real
+  `formatType` (`fmt_leagues`/`fmt_team`/`fmt_box` correctly show nothing —
+  no wired formatType exists for them yet, honest rather than empty-by-
+  accident). **Discover strip dropped outright** (not deferred) — there is
+  no competition-discovery/search endpoint in this backend at all, a mock
+  list would be demo data with nothing behind it. History unchanged
+  (already just a static empty-state card).
+
+### Real product-shape consequence — removed the standalone "Challenge" create-menu option
+
+`app/create.tsx`'s "Challenge" option (→ `pick-opponent.tsx` → deleted
+`confirm.tsx`) is gone. A real Challenge is scoped to a ladder Stage's
+Entry ids, and there's no real user-directory to pick a global target
+from anyway (`OPPONENTS` is a documented mock) — challenging now happens
+inline from a real ladder's Rankings rows, where the eligible-opponent
+list is real. Keeping the old menu entry would either duplicate that flow
+or silently 404/400 against the real backend, which is worse than
+removing it. `app/challenge/confirm.tsx` deleted (its only caller);
+`pick-opponent.tsx` simplified to its one remaining real caller
+(`mode: 'report'`, still sourced from the mock `OPPONENTS` list — a
+documented gap, not fixed here, same reasoning as deliverable 3's
+`reportAdHocMatch` note). `src/store/chat.ts`'s mock
+`createChallenge`/`respondToChallenge`/`pendingChallenges` are **kept
+exactly as-is** — confirmed still needed by `src/components/feed.tsx`'s
+Home-feed "simulate opponent accepts/declines" demo card, which is Stage 2
+mock functionality entirely out of this stage's scope.
+
+**Verified against the real local backend via curl, full chain**: created
+a real ladder competition (2 real accounts) → `GET /me/competitions`
+(`role: 'both'`) → `GET /stages/:id/challengeable` → issued a real
+challenge → `GET /me/challenges` (`direction: 'incoming'`, correct
+opponent name) → accepted it → confirmed the real auto-provisioned dm
+(reused the existing one from deliverable 3's testing, not a duplicate)
+now carries a real pending `schedule_proposal` message — exactly what
+`NeedsYou`'s schedule-needed branch renders. Every response matched
+`src/api/types.ts`.
+
+**Verification**: `npm run typecheck` clean, `npx expo-doctor` 18/18.
+Same pre-existing browser-preview font-block limitation as prior
+deliverables — verified via code review + the curl chain above instead.
 ### 4c — New competition flow + format gate
 ### 4d — Alerts real wiring
 

@@ -133,6 +133,8 @@ const resources = {
     history_title: 'History', history_empty: 'No past competitions yet',
     fmt_all: 'All', fmt_ladders: 'Ladders', fmt_tournaments: 'Tournaments',
     fmt_leagues: 'Leagues', fmt_team: 'Team', fmt_box: 'Box',
+    fmt_engine_ladder: 'Ladder', fmt_engine_bracket: 'Bracket', fmt_engine_pool: 'Pool',
+    fmt_engine_swiss: 'Swiss', fmt_engine_team: 'Team',
     /* ---- chat (stage 4 rebuild) ---- */
     messages_empty: 'No conversations yet',
     preview_pending_schedule: 'Waiting to schedule',
@@ -293,6 +295,8 @@ const resources = {
     danger_cancel: 'Cancel',
     /* ---- stage 7.5: api client ---- */
     toast_network_error: 'Couldn’t reach the server — check your connection and try again.',
+    challenge_btn: 'Challenge', challenge_confirm_title: 'Challenge {name}?',
+    challenge_sent_toast: 'Challenge sent',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -392,6 +396,8 @@ const resources = {
     history_title: 'تاریخچه', history_empty: 'هنوز مسابقه‌ای در تاریخچه نیست',
     fmt_all: 'همه', fmt_ladders: 'نردبان‌ها', fmt_tournaments: 'تورنمنت‌ها',
     fmt_leagues: 'لیگ‌ها', fmt_team: 'تیمی', fmt_box: 'باکس',
+    fmt_engine_ladder: 'نردبان', fmt_engine_bracket: 'براکت', fmt_engine_pool: 'گروهی',
+    fmt_engine_swiss: 'سوئیسی', fmt_engine_team: 'تیمی',
     /* ---- chat (stage 4 rebuild) ---- */
     messages_empty: 'هنوز گفتگویی نیست',
     preview_pending_schedule: 'در انتظار زمان‌بندی',
@@ -552,6 +558,8 @@ const resources = {
     danger_cancel: 'انصراف',
     /* ---- stage 7.5: api client ---- */
     toast_network_error: 'ارتباط با سرور برقرار نشد — اتصال اینترنت را بررسی کن و دوباره تلاش کن.',
+    challenge_btn: 'چالش', challenge_confirm_title: '{name} را به چالش بکشی؟',
+    challenge_sent_toast: 'چالش ارسال شد',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -651,6 +659,8 @@ const resources = {
     history_title: 'السجل', history_empty: 'لا توجد مسابقات سابقة بعد',
     fmt_all: 'الكل', fmt_ladders: 'السلالم', fmt_tournaments: 'البطولات',
     fmt_leagues: 'الدوريات', fmt_team: 'الفرق', fmt_box: 'بوكس',
+    fmt_engine_ladder: 'سلم', fmt_engine_bracket: 'قرعة', fmt_engine_pool: 'مجموعة',
+    fmt_engine_swiss: 'سويسري', fmt_engine_team: 'فرق',
     /* ---- chat (stage 4 rebuild) ---- */
     messages_empty: 'لا توجد محادثات بعد',
     preview_pending_schedule: 'بانتظار الجدولة',
@@ -810,6 +820,8 @@ const resources = {
     danger_cancel: 'إلغاء',
     /* ---- stage 7.5: api client ---- */
     toast_network_error: 'تعذر الوصول إلى الخادم — تحقق من اتصالك وحاول مرة أخرى.',
+    challenge_btn: 'تحدٍ', challenge_confirm_title: 'هل تريد تحدي {name}؟',
+    challenge_sent_toast: 'تم إرسال التحدي',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -909,6 +921,8 @@ const resources = {
     history_title: 'Geçmiş', history_empty: 'Henüz geçmiş bir yarışma yok',
     fmt_all: 'Tümü', fmt_ladders: 'Merdivenler', fmt_tournaments: 'Turnuvalar',
     fmt_leagues: 'Ligler', fmt_team: 'Takım', fmt_box: 'Box',
+    fmt_engine_ladder: 'Merdiven', fmt_engine_bracket: 'Eleme', fmt_engine_pool: 'Grup',
+    fmt_engine_swiss: 'İsviçre usulü', fmt_engine_team: 'Takım',
     /* ---- chat (stage 4 rebuild) ---- */
     messages_empty: 'Henüz konuşma yok',
     preview_pending_schedule: 'Planlama bekleniyor',
@@ -1068,6 +1082,8 @@ const resources = {
     danger_cancel: 'Vazgeç',
     /* ---- stage 7.5: api client ---- */
     toast_network_error: 'Sunucuya ulaşılamadı — bağlantını kontrol edip tekrar dene.',
+    challenge_btn: 'Meydan oku', challenge_confirm_title: '{name} meydan okunsun mu?',
+    challenge_sent_toast: 'Meydan okuma gönderildi',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -1167,6 +1183,8 @@ const resources = {
     history_title: 'Verlauf', history_empty: 'Noch keine vergangenen Wettbewerbe',
     fmt_all: 'Alle', fmt_ladders: 'Ranglisten', fmt_tournaments: 'Turniere',
     fmt_leagues: 'Ligen', fmt_team: 'Team', fmt_box: 'Box',
+    fmt_engine_ladder: 'Rangliste', fmt_engine_bracket: 'K.-o.-System', fmt_engine_pool: 'Gruppe',
+    fmt_engine_swiss: 'Schweizer System', fmt_engine_team: 'Team',
     /* ---- chat (stage 4 rebuild) ---- */
     messages_empty: 'Noch keine Unterhaltungen',
     preview_pending_schedule: 'Warten auf Terminierung',
@@ -1327,6 +1345,8 @@ const resources = {
     danger_cancel: 'Abbrechen',
     /* ---- stage 7.5: api client ---- */
     toast_network_error: 'Server nicht erreichbar — Verbindung prüfen und erneut versuchen.',
+    challenge_btn: 'Fordern', challenge_confirm_title: '{name} fordern?',
+    challenge_sent_toast: 'Forderung gesendet',
   }},
 } as const;
 

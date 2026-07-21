@@ -147,15 +147,19 @@ export interface Fixture {
   updatedAt: string;
 }
 
+/** Matches the real Prisma model exactly — `record` is a free-form Json
+ *  blob (`{wins, losses}` per seeding.service.ts/standings.service.ts),
+ *  not top-level fields. No rank-history/movement or recent-form tracking
+ *  exists anywhere on the backend — StandingEntry only ever holds a
+ *  current snapshot. */
 export interface StandingEntry {
   id: string;
   stageId: string;
   entryId: string;
   rank: number;
-  wins: number;
-  losses: number;
   points: number;
-  [key: string]: unknown;
+  record: { wins?: number; losses?: number };
+  lastUpdated: string;
 }
 
 export interface Stage {

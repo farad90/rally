@@ -1,12 +1,21 @@
 /**
- * Challenge flow — step 1: pick an opponent. Reused for both the
- * "challenge" flow (→ confirm → send) and the "report match" shortcut
- * (→ straight into score entry) via the `mode` param.
+ * Report-match flow — step 1: pick an opponent to report an ad-hoc
+ * "already played" match against.
+ *
+ * Stage 7.5: this used to also serve the "challenge" flow (→ confirm →
+ * send); that's gone (see app/create.tsx's header comment) since real
+ * challenging needs a real ladder's entries, not a global picker. `mode`
+ * is always `'report'` now — kept as a param rather than hardcoded since
+ * app/match/report-score.tsx branches on `opponentId` being present.
+ *
+ * Still sourced from the mock OPPONENTS list (src/store/chat.ts) — there
+ * is no real user-directory/search endpoint to pick a real target from,
+ * a documented gap, not something this stage fixes.
  */
 import React from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Avatar, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtNum } from '@/i18n';
@@ -16,16 +25,11 @@ export default function PickOpponent() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
 
   const onPick = (opponentId: string) => {
-    if (mode === 'report') {
-      // Ad-hoc "already played" report: no conversation exists yet — score
-      // entry creates it (see report-score.tsx's reportAdHocMatch call).
-      router.replace({ pathname: '/match/report-score', params: { opponentId } });
-    } else {
-      router.push({ pathname: '/challenge/confirm', params: { opponentId } });
-    }
+    // Ad-hoc "already played" report: no conversation exists yet — score
+    // entry creates it (see report-score.tsx's reportAdHocMatch call).
+    router.replace({ pathname: '/match/report-score', params: { opponentId } });
   };
 
   return (

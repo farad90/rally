@@ -1,123 +1,69 @@
 /**
- * Rally LadderView — v2 renderer (v2 doc §2.4: "LadderView (rank rows +
- * challenge affordances — v1's ladder screen, demoted to a renderer)").
- * Mock data is modeled in Competition Engine primitives (src/types/engine.ts):
- * Entry (players), Stage (this ladder), StandingPolicy (position-swap).
- * Segmented control (Rankings live, Matches/Stats/Calendar are stubs).
- * Mock data lives in this file (per project workflow). New segments/rows
- * get APPENDED here.
+ * Rally LadderView — Stage 7.5 deliverable 4b. Real renderer: takes
+ * `{competitionId, stageId}` instead of reading module-level mock
+ * constants, backed by src/store/competitions.ts (`GET
+ * /competitions/:id`). Segmented control (Rankings live, Matches/Stats/
+ * Calendar are stubs, unchanged from Stage 3).
+ *
+ * Two things the mock had that the real backend has no data for, dropped
+ * rather than faked:
+ *  - Rank movement/trend and recent W/L "form" dots — `StandingEntry` is a
+ *    current-snapshot row (`rank`, `points`, `record.{wins,losses}`), no
+ *    rank-history table exists anywhere on the backend. Movement always
+ *    renders flat; the form-dots column is simply empty (no fabricated
+ *    trend data).
+ *  - The 6-week rank sparkline (`RANK_TREND`) — same reason, dropped
+ *    outright, nothing to chart.
+ *
+ * New: a real challenge-issuing affordance on challengeable rows — this is
+ * the "real ladder Entry data" this file's rewrite was FOR (deliverable 3
+ * deferred `createChallenge` here specifically because a real Challenge
+ * needs a real Stage/Entry, which only exists once this file reads real
+ * data). `GET /stages/:id/challengeable` drives which rows show the
+ * button, matching the backend's own reach/cooldown/rematch rules exactly
+ * — no client-side reimplementation of that logic.
  */
-import React, { useState } from 'react';
-import { I18nManager, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import Svg, { Circle, Polyline } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
-import { Avatar, Card, LtrRow, SegmentedControl, StagePlaceholder, useFonts2 } from '@/components/ui';
-import { COMPETITION } from '@/components/feed';
+import { Avatar, Card, initialsFromName, LtrRow, SegmentedControl, StagePlaceholder, toneFromSeed, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
-import { Entry, Fixture, Stage, StandingPolicy } from '@/types/engine';
-
-/* ------------------------------------------------------------------ */
-/* Mock data — ladder/player/venue names are UGC → never localized.    */
-/* Modeled as engine primitives: Entry (who), Stage (this ladder),      */
-/* StandingPolicy (how it's ordered), Fixture (upcoming matches).       */
-/* ------------------------------------------------------------------ */
-const PLAYER_COUNT = 128;
+import { Entry, Fixture, StandingEntry } from '@/api/types';
+import { useAuthStore } from '@/store/auth';
+import { useCompetitionsStore } from '@/store/competitions';
+import { useToastStore } from '@/store/toast';
+import { VENUES } from '@/store/chat';
 
 type Movement = { dir: 'up' | 'down' | 'flat'; n: number };
+const FLAT: Movement = { dir: 'flat', n: 0 };
 
-/** What a position-swap StandingPolicy computes for one Entry — not
- *  itself an engine primitive, but the shape the UI renders. */
-export interface LadderStanding {
+interface LadderStanding {
   entryId: string;
   rank: number;
-  movement: Movement;
+  movement: Movement; // always flat — see file header
   wins: number;
   losses: number;
-  form: Array<'W' | 'L'>;
+  form: Array<'W' | 'L'>; // always empty — see file header
   points: number;
 }
 
-const RANK_TREND = [11, 10, 9, 7, 5, 4]; // your rank over the last 6 weeks — lower is better
-
-export const YOU_ENTRY_ID = 'e4';
-
-export const ENTRIES: Entry[] = [
-  { id: 'e1', type: 'player', name: 'Tomasz Sikora' },
-  { id: 'e2', type: 'player', name: 'Lena Kovač' },
-  { id: 'e3', type: 'player', name: 'Aisha Rahman' },
-  { id: 'e4', type: 'player', name: 'Yasmin Okafor' },
-  { id: 'e5', type: 'player', name: 'Marco Ruiz' },
-  { id: 'e6', type: 'player', name: 'Sam Ortiz' },
-  { id: 'e7', type: 'player', name: 'Elif Aydın' },
-  { id: 'e8', type: 'player', name: 'Nadia Petrova' },
-  { id: 'e9', type: 'player', name: 'Jon Beck' },
-  { id: 'e10', type: 'player', name: 'Chidi Pham' },
-];
-
-/** Avatar initials/tone aren't part of Entry — kept as presentation-only
- *  lookup, same as the rest of the app's mock avatars. */
-export const AVATAR: Record<string, { initials: string; tone: string }> = {
-  e1: { initials: 'TS', tone: 'a4' }, e2: { initials: 'LK', tone: 'a2' },
-  e3: { initials: 'AR', tone: 'a5' }, e4: { initials: 'YO', tone: 'a1' },
-  e5: { initials: 'MR', tone: 'a3' }, e6: { initials: 'SO', tone: 'a1' },
-  e7: { initials: 'EA', tone: 'a6' }, e8: { initials: 'NP', tone: 'a6' },
-  e9: { initials: 'JB', tone: 'a2' }, e10: { initials: 'CP', tone: 'a3' },
-};
-
-const STANDING_POLICY: StandingPolicy = { id: 'sp1', type: 'position-swap' };
-
-const LADDER_STAGE: Stage = {
-  id: 'st1', type: 'ladder', name: COMPETITION.name,
-  entryIds: ENTRIES.map((e) => e.id), standingPolicyId: STANDING_POLICY.id,
-};
-
-export const STANDINGS: LadderStanding[] = [
-  { entryId: 'e1', rank: 1, movement: { dir: 'flat', n: 0 }, wins: 18, losses: 2, form: ['W', 'W', 'W', 'W', 'W'], points: 2340 },
-  { entryId: 'e2', rank: 2, movement: { dir: 'up', n: 1 }, wins: 16, losses: 4, form: ['W', 'W', 'L', 'W', 'W'], points: 2205 },
-  { entryId: 'e3', rank: 3, movement: { dir: 'down', n: 1 }, wins: 15, losses: 5, form: ['L', 'W', 'W', 'W', 'L'], points: 2140 },
-  { entryId: 'e4', rank: 4, movement: { dir: 'up', n: 3 }, wins: 14, losses: 6, form: ['W', 'W', 'W', 'L', 'W'], points: 2080 },
-  { entryId: 'e5', rank: 5, movement: { dir: 'down', n: 1 }, wins: 13, losses: 7, form: ['L', 'L', 'W', 'W', 'W'], points: 1990 },
-  { entryId: 'e6', rank: 6, movement: { dir: 'up', n: 2 }, wins: 12, losses: 8, form: ['W', 'L', 'W', 'L', 'W'], points: 1915 },
-  { entryId: 'e7', rank: 7, movement: { dir: 'flat', n: 0 }, wins: 11, losses: 9, form: ['W', 'W', 'L', 'L', 'W'], points: 1860 },
-  { entryId: 'e8', rank: 8, movement: { dir: 'down', n: 2 }, wins: 10, losses: 10, form: ['L', 'W', 'L', 'W', 'L'], points: 1790 },
-  { entryId: 'e9', rank: 9, movement: { dir: 'up', n: 1 }, wins: 9, losses: 11, form: ['L', 'L', 'W', 'L', 'W'], points: 1705 },
-  { entryId: 'e10', rank: 10, movement: { dir: 'down', n: 1 }, wins: 8, losses: 12, form: ['L', 'W', 'L', 'L', 'L'], points: 1630 },
-];
-
-export const UPCOMING_FIXTURES: Fixture[] = [
-  { id: 'f1', stageId: LADDER_STAGE.id, entryIds: [YOU_ENTRY_ID, 'e5'], status: 'scheduled', scheduledAt: new Date(2026, 6, 22, 18, 0).toISOString(), venueId: 'Riverside Racket Club' },
-  { id: 'f2', stageId: LADDER_STAGE.id, entryIds: [YOU_ENTRY_ID, 'e6'], status: 'scheduled', scheduledAt: new Date(2026, 6, 26, 9, 30).toISOString(), venueId: 'Club Pinehurst' },
-];
-
-/* ------------------------------------------------------------------ */
-/* Rank trend sparkline                                                */
-/* ------------------------------------------------------------------ */
-function RankSparkline({ data, width = 72, height = 30 }: { data: number[]; width?: number; height?: number }) {
-  const min = Math.min(...data);
-  const max = Math.max(...data);
-  const span = Math.max(1, max - min);
-  const stepX = width / (data.length - 1);
-  const points = data
-    .map((v, i) => {
-      const x = i * stepX;
-      const y = ((v - min) / span) * (height - 6) + 3;
-      return `${x},${y}`;
-    })
-    .join(' ');
-  const lastX = (data.length - 1) * stepX;
-  const lastY = ((data[data.length - 1] - min) / span) * (height - 6) + 3;
-  return (
-    <Svg width={width} height={height}>
-      <Polyline points={points} fill="none" stroke={color.court} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-      <Circle cx={lastX} cy={lastY} r={3.5} fill={color.ball} stroke={color.court} strokeWidth={1.5} />
-    </Svg>
-  );
+function toLadderStanding(se: StandingEntry): LadderStanding {
+  return {
+    entryId: se.entryId,
+    rank: se.rank,
+    movement: FLAT,
+    wins: se.record?.wins ?? 0,
+    losses: se.record?.losses ?? 0,
+    form: [],
+    points: se.points,
+  };
 }
 
 /* ------------------------------------------------------------------ */
-/* Movement badge                                                      */
+/* Movement badge — kept for a future rank-history backend addition;    */
+/* always renders "flat" today (see file header).                      */
 /* ------------------------------------------------------------------ */
 function MovementIcon({ movement }: { movement: Movement }) {
   if (movement.dir === 'flat') return <Feather name="minus" size={13} color={color.ink3} />;
@@ -132,41 +78,34 @@ function MovementIcon({ movement }: { movement: Movement }) {
 /* ------------------------------------------------------------------ */
 /* Hero                                                                 */
 /* ------------------------------------------------------------------ */
-function LadderHero() {
+function LadderHero({ name, sportId, entryCount, you }: {
+  name: string; sportId: string; entryCount: number; you: LadderStanding | undefined;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const you = STANDINGS.find((s) => s.entryId === YOU_ENTRY_ID)!;
   return (
     <Card>
       <View style={st.heroTop}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[st.heroTitle, { fontFamily: f.display }]} numberOfLines={2}>{COMPETITION.name}</Text>
+          <Text style={[st.heroTitle, { fontFamily: f.display }]} numberOfLines={2}>{name}</Text>
           <Text style={[st.heroMeta, { fontFamily: f.body }]}>
-            {t('sport_tennis')} · {t('season_summer', { year: fmtNum(2026, { useGrouping: false }) })} · {t('players_count', { n: fmtNum(PLAYER_COUNT) })}
+            {t(`sport_${sportId}`)} · {t('players_count', { n: fmtNum(entryCount) })}
           </Text>
         </View>
       </View>
 
-      <View style={st.heroBottom}>
-        <View style={{ flex: 1 }}>
-          <Text style={[st.yourRankLabel, { fontFamily: f.bodyMed }]}>{t('your_rank')}</Text>
-          <LtrRow style={{ alignItems: 'baseline', gap: 8 }}>
-            <Text style={st.yourRankNum}>{fmtNum(you.rank)}</Text>
-            <MovementIcon movement={you.movement} />
-          </LtrRow>
-          <Text style={[st.moveCaption, { fontFamily: f.body }]}>
-            {you.movement.dir === 'up'
-              ? t('moved_up', { n: fmtNum(you.movement.n) })
-              : you.movement.dir === 'down'
-                ? t('moved_down', { n: fmtNum(you.movement.n) })
-                : t('no_move')}
-          </Text>
+      {you ? (
+        <View style={st.heroBottom}>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.yourRankLabel, { fontFamily: f.bodyMed }]}>{t('your_rank')}</Text>
+            <LtrRow style={{ alignItems: 'baseline', gap: 8 }}>
+              <Text style={st.yourRankNum}>{fmtNum(you.rank)}</Text>
+              <MovementIcon movement={you.movement} />
+            </LtrRow>
+            <Text style={[st.moveCaption, { fontFamily: f.body }]}>{t('no_move')}</Text>
+          </View>
         </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={[st.trendLabel, { fontFamily: f.bodyMed }]}>{t('rank_trend')}</Text>
-          <RankSparkline data={RANK_TREND} />
-        </View>
-      </View>
+      ) : null}
     </Card>
   );
 }
@@ -187,12 +126,14 @@ function RankingsHeader() {
   );
 }
 
-function RankRowItem({ standing }: { standing: LadderStanding }) {
+function RankRowItem({ standing, entry, isYou, challengeable, onChallenge }: {
+  standing: LadderStanding; entry: Entry; isYou: boolean; challengeable: boolean; onChallenge: () => void;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const entry = ENTRIES.find((e) => e.id === standing.entryId)!;
-  const avatar = AVATAR[standing.entryId];
-  const isYou = standing.entryId === YOU_ENTRY_ID;
+  const name = entry.name ?? '—';
+  const initials = initialsFromName(name);
+  const tone = toneFromSeed(entry.id);
   return (
     <View style={[st.row, isYou && st.rowYou]}>
       <View style={st.colRank}>
@@ -200,10 +141,10 @@ function RankRowItem({ standing }: { standing: LadderStanding }) {
         <MovementIcon movement={standing.movement} />
       </View>
       <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 }}>
-        <Avatar initials={avatar.initials} tone={avatar.tone} size={34} ring={isYou ? 'court' : undefined} />
+        <Avatar initials={initials} tone={tone} size={34} ring={isYou ? 'court' : undefined} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{entry.name}</Text>
+            <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{name}</Text>
             {isYou ? (
               <View style={st.youTag}>
                 <Text style={[st.youTagText, { fontFamily: f.bodyBold }]}>{t('you_tag')}</Text>
@@ -215,24 +156,46 @@ function RankRowItem({ standing }: { standing: LadderStanding }) {
           </LtrRow>
         </View>
       </View>
-      <View style={[st.colForm, { flexDirection: 'row', gap: 3 }]}>
-        {standing.form.map((r, i) => (
-          <View key={i} style={[st.formDot, { backgroundColor: r === 'W' ? color.win : color.loss }]} />
-        ))}
-      </View>
-      <Text style={[st.pts, st.colPts]}>{fmtNum(standing.points)}</Text>
+      {challengeable ? (
+        <Pressable style={st.challengeBtn} onPress={onChallenge} hitSlop={8}>
+          <Text style={[st.challengeBtnText, { fontFamily: f.bodyBold }]}>{t('challenge_btn')}</Text>
+        </Pressable>
+      ) : (
+        <>
+          <View style={[st.colForm, { flexDirection: 'row', gap: 3 }]}>
+            {standing.form.map((r, i) => (
+              <View key={i} style={[st.formDot, { backgroundColor: r === 'W' ? color.win : color.loss }]} />
+            ))}
+          </View>
+          <Text style={[st.pts, st.colPts]}>{fmtNum(standing.points)}</Text>
+        </>
+      )}
     </View>
   );
 }
 
-function Rankings() {
+function Rankings({ standings, entries, youEntryId, challengeableIds, onChallenge }: {
+  standings: LadderStanding[]; entries: Entry[]; youEntryId: string | undefined;
+  challengeableIds: string[]; onChallenge: (targetEntryId: string) => void;
+}) {
   return (
     <Card>
       <View style={{ padding: space.md }}>
         <RankingsHeader />
-        {STANDINGS.map((standing) => (
-          <RankRowItem key={standing.entryId} standing={standing} />
-        ))}
+        {standings.map((standing) => {
+          const entry = entries.find((e) => e.id === standing.entryId);
+          if (!entry) return null;
+          return (
+            <RankRowItem
+              key={standing.entryId}
+              standing={standing}
+              entry={entry}
+              isYou={standing.entryId === youEntryId}
+              challengeable={challengeableIds.includes(standing.entryId)}
+              onChallenge={() => onChallenge(standing.entryId)}
+            />
+          );
+        })}
       </View>
     </Card>
   );
@@ -241,27 +204,36 @@ function Rankings() {
 /* ------------------------------------------------------------------ */
 /* Upcoming matches                                                     */
 /* ------------------------------------------------------------------ */
-function UpcomingMatches() {
+function UpcomingMatches({ fixtures, entries, youEntryId }: {
+  fixtures: Fixture[]; entries: Entry[]; youEntryId: string | undefined;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
-  if (UPCOMING_FIXTURES.length === 0) return null;
+  const upcoming = fixtures.filter((fx) =>
+    fx.status === 'scheduled' && fx.scheduledAt
+    && (fx.entryAId === youEntryId || fx.entryBId === youEntryId),
+  );
+  if (upcoming.length === 0) return null;
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('upcoming_matches')}</Text>
       <Card>
         <View style={{ padding: space.md, gap: space.md }}>
-          {UPCOMING_FIXTURES.map((fixture, i) => {
-            const opponentId = fixture.entryIds.find((id) => id !== YOU_ENTRY_ID)!;
-            const opponent = ENTRIES.find((e) => e.id === opponentId)!;
-            const avatar = AVATAR[opponentId];
+          {upcoming.map((fixture, i) => {
+            const opponentId = fixture.entryAId === youEntryId ? fixture.entryBId : fixture.entryAId;
+            const opponent = entries.find((e) => e.id === opponentId);
+            const venue = VENUES.find((v) => v.id === fixture.venueId);
+            const name = opponent?.name ?? '—';
             return (
               <View key={fixture.id} style={[st.upRow, i > 0 && st.upRowDivider]}>
-                <Avatar initials={avatar.initials} tone={avatar.tone} size={38} />
+                <Avatar initials={initialsFromName(name)} tone={toneFromSeed(opponentId ?? fixture.id)} size={38} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text numberOfLines={1} style={[st.upName, { fontFamily: f.bodyBold }]}>
-                    {t('vs')} {opponent.name}
+                    {t('vs')} {name}
                   </Text>
-                  <Text numberOfLines={1} style={[st.upVenue, { fontFamily: f.body }]}>{fixture.venueId}</Text>
+                  <Text numberOfLines={1} style={[st.upVenue, { fontFamily: f.body }]}>
+                    {venue?.name ?? fixture.venueId}{fixture.court ? ` · ${fixture.court}` : ''}
+                  </Text>
                 </View>
                 <LtrRow style={{ alignItems: 'center' }}>
                   <Text style={st.upDate}>
@@ -283,12 +255,60 @@ function UpcomingMatches() {
 const SEGMENTS = ['rankings', 'matches', 'stats', 'calendar'] as const;
 type Segment = (typeof SEGMENTS)[number];
 
-export function LadderView() {
+export function LadderView({ competitionId, stageId }: { competitionId: string; stageId: string }) {
   const { t } = useTranslation();
   const [segment, setSegment] = useState<Segment>('rankings');
+  const viewerUserId = useAuthStore((s) => s.user?.id);
+  const competition = useCompetitionsStore((s) => s.byId[competitionId]);
+  const fetchCompetition = useCompetitionsStore((s) => s.fetchCompetition);
+  const challengeableByStage = useCompetitionsStore((s) => s.challengeableByStage);
+  const fetchChallengeable = useCompetitionsStore((s) => s.fetchChallengeable);
+  const issueChallenge = useCompetitionsStore((s) => s.issueChallenge);
+
+  useEffect(() => {
+    fetchCompetition(competitionId).catch(() => {});
+  }, [competitionId, fetchCompetition]);
+
+  const stage = competition?.stages.find((s) => s.id === stageId);
+  const youEntry = useMemo(
+    () => stage?.entries.find((e) => viewerUserId && e.memberUserIds.includes(viewerUserId)),
+    [stage, viewerUserId],
+  );
+
+  useEffect(() => {
+    if (stageId && youEntry) fetchChallengeable(stageId, youEntry.id).catch(() => {});
+  }, [stageId, youEntry, fetchChallengeable]);
+
+  if (!competition || !stage) return null;
+
+  const standings = [...stage.standingEntries].sort((a, b) => a.rank - b.rank).map(toLadderStanding);
+  const you = youEntry ? standings.find((s) => s.entryId === youEntry.id) : undefined;
+  const challengeableIds = youEntry ? (challengeableByStage[`${stageId}:${youEntry.id}`] ?? []) : [];
+
+  const onChallenge = (targetEntryId: string) => {
+    if (!youEntry) return;
+    const targetName = stage.entries.find((e) => e.id === targetEntryId)?.name ?? '';
+    Alert.alert(t('challenge_confirm_title', { name: targetName }), undefined, [
+      { text: t('danger_cancel'), style: 'cancel' },
+      {
+        text: t('challenge_btn'),
+        onPress: () => {
+          issueChallenge(stageId, youEntry.id, targetEntryId)
+            .then(() => {
+              useToastStore.getState().show('challenge_sent_toast', 'info');
+              // Re-fetch: issuing this challenge may make other rows
+              // non-challengeable too (maxConcurrentChallengesPerPlayer).
+              return fetchChallengeable(stageId, youEntry.id);
+            })
+            .catch(() => {});
+        },
+      },
+    ]);
+  };
+
   return (
     <View>
-      <LadderHero />
+      <LadderHero name={competition.name} sportId={competition.sportId} entryCount={stage.entries.length} you={you} />
       <SegmentedControl
         segments={SEGMENTS.map((s) => ({ key: s, label: t(`seg_${s}`) }))}
         active={segment}
@@ -296,8 +316,14 @@ export function LadderView() {
       />
       {segment === 'rankings' ? (
         <>
-          <Rankings />
-          <UpcomingMatches />
+          <Rankings
+            standings={standings}
+            entries={stage.entries}
+            youEntryId={youEntry?.id}
+            challengeableIds={challengeableIds}
+            onChallenge={onChallenge}
+          />
+          <UpcomingMatches fixtures={stage.fixtures} entries={stage.entries} youEntryId={youEntry?.id} />
         </>
       ) : (
         <StagePlaceholder />
@@ -321,7 +347,6 @@ const st = StyleSheet.create({
   yourRankNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 34, color: color.ink, marginTop: 2 },
   moveCaption: { fontSize: 12, color: color.ink2, marginTop: 3 },
   moveNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12.5 },
-  trendLabel: { fontSize: 11, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
 
   colHead: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: color.line, marginBottom: 6 },
   colHeadText: { fontSize: 10.5, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -338,6 +363,8 @@ const st = StyleSheet.create({
   youTagText: { fontSize: 8.5, color: color.white, textTransform: 'uppercase', letterSpacing: 0.4 },
   formDot: { width: 7, height: 7, borderRadius: 3.5 },
   pts: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 13, color: color.ink },
+  challengeBtn: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 10 },
+  challengeBtnText: { fontSize: 11.5, color: color.white },
 
   sectionTitle: { fontSize: 13, color: color.ink2, marginTop: space.md, marginBottom: 10 },
   upRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 2 },

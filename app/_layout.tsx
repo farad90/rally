@@ -88,7 +88,6 @@ export default function RootLayout() {
           <Stack.Screen name="create" options={{ presentation: 'modal' }} />
           <Stack.Screen name="partner-request" options={{ presentation: 'modal' }} />
           <Stack.Screen name="challenge/pick-opponent" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="challenge/confirm" options={{ presentation: 'modal' }} />
           <Stack.Screen name="challenge/schedule" options={{ presentation: 'modal' }} />
           <Stack.Screen name="match/report-score" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />

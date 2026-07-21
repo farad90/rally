@@ -1,9 +1,16 @@
 /**
- * Create menu — v2 IA (v2 doc §3): report match · challenge ·
- * competition (from template) · event · poll · partner request · listing.
- * Report match / challenge / partner request are wired to real flows;
- * the other four are stubbed (their flows/systems ship later: Marketplace
- * and full competition templates).
+ * Create menu — v2 IA (v2 doc §3): report match · competition (from
+ * template) · event · poll · partner request · listing.
+ *
+ * Stage 7.5: dropped the standalone "challenge" option. A real Challenge
+ * is scoped to a ladder Stage's Entry ids (`POST /stages/:stageId/
+ * challenges`), not a bare opponent user id, and there's no real user-
+ * directory to pick a global target from anyway (see src/store/chat.ts's
+ * OPPONENTS comment) — challenging now happens inline from a real ladder's
+ * Rankings rows (src/components/ladder.tsx), where the eligible-opponent
+ * list is real (`GET /stages/:id/challengeable`). Keeping a second,
+ * disconnected "Challenge" entry point here would either duplicate that
+ * flow or silently fail against the real backend — worse than removing it.
  */
 import React from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -15,7 +22,6 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 
 const OPTIONS = [
   { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const },
-  { key: 'challenge', icon: 'zap' as const, mode: 'challenge' as const },
   { key: 'competition', icon: 'award' as const, mode: null },
   { key: 'event', icon: 'calendar' as const, mode: null },
   { key: 'poll', icon: 'bar-chart-2' as const, mode: null },
@@ -31,7 +37,7 @@ export default function CreateMenu() {
   const onPress = (opt: (typeof OPTIONS)[number]) => {
     if (opt.mode === 'partner_request') {
       router.push('/partner-request');
-    } else if (opt.mode) {
+    } else if (opt.mode === 'report') {
       router.push({ pathname: '/challenge/pick-opponent', params: { mode: opt.mode } });
     } else {
       Alert.alert(t('coming_soon'));

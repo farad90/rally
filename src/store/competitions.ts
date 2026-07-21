@@ -1,0 +1,79 @@
+/**
+ * Rally Competition Engine store — Stage 7.5 deliverable 4b. Backs the
+ * real ladder view + Competitions tab sections + challenge issuing.
+ * `mine`/`myChallenges` come from the two minimal aggregate endpoints
+ * added in deliverable 4a (`GET /me/competitions`, `GET /me/challenges`);
+ * `byId` is a fetch-and-cache map for `GET /competitions/:id` detail
+ * (standings/entries/fixtures), fetched lazily when a card is expanded
+ * rather than eagerly for every item in `mine`.
+ */
+import { create } from 'zustand';
+import { apiFetch } from '@/api/client';
+import { Challenge, Competition, MyChallengeSummary, MyCompetitionSummary } from '@/api/types';
+
+interface CompetitionsState {
+  mine: MyCompetitionSummary[];
+  myChallenges: MyChallengeSummary[];
+  byId: Record<string, Competition>;
+  challengeableByStage: Record<string, string[]>; // `${stageId}:${entryId}` -> challengeable entry ids
+
+  fetchMine: () => Promise<void>;
+  fetchMyChallenges: (status?: string) => Promise<void>;
+  fetchCompetition: (id: string) => Promise<Competition>;
+  fetchChallengeable: (stageId: string, entryId: string) => Promise<string[]>;
+  issueChallenge: (stageId: string, challengerEntryId: string, challengedEntryId: string) => Promise<Challenge>;
+  respondToChallenge: (challengeId: string, accept: boolean) => Promise<Challenge>;
+  createCompetition: (dto: Record<string, unknown>) => Promise<Competition>;
+}
+
+export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
+  mine: [],
+  myChallenges: [],
+  byId: {},
+  challengeableByStage: {},
+
+  fetchMine: async () => {
+    const mine = await apiFetch<MyCompetitionSummary[]>('/me/competitions');
+    set({ mine });
+  },
+
+  fetchMyChallenges: async (status) => {
+    const path = status ? `/me/challenges?status=${encodeURIComponent(status)}` : '/me/challenges';
+    const myChallenges = await apiFetch<MyChallengeSummary[]>(path);
+    set({ myChallenges });
+  },
+
+  fetchCompetition: async (id) => {
+    const competition = await apiFetch<Competition>(`/competitions/${id}`);
+    set((s) => ({ byId: { ...s.byId, [id]: competition } }));
+    return competition;
+  },
+
+  fetchChallengeable: async (stageId, entryId) => {
+    const ids = await apiFetch<string[]>(`/stages/${stageId}/challengeable?entryId=${encodeURIComponent(entryId)}`);
+    set((s) => ({ challengeableByStage: { ...s.challengeableByStage, [`${stageId}:${entryId}`]: ids } }));
+    return ids;
+  },
+
+  issueChallenge: async (stageId, challengerEntryId, challengedEntryId) => {
+    return apiFetch<Challenge>(`/stages/${stageId}/challenges`, {
+      method: 'POST',
+      body: { challengerEntryId, challengedEntryId },
+    });
+  },
+
+  respondToChallenge: async (challengeId, accept) => {
+    const challenge = await apiFetch<Challenge>(`/challenges/${challengeId}/respond`, {
+      method: 'POST',
+      body: { accept },
+    });
+    // Refresh the caller's challenge list so Alerts/Needs-you drop the
+    // now-resolved item without a manual local mutation.
+    await get().fetchMyChallenges();
+    return challenge;
+  },
+
+  createCompetition: async (dto) => {
+    return apiFetch<Competition>('/competitions', { method: 'POST', body: dto });
+  },
+}));
