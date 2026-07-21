@@ -159,6 +159,9 @@ const resources = {
     apply_btn: 'Apply', applied_label: 'Applied', request_filled: 'Filled',
     recent_searches: 'Recent',
     coaching_label: 'Coaching', experience_years: '{n} yrs experience', certificate_on_file: 'Certificate on file',
+    shelf_needs_partner: 'Needs a partner', shelf_open_registration: 'Open registration near you',
+    shelf_coaches_near_you: 'Coaches near you', shelf_mini_tournaments: 'Mini tournaments this week',
+    shelf_suggested: 'Suggested players & clubs',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -284,6 +287,9 @@ const resources = {
     apply_btn: 'درخواست شرکت', applied_label: 'درخواست ثبت شد', request_filled: 'تکمیل شد',
     recent_searches: 'اخیر',
     coaching_label: 'تدریس', experience_years: '{n}‏ سال سابقه', certificate_on_file: 'مدرک ثبت‌شده دارد',
+    shelf_needs_partner: 'به دنبال هم‌بازی', shelf_open_registration: 'ثبت‌نام باز نزدیک تو',
+    shelf_coaches_near_you: 'مربی‌های نزدیک تو', shelf_mini_tournaments: 'مینی‌تورنمنت‌های این هفته',
+    shelf_suggested: 'بازیکن‌ها و باشگاه‌های پیشنهادی',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -409,6 +415,9 @@ const resources = {
     apply_btn: 'التقديم', applied_label: 'تم التقديم', request_filled: 'مكتمل',
     recent_searches: 'الأخيرة',
     coaching_label: 'التدريب', experience_years: '{n} سنوات خبرة', certificate_on_file: 'شهادة مسجّلة',
+    shelf_needs_partner: 'بحاجة إلى شريك', shelf_open_registration: 'تسجيل مفتوح بالقرب منك',
+    shelf_coaches_near_you: 'مدربون بالقرب منك', shelf_mini_tournaments: 'بطولات مصغّرة هذا الأسبوع',
+    shelf_suggested: 'لاعبون وأندية مقترحة',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -534,6 +543,9 @@ const resources = {
     apply_btn: 'Başvur', applied_label: 'Başvuruldu', request_filled: 'Doldu',
     recent_searches: 'Son aramalar',
     coaching_label: 'Antrenörlük', experience_years: '{n} yıl deneyim', certificate_on_file: 'Sertifika kayıtlı',
+    shelf_needs_partner: 'Partner arıyor', shelf_open_registration: 'Yakınında açık kayıtlar',
+    shelf_coaches_near_you: 'Yakınındaki antrenörler', shelf_mini_tournaments: 'Bu haftaki mini turnuvalar',
+    shelf_suggested: 'Önerilen oyuncular ve kulüpler',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -659,6 +671,9 @@ const resources = {
     apply_btn: 'Bewerben', applied_label: 'Beworben', request_filled: 'Voll',
     recent_searches: 'Zuletzt',
     coaching_label: 'Coaching', experience_years: '{n} Jahre Erfahrung', certificate_on_file: 'Zertifikat hinterlegt',
+    shelf_needs_partner: 'Sucht einen Partner', shelf_open_registration: 'Offene Anmeldung in deiner Nähe',
+    shelf_coaches_near_you: 'Trainer in deiner Nähe', shelf_mini_tournaments: 'Mini-Turniere diese Woche',
+    shelf_suggested: 'Vorgeschlagene Spieler & Vereine',
   }},
 } as const;
 

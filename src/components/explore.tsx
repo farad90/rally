@@ -103,6 +103,16 @@ const COMPETITIONS: CompetitionResult[] = [
   { id: 'comp3', name: 'Metro Padel League', sport: 'padel', formatKey: 'fmt_leagues' },
 ];
 
+interface MiniTournament { id: string; name: string; sport: SportId; dayOffset: number; }
+const MINI_TOURNAMENTS: MiniTournament[] = [
+  { id: 'mt1', name: 'Saturday Padel Knockout', sport: 'padel', dayOffset: 4 },
+  { id: 'mt2', name: 'Sunday Tennis Round Robin', sport: 'tennis', dayOffset: 5 },
+];
+
+/** "Coaches near you" only renders once ≥3 coaches fall within this mock
+ *  radius (v2.1 doc §3) — otherwise the shelf is omitted entirely. */
+const COACH_RADIUS_KM = 20;
+
 /* ------------------------------------------------------------------ */
 /* Locale-correct matching — never breaks fa/ar by naive .toLowerCase() */
 /* ------------------------------------------------------------------ */
@@ -405,7 +415,15 @@ export function ExploreScreen() {
     );
   }
 
-  /* ---- zero-state (recent searches only for now — shelves appended next) ---- */
+  /* ---- zero-state: discovery shelves (v2 doc §5) ---- */
+  const needsPartner = partnerRequests.filter((r) =>
+    r.status === 'open' && r.creatorId !== 'me' && r.levelMin <= MY_LEVEL[r.sport] && r.levelMax >= MY_LEVEL[r.sport]
+  );
+  const openRegistration = COMPETITIONS.filter((c) => c.id !== COMPETITION.id);
+  const coachesNearby = COACHES.filter((c) => c.distanceKm <= COACH_RADIUS_KM);
+  const suggestedPlayers = PLAYERS.slice(0, 4);
+  const suggestedClubs = CLUBS.slice(0, 2);
+
   return (
     <View>
       <SearchBar value={query} onChange={setQuery} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
@@ -417,6 +435,120 @@ export function ExploreScreen() {
           ))}
         </View>
       ) : null}
+
+      {needsPartner.length > 0 ? (
+        <Shelf title={t('shelf_needs_partner')}>
+          {needsPartner.map((r) => <PartnerShelfCard key={r.id} request={r} onApply={() => onApply(r)} />)}
+        </Shelf>
+      ) : null}
+
+      {openRegistration.length > 0 ? (
+        <Shelf title={t('shelf_open_registration')}>
+          {openRegistration.map((c) => (
+            <ShelfCard key={c.id} icon="award" name={c.name}
+              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === c.sport)!.nameKey)} · ${t(c.formatKey)}`}
+              onPress={() => router.push('/competitions')} />
+          ))}
+        </Shelf>
+      ) : null}
+
+      {coachesNearby.length >= 3 ? (
+        <Shelf title={t('shelf_coaches_near_you')}>
+          {coachesNearby.map((c) => <CoachShelfCard key={c.id} coach={c} onPress={() => router.push({ pathname: '/coach/[id]', params: { id: c.id } })} onContact={() => onContactCoach(c)} />)}
+        </Shelf>
+      ) : null}
+
+      {MINI_TOURNAMENTS.length > 0 ? (
+        <Shelf title={t('shelf_mini_tournaments')}>
+          {MINI_TOURNAMENTS.map((mt) => (
+            <ShelfCard key={mt.id} icon="award" name={mt.name}
+              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === mt.sport)!.nameKey)} · ${fmtDate(slotDate(mt.dayOffset, 9), { weekday: 'short', day: 'numeric', month: 'short' })}`}
+              onPress={() => router.push('/competitions')} />
+          ))}
+        </Shelf>
+      ) : null}
+
+      <Shelf title={t('shelf_suggested')}>
+        {suggestedPlayers.map((p) => (
+          <ShelfCard key={p.id} initials={p.initials} tone={p.tone} name={p.name}
+            subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === p.sport)!.nameKey)} · ${fmtNum(p.level, { minimumFractionDigits: 1 })}`} />
+        ))}
+        {suggestedClubs.map((c) => (
+          <ShelfCard key={c.id} icon="home" name={c.name} subtitle={`${c.city} · ${fmtNum(c.distanceKm)} km`} />
+        ))}
+      </Shelf>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Zero-state shelves — horizontal rails, Stage 3 card visual language  */
+/* (competition.tsx's Discover strip), no new card anatomy.             */
+/* ------------------------------------------------------------------ */
+function Shelf({ title, children }: { title: string; children: React.ReactNode }) {
+  const f = useFonts2();
+  return (
+    <View style={{ marginBottom: space.md }}>
+      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold, marginBottom: space.sm }]}>{title}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingBottom: 2 }}>
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+function ShelfCard({ initials, tone, icon, name, subtitle, onPress }: {
+  initials?: string; tone?: string; icon?: keyof typeof Feather.glyphMap; name: string; subtitle: string; onPress?: () => void;
+}) {
+  const f = useFonts2();
+  const body = (
+    <>
+      {initials ? <Avatar initials={initials} tone={tone ?? 'a1'} size={34} /> : (
+        <View style={st.shelfIcon}><Feather name={icon ?? 'circle'} size={15} color={color.court} /></View>
+      )}
+      <Text numberOfLines={2} style={[st.shelfName, { fontFamily: f.bodyBold }]}>{name}</Text>
+      <Text numberOfLines={1} style={[st.shelfSub, { fontFamily: f.body }]}>{subtitle}</Text>
+    </>
+  );
+  return onPress ? (
+    <Pressable style={[st.shelfCard, shadow.card]} onPress={onPress}>{body}</Pressable>
+  ) : (
+    <View style={[st.shelfCard, shadow.card]}>{body}</View>
+  );
+}
+
+function CoachShelfCard({ coach, onPress, onContact }: { coach: CoachProfile; onPress: () => void; onContact: () => void; }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const sportLabel = coach.sportsCoached.map((sc) => t(SPORT_CONFIGS.find((c) => c.id === sc.sport)!.nameKey)).join(' · ');
+  return (
+    <Pressable style={[st.shelfCard, shadow.card]} onPress={onPress}>
+      <Avatar initials={coach.initials} tone={coach.tone} size={34} />
+      <Text numberOfLines={1} style={[st.shelfName, { fontFamily: f.bodyBold }]}>{coach.name}</Text>
+      <Text numberOfLines={1} style={[st.shelfSub, { fontFamily: f.body }]}>{sportLabel}</Text>
+      <Pressable style={st.contactBtnSmall} onPress={onContact}>
+        <Text style={[st.contactBtnText, { fontFamily: f.bodyBold }]}>{t('contact_btn')}</Text>
+      </Pressable>
+    </Pressable>
+  );
+}
+
+function PartnerShelfCard({ request, onApply }: { request: PartnerRequest; onApply: () => void; }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const date = slotDate(request.dayOffset, request.hour);
+  const applied = request.applicantIds.includes('me');
+  return (
+    <View style={[st.shelfCard, st.shelfCardWide, shadow.card]}>
+      <Text numberOfLines={1} style={[st.shelfName, { fontFamily: f.bodyBold }]}>
+        {t(SPORT_CONFIGS.find((c) => c.id === request.sport)!.nameKey)} · {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')}
+      </Text>
+      <Text numberOfLines={1} style={[st.shelfSub, { fontFamily: f.body }]}>
+        {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
+      </Text>
+      <Pressable style={[st.applyBtn, applied && st.applyBtnOn]} onPress={onApply} disabled={applied}>
+        <Text style={[st.applyBtnText, { fontFamily: f.bodyBold }, applied && st.applyBtnTextOn]}>{applied ? t('applied_label') : t('apply_btn')}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -529,4 +661,14 @@ const st = StyleSheet.create({
   applyBtnOn: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line },
   applyBtnText: { fontSize: 12.5, color: color.white },
   applyBtnTextOn: { color: color.ink2 },
+
+  shelfCard: {
+    width: 140, backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.module, padding: space.md, gap: 6,
+  },
+  shelfCardWide: { width: 190 },
+  shelfIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: color.courtSoft, alignItems: 'center', justifyContent: 'center' },
+  shelfName: { fontSize: 12.5, color: color.ink, lineHeight: 16 },
+  shelfSub: { fontSize: 11, color: color.ink3 },
+  contactBtnSmall: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 10, alignSelf: 'flex-start', marginTop: 2 },
 });
