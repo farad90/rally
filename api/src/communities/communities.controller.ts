@@ -26,6 +26,11 @@ export class CommunitiesController {
     return this.communities.create(user.userId, dto);
   }
 
+  @Get()
+  list(@Query('search') search?: string, @Query('sport') sportId?: string) {
+    return this.communities.list(search, sportId);
+  }
+
   @Get(':id')
   get(@Param('id') id: string) {
     return this.communities.getById(id);

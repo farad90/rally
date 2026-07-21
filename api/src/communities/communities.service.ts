@@ -26,6 +26,34 @@ export class CommunitiesService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  /**
+   * Stage 7.5 addition — see WIRING-PROGRESS.md deliverable 5a. The
+   * backend shipped Stage 7 with no list/search endpoint for communities
+   * at all (only create-and-fetch-by-id); Explore's Clubs section and a
+   * "find a community to join" flow have nothing to call without one.
+   * Deliberately minimal: public communities only (a private community's
+   * existence isn't meant to be casually discoverable), name substring
+   * match, capped result count — not a general search engine. `sports` is
+   * a Json string array, filtered in application code after fetch for the
+   * same reason every other Json-array read in this codebase does that
+   * (see api/src/users/me-aggregates.service.ts's header comment) rather
+   * than a Prisma `array_contains` filter.
+   */
+  async list(search?: string, sportId?: string) {
+    const communities = await this.prisma.community.findMany({
+      where: {
+        visibility: 'public',
+        ...(search
+          ? { name: { contains: search, mode: 'insensitive' as const } }
+          : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    if (!sportId) return communities;
+    return communities.filter((c) => (c.sports as string[]).includes(sportId));
+  }
+
   private async emitMembershipJoined(communityId: string, userId: string) {
     await this.activity.create({
       type: 'membershipJoined',

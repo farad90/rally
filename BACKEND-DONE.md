@@ -201,5 +201,11 @@ right fix if this ever needs to scale. 6 new e2e tests
 (`api/test/me-aggregates.e2e-spec.ts`), `npm test`/e2e/lint all clean.
 
 Deliberately minimal, not a general search/list feature for every
-resource — `GET /communities` (Stage 7.5 deliverable 5a) is the only
-other addition in this family.
+resource — `GET /communities` (Stage 7.5 deliverable 5a) is the other
+addition in this family:
+
+- `GET /communities?search=&sport=` (public) — public communities only, a
+  name substring match, and an in-application-code `sports` filter (same
+  Json-array read pattern as `me-aggregates.service.ts`), capped at 50
+  results. Not a general search engine. 4 new e2e tests
+  (`api/test/communities-list.e2e-spec.ts`).

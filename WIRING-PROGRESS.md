@@ -404,7 +404,23 @@ end to end (Accept was already verified in deliverable 4b's testing).
 
 Status: not started
 
-### 5a — backend: GET /communities list/search
+### 5a — backend: GET /communities list/search — DONE
+
+- `CommunitiesService.list(search?, sport?)` + `GET /communities` on the
+  existing `CommunitiesController` (full writeup in `BACKEND-DONE.md`'s
+  Stage 7.5 addition section). Public communities only, name substring
+  match, `sports` (Json array) filtered in application code post-fetch —
+  same pattern as `me-aggregates.service.ts`, not a new one. 4 new e2e
+  tests (`api/test/communities-list.e2e-spec.ts`): public listing works
+  unauthenticated, substring search, sport filter, private communities
+  correctly excluded.
+
+**Verification**: `npx tsc --noEmit -p tsconfig.build.json` clean, `npm
+test` 58/58, `npm run test:e2e` 57/57 (53 prior + 4 new), `npx eslint`
+clean (one prettier auto-fix pass). Verified live via curl against the
+running dev server after restarting it on the new build: created a real
+community, confirmed unauthenticated list/search/sport-filter all return
+the exact `Community` shape `src/api/types.ts` expects.
 ### 5b — app/profile/[userId].tsx + Follow/Connect
 ### 5c — Community page + Explore Clubs wiring
 ### 5d — Coach training-request CTA
