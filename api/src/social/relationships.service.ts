@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ConversationsService } from '../chat/conversations.service';
+import { MessagesService } from '../chat/messages.service';
 
 /**
  * Relationship — v2.1 §4 (coaching) reused by v2.3 §1.1 (connection), one
@@ -20,6 +22,8 @@ export class RelationshipsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly conversations: ConversationsService,
+    private readonly messages: MessagesService,
   ) {}
 
   private async assertNoActiveOrPending(
@@ -89,10 +93,25 @@ export class RelationshipsService {
         requestedById: userId,
       },
     });
-    // Coach doc §5: student request is delivered as a structured chat
-    // message (Phase 6); this in-app notification is the direct-trigger
-    // half of the same event, per the Activity Engine's "message received"
-    // pattern.
+    // Coach doc §5: "a request card in the dm" — the student request IS a
+    // structured chat message (reuses the schedule-card Accept/Decline
+    // pattern, no new chat machinery), not just a bare Relationship row.
+    const conversation = await this.conversations.openOrCreateDmInternal(
+      coachUserId,
+      studentUserId,
+    );
+    await this.prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        kind: 'training_request',
+        payload: {
+          relationshipId: relationship.id,
+          status: 'pending',
+          requestedByUserId: userId,
+        },
+      },
+    });
+
     const otherParty = userId === coachUserId ? studentUserId : coachUserId;
     await this.notifications.notify(
       otherParty,
@@ -101,6 +120,15 @@ export class RelationshipsService {
       { relationshipId: relationship.id, fromUserId: userId },
     );
     return relationship;
+  }
+
+  private async findTrainingRequestMessage(relationshipId: string) {
+    return this.prisma.message.findFirst({
+      where: {
+        kind: 'training_request',
+        payload: { path: ['relationshipId'], equals: relationshipId },
+      },
+    });
   }
 
   private async getOrThrow(id: string) {
@@ -124,10 +152,33 @@ export class RelationshipsService {
     if (userId !== relationship.partyAId && userId !== relationship.partyBId) {
       throw new ForbiddenException('You are not a party to this relationship');
     }
-    return this.prisma.relationship.update({
+    const updated = await this.prisma.relationship.update({
       where: { id },
       data: { status: 'active', startedAt: new Date() },
     });
+
+    if (relationship.type === 'coaching') {
+      const requestMessage = await this.findTrainingRequestMessage(id);
+      if (requestMessage) {
+        const payload = requestMessage.payload as Record<string, unknown>;
+        await this.prisma.message.update({
+          where: { id: requestMessage.id },
+          data: {
+            payload: {
+              ...payload,
+              status: 'accepted',
+            },
+          },
+        });
+        // Coach doc §5: "Accept -> Relationship active + a system line in the thread."
+        await this.messages.postSystemLine(
+          requestMessage.conversationId,
+          'training_request_accepted',
+        );
+      }
+    }
+
+    return updated;
   }
 
   async decline(id: string, userId: string) {
@@ -140,10 +191,29 @@ export class RelationshipsService {
       throw new ForbiddenException(
         'The requester cannot decline their own request',
       );
-    return this.prisma.relationship.update({
+    const updated = await this.prisma.relationship.update({
       where: { id },
       data: { status: 'declined' },
     });
+
+    if (relationship.type === 'coaching') {
+      const requestMessage = await this.findTrainingRequestMessage(id);
+      if (requestMessage) {
+        const payload = requestMessage.payload as Record<string, unknown>;
+        await this.prisma.message.update({
+          where: { id: requestMessage.id },
+          data: {
+            payload: {
+              ...payload,
+              status: 'declined',
+            },
+          },
+        });
+        // Coach doc §5: "Decline -> declined, thread remains a normal dm."
+      }
+    }
+
+    return updated;
   }
 
   async end(id: string, userId: string) {
@@ -158,10 +228,23 @@ export class RelationshipsService {
     // v2.1 §4: coaching's "previous" state is `ended`; v2.3 §1.1's
     // connection uses `removed` — same lifecycle, different label per doc.
     const status = relationship.type === 'coaching' ? 'ended' : 'removed';
-    return this.prisma.relationship.update({
+    const updated = await this.prisma.relationship.update({
       where: { id },
       data: { status, endedAt: new Date() },
     });
+
+    // Coach doc §5: "Ending a relationship posts a quiet system line in
+    // the same dm; the conversation itself never auto-deletes."
+    if (relationship.type === 'coaching') {
+      const requestMessage = await this.findTrainingRequestMessage(id);
+      if (requestMessage)
+        await this.messages.postSystemLine(
+          requestMessage.conversationId,
+          'coaching_relationship_ended',
+        );
+    }
+
+    return updated;
   }
 
   async setVisibility(

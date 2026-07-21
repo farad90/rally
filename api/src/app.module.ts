@@ -12,6 +12,7 @@ import { CommunitiesModule } from './communities/communities.module';
 import { SocialModule } from './social/social.module';
 import { ActivityModule } from './activity/activity.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     CompetitionsModule,
     CommunitiesModule,
     SocialModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [AppService],

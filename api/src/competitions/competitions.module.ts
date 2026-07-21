@@ -11,5 +11,6 @@ import { ResultsService } from './results/results.service';
   imports: [CompetitionsEngineModule, ChallengesModule, DeadlinesModule],
   controllers: [CompetitionsController, ResultsController],
   providers: [CompetitionsService, ResultsService],
+  exports: [ResultsService],
 })
 export class CompetitionsModule {}

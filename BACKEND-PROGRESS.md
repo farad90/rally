@@ -469,4 +469,97 @@ bracket/Compass/Consolation/Feed-in are the documented fast-follow (below).
   `npm run build`, `npm test`, `npm run test:e2e` (43/43), `npm run lint`
   all clean.
 
-## Phase 6 — Chat backing structured messages — NOT STARTED
+## Phase 6 — Chat backing structured messages — DONE
+
+- **Schema fix found before writing any code**: reading `src/store/chat.ts`
+  closely against the Phase 1 spec's literal `Message { kind: text|
+  structured, structuredType: schedule_proposal|score_report|
+  training_request|system_line }` shape surfaced two real mismatches — the
+  frontend's actual `MessageKind` is `'schedule_proposal' |
+  'score_submission' | 'system'` (not `score_report`/`system_line`), and
+  `ConversationType` includes `'marketplace-thread'` (hyphenated), which a
+  Prisma enum value literally cannot represent. Migration
+  `20260721180000_chat_message_shapes_match_frontend` fixes both: folded
+  `kind`+`structuredType` into one `MessageKind` enum matching the frontend
+  exactly (`text | schedule_proposal | score_submission | system |
+  training_request` — `training_request` is additive, see deviations),
+  and `ConversationType`'s `marketplace_thread` DB value maps to/from the
+  wire value `'marketplace-thread'` at the API boundary
+  (`chat/mappers.ts`, unit-tested). Also added `Message.fixtureId` (nullable
+  FK to `Fixture`, not in the Phase 1 spec — see below).
+- **Non-interactive migration workaround**: `prisma migrate dev` refused to
+  run at all (even `--create-only`) because Prisma detected the enum-value
+  removal warning and this environment is non-interactive. Worked around
+  via `prisma migrate diff --from-config-datasource --to-schema
+  ./prisma/schema.prisma --script` to generate the raw SQL, then hand-
+  created the migration directory and applied it with a second `migrate
+  dev` (which just applies pending migration files, no new diff to
+  confirm). Worth knowing for any future migration that renames/removes
+  enum values in this sandbox.
+- **Deep integration, not a parallel shadow system**: a message born from a
+  real ladder/bracket/pool challenge (Phase 3) carries `fixtureId` and
+  drives the actual `Fixture` through the SAME engine services
+  (`ResultsService`) — filling in a `schedule_proposal` card through chat
+  really sets `Fixture.scheduledAt`/`venueId`/`court`, and posting/
+  confirming a `score_submission` card really calls `submitResult`/
+  `confirmResult` (validated scores, real standings updates). An ad-hoc/
+  friendly match (`src/store/chat.ts`'s `reportAdHocMatch`) has no
+  `fixtureId` and stays a standalone chat record, exactly as the mock
+  intended — never touches any Fixture or standings.
+- **Closes a Phase 3 gap**: `resultReportingWindowHours`'s BullMQ deadline
+  job had no trigger point in Phase 3 (nothing set `Fixture.scheduledAt`
+  yet). `MessagesService.proposeSchedule` is that trigger — once a real
+  match gets scheduled through chat, the deadline job is finally scheduled
+  from the agreed time, same `noShowPolicy` fallthrough as
+  `matchDeadlineDaysAfterAccept`.
+- **Viewer-relative score reshaping**: `score_submission` payload is stored
+  canonically (`reportedByUserId` + `{reporterScore, opponentScore}` per
+  set) and reshaped to `{you, opp}`/`youWon` relative to whoever is
+  actually viewing at read time — not frozen from the reporter's
+  perspective the way the single-mock-user frontend implicitly assumed.
+  Documented as a clarification for a real multi-user backend, not a
+  contradiction (same reasoning as Phase 3's `{you,opp}` decision for
+  `/fixtures/:id/result`).
+- **Auto-provisioning triggers wired** (v2 §6.2, Coach doc §5):
+  - Challenge accepted (`ChallengesService.respondToChallenge`) → opens/
+    reuses a dm between the two single-player entries' users (pairs/teams
+    — multi-member entries — don't get an auto-dm this phase; a group-
+    scheduling flow for doubles/team challenges is a documented fast-
+    follow, not built) + posts a pending `schedule_proposal` message
+    linked to the new `Fixture`.
+  - Training request (`RelationshipsService.requestCoaching`) → opens/
+    reuses a dm + posts a `training_request` message (a "request card,"
+    Coach doc §5) with `{relationshipId, status}`; accept sets the
+    message's status to `accepted` and posts a `system` line
+    (`training_request_accepted`); decline sets it to `declined`; ending
+    an active coaching relationship posts a `coaching_relationship_ended`
+    system line — "the conversation itself never auto-deletes," per the doc.
+  - Competition registration → join competition conversation: **not
+    wired**, and deliberately so — no open-registration flow exists in
+    this backend (Phase 3's entries are fixed at competition-creation
+    time; see Phase 3's own documented scope), so there is no event to
+    trigger this from. Not a gap, a consequence of an already-documented
+    scope boundary.
+- **`ConversationsService`/`MessagesService` are exported from a
+  `@Global()` `ChatModule`** (same pattern as `ActivityModule`/
+  `NotificationsModule`, Phase 5) — `ChallengesService` and
+  `RelationshipsService` inject them directly without their own modules
+  needing to import `ChatModule`. `ChatModule` itself imports
+  `CompetitionsModule` (for `ResultsService`, now exported) and
+  `DeadlinesModule` (for the resultReportingWindowHours scheduling above)
+  — a one-directional dependency (Chat → Competitions) that, combined with
+  Chat being global, avoids recreating Phase 3's `forwardRef` tangle.
+- **Endpoints**: `GET /conversations`, `POST /conversations/dm` (coach doc
+  §5's ungated "Contact"), `GET /conversations/:id`, `GET /conversations/
+  :id/messages`, `POST .../messages/schedule`, `POST .../messages/score`,
+  `POST .../messages/score/:messageId/confirm`.
+- **Tests**: 2 unit tests for the wire-type mapper (marketplace-thread
+  round trip), 4 new e2e tests
+  (`api/test/chat.e2e-spec.ts`) covering the full deep-integration chain
+  end to end — dm open/reuse, challenge-accepted auto-provisioning through
+  chat-driven scheduling through chat-driven score submission through
+  chat-driven confirmation through real cascade standings update, the
+  viewer-relative score reshape (verified from both sides of the same
+  message), the ad-hoc score path never touching any Fixture, and the full
+  training-request lifecycle. `npm run build`, `npm test` (58/58), `npm
+  run test:e2e` (47/47), `npm run lint` all clean.

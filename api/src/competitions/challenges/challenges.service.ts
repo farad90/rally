@@ -12,6 +12,8 @@ import { LadderRules } from '../format-rules/resolve';
 import { DeadlinesService } from '../deadlines/deadlines.service';
 import { ActivityService } from '../../activity/activity.service';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { ConversationsService } from '../../chat/conversations.service';
+import { MessagesService } from '../../chat/messages.service';
 
 /**
  * The Ladder Rules Engine's challenge lifecycle (v2.3 §2.3-§2.4) — issue,
@@ -27,6 +29,8 @@ export class ChallengesService {
     private readonly deadlines: DeadlinesService,
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
+    private readonly conversations: ConversationsService,
+    private readonly messages: MessagesService,
   ) {}
 
   private async loadStageAndRules(stageId: string) {
@@ -317,6 +321,28 @@ export class ChallengesService {
         { challengeId, fixtureId: fixture.id },
       );
     }
+
+    // v2 §6.2 auto-provisioning: challenge accepted -> dm + a pending
+    // schedule_proposal message, linked to the real Fixture so filling it
+    // in through chat drives the actual engine (MessagesService).
+    const challenged = await this.prisma.entry.findUniqueOrThrow({
+      where: { id: challenge.challengedEntryId },
+    });
+    const challengerUserIds = challenger.memberUserIds as string[];
+    const challengedUserIds = challenged.memberUserIds as string[];
+    if (challengerUserIds.length === 1 && challengedUserIds.length === 1) {
+      const conversation = await this.conversations.openOrCreateDmInternal(
+        challengerUserIds[0],
+        challengedUserIds[0],
+      );
+      await this.messages.postInitialScheduleProposal(
+        conversation.id,
+        fixture.id,
+      );
+    }
+    // Pairs/teams (multi-member entries) don't get an auto dm this phase —
+    // a plain dm only has two sides; a real group-scheduling flow for
+    // doubles/team challenges is a documented fast-follow, not built here.
 
     return this.prisma.challenge.findUniqueOrThrow({
       where: { id: challengeId },

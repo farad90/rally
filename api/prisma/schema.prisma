@@ -156,19 +156,25 @@ enum ConversationType {
   competition
   club
   event
-  marketplace
+  // Wire value is 'marketplace-thread' (src/store/chat.ts) — Prisma enum
+  // values can't contain a hyphen, so this is mapped underscore<->hyphen
+  // at the API boundary (see chat/mappers.ts).
+  marketplace_thread
 }
 
+// Folds the Phase 1 spec's kind:text|structured + structuredType into one
+// enum — matches src/store/chat.ts's actual MessageKind exactly
+// ('schedule_proposal' | 'score_submission' | 'system', not the spec's
+// 'score_report' | 'system_line'), plus 'text' (free-text, not in the
+// current frontend mock but kept for a real chat) and 'training_request'
+// (Coach doc §5 — no frontend slot yet, additive/documented gap, see
+// BACKEND-PROGRESS.md).
 enum MessageKind {
   text
-  structured
-}
-
-enum StructuredType {
   schedule_proposal
-  score_report
+  score_submission
+  system
   training_request
-  system_line
 }
 
 enum NotificationChannel {
@@ -545,6 +551,7 @@ model Fixture {
   status           FixtureStatus @default(pending)
   result           Result?
   challenge        Challenge?
+  messages         Message[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -725,17 +732,25 @@ model ConversationMember {
 }
 
 model Message {
-  id                String          @id @default(uuid())
-  conversationId    String
-  conversation      Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  senderId          String?
-  sender            User?           @relation(fields: [senderId], references: [id], onDelete: SetNull)
-  kind              MessageKind
-  textBody          String?
-  structuredType    StructuredType?
-  structuredPayload Json?
-  createdAt         DateTime        @default(now())
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String?
+  sender         User?        @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  kind           MessageKind
+  textBody       String?
+  payload        Json?
+  // Links a schedule_proposal/score_submission message to the real
+  // Competition Engine Fixture it's driving (Phase 3) — set only for
+  // messages born from a ladder/bracket/pool challenge, not ad-hoc
+  // friendly matches (fixtureId stays null for those, matching
+  // src/store/chat.ts's reportAdHocMatch — a standalone social record,
+  // never wired to any Fixture).
+  fixtureId      String?
+  fixture        Fixture?     @relation(fields: [fixtureId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
 
   @@index([conversationId])
+  @@index([fixtureId])
   @@map("messages")
 }
