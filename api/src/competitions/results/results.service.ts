@@ -16,6 +16,8 @@ export interface ReporterSetScore {
 }
 import { ScoringFormatConfig } from '../format-rules/scoring-format';
 import { LadderRules, PoolRules } from '../format-rules/resolve';
+import { ActivityService } from '../../activity/activity.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 
 @Injectable()
 export class ResultsService {
@@ -23,6 +25,8 @@ export class ResultsService {
     private readonly prisma: PrismaService,
     private readonly standings: StandingsService,
     private readonly progression: ProgressionService,
+    private readonly activity: ActivityService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async loadFixtureContext(fixtureId: string) {
@@ -144,6 +148,40 @@ export class ResultsService {
       await this.standings.recomputePoolStandings(
         stage.id,
         stage.config as unknown as PoolRules,
+      );
+    }
+
+    await this.activity.create({
+      type: 'matchResult',
+      payload: {
+        fixtureId,
+        winnerEntryId,
+        loserEntryId,
+        scoreJson: fixture.result.scoreJson,
+      },
+      competitionId: stage.competitionId,
+    });
+    // rankingChanged is specifically ladder's rank-movement narrative
+    // (v2 §2.1's StandingPolicy) — pool/bracket standings also change on
+    // every result, but don't carry the same "you climbed the ladder" beat.
+    if (stage.type === 'ladder') {
+      await this.activity.create({
+        type: 'rankingChanged',
+        payload: { fixtureId, winnerEntryId, loserEntryId },
+        competitionId: stage.competitionId,
+      });
+    }
+
+    const loserEntry = await this.prisma.entry.findUniqueOrThrow({
+      where: { id: loserEntryId },
+    });
+    for (const memberUserId of loserEntry.memberUserIds as string[]) {
+      if (memberUserId === userId) continue; // the confirmer already knows
+      await this.notifications.notify(
+        memberUserId,
+        'competitions',
+        'notif_match_result_confirmed',
+        { fixtureId, winnerEntryId },
       );
     }
 

@@ -10,6 +10,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { reachableEntryIds } from '../engine/ladder-reach';
 import { LadderRules } from '../format-rules/resolve';
 import { DeadlinesService } from '../deadlines/deadlines.service';
+import { ActivityService } from '../../activity/activity.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 
 /**
  * The Ladder Rules Engine's challenge lifecycle (v2.3 §2.3-§2.4) — issue,
@@ -23,6 +25,8 @@ export class ChallengesService {
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => DeadlinesService))
     private readonly deadlines: DeadlinesService,
+    private readonly activity: ActivityService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async loadStageAndRules(stageId: string) {
@@ -209,6 +213,34 @@ export class ChallengesService {
       },
     });
     await this.deadlines.scheduleChallengeExpiry(challenge.id, respondBy);
+
+    const stage = await this.prisma.stage.findUniqueOrThrow({
+      where: { id: stageId },
+    });
+    await this.activity.create({
+      type: 'challengeIssued',
+      payload: {
+        challengeId: challenge.id,
+        challengerEntryId,
+        challengedEntryId,
+      },
+      competitionId: stage.competitionId,
+    });
+    const challenged = await this.prisma.entry.findUniqueOrThrow({
+      where: { id: challengedEntryId },
+    });
+    for (const memberUserId of challenged.memberUserIds as string[]) {
+      await this.notifications.notify(
+        memberUserId,
+        'challenges',
+        'notif_challenge_received',
+        {
+          challengeId: challenge.id,
+          challengerEntryId,
+        },
+      );
+    }
+
     return challenge;
   }
 
@@ -260,6 +292,31 @@ export class ChallengesService {
       Date.now() + rules.matchDeadlineDaysAfterAccept * 86_400_000,
     );
     await this.deadlines.scheduleMatchDeadline(fixture.id, matchDeadline);
+
+    const stage = await this.prisma.stage.findUniqueOrThrow({
+      where: { id: challenge.stageId },
+    });
+    await this.activity.create({
+      type: 'challengeAccepted',
+      payload: {
+        challengeId,
+        fixtureId: fixture.id,
+        challengerEntryId: challenge.challengerEntryId,
+        challengedEntryId: challenge.challengedEntryId,
+      },
+      competitionId: stage.competitionId,
+    });
+    const challenger = await this.prisma.entry.findUniqueOrThrow({
+      where: { id: challenge.challengerEntryId },
+    });
+    for (const memberUserId of challenger.memberUserIds as string[]) {
+      await this.notifications.notify(
+        memberUserId,
+        'challenges',
+        'notif_challenge_accepted',
+        { challengeId, fixtureId: fixture.id },
+      );
+    }
 
     return this.prisma.challenge.findUniqueOrThrow({
       where: { id: challengeId },

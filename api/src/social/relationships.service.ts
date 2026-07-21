@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /**
  * Relationship — v2.1 §4 (coaching) reused by v2.3 §1.1 (connection), one
@@ -16,7 +17,10 @@ import { PrismaService } from '../prisma/prisma.service';
  */
 @Injectable()
 export class RelationshipsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private async assertNoActiveOrPending(
     type: 'coaching' | 'connection',
@@ -43,7 +47,7 @@ export class RelationshipsService {
     if (userId === targetUserId)
       throw new BadRequestException('Cannot connect with yourself');
     await this.assertNoActiveOrPending('connection', userId, targetUserId);
-    return this.prisma.relationship.create({
+    const relationship = await this.prisma.relationship.create({
       data: {
         type: 'connection',
         partyAId: userId,
@@ -52,6 +56,13 @@ export class RelationshipsService {
         requestedById: userId,
       },
     });
+    await this.notifications.notify(
+      targetUserId,
+      'community',
+      'notif_connection_request',
+      { relationshipId: relationship.id, fromUserId: userId },
+    );
+    return relationship;
   }
 
   async requestCoaching(
@@ -69,7 +80,7 @@ export class RelationshipsService {
       );
     }
     await this.assertNoActiveOrPending('coaching', coachUserId, studentUserId);
-    return this.prisma.relationship.create({
+    const relationship = await this.prisma.relationship.create({
       data: {
         type: 'coaching',
         partyAId: coachUserId,
@@ -78,6 +89,18 @@ export class RelationshipsService {
         requestedById: userId,
       },
     });
+    // Coach doc §5: student request is delivered as a structured chat
+    // message (Phase 6); this in-app notification is the direct-trigger
+    // half of the same event, per the Activity Engine's "message received"
+    // pattern.
+    const otherParty = userId === coachUserId ? studentUserId : coachUserId;
+    await this.notifications.notify(
+      otherParty,
+      'messages',
+      'notif_training_request',
+      { relationshipId: relationship.id, fromUserId: userId },
+    );
+    return relationship;
   }
 
   private async getOrThrow(id: string) {

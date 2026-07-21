@@ -406,6 +406,67 @@ bracket/Compass/Consolation/Feed-in are the documented fast-follow (below).
   becomes a problem as more phases add spec files, consider a dedicated
   test-only Postgres/Redis pair instead of sharing the dev instances.
 
-## Phase 5 — Activity Engine + Notifications — NOT STARTED
+## Phase 5 — Activity Engine + Notifications — DONE
+
+- **`ActivityModule`/`NotificationsModule` are `@Global()`**
+  (`api/src/activity/`, `api/src/notifications/`) — a deliberate departure
+  from every other module's explicit-import style so far. Activity
+  creation and notification triggers live inside otherwise-unrelated
+  services (challenges, results, relationships, memberships); routing that
+  through explicit per-module imports would have recreated the exact
+  circular-dependency tangle Phase 3's `DeadlinesModule`/`ChallengesModule`
+  needed `forwardRef` to escape. `PrismaModule` already sets this precedent
+  in the codebase. Both modules are imported once, in `AppModule`.
+- **`ActivityService`** (`activity/activity.service.ts`): `create()`
+  generates a permanent `EVT-XXXX` id (retries on the rare collision),
+  inherits `communityId` from `competitionId`'s parent community when not
+  given directly (Telegram doc §1's routing rule). Wired into every
+  competition/community mutation that has a natural trigger this stage:
+  `challengeIssued`/`challengeAccepted` (Phase 3's `ChallengesService`),
+  `matchResult` + `rankingChanged` (ladder only — see below) on confirmed
+  results (Phase 3's `ResultsService`), `membershipJoined` on every path
+  that makes a `Membership` active (Phase 4's `CommunitiesService`: open
+  join, manager approval, direct add, Telegram bridge). Activity types with
+  no natural trigger yet — `tournamentRegistration`, `playerPromotion`,
+  `achievement`, `announcement`, `poll`, `eventReminder`,
+  `charterPublished` — are typed in the schema but nothing emits them
+  (no registration flow, achievement system, or announcement/poll feature
+  exists to emit *from*; not a gap in this phase, those features aren't
+  built anywhere yet).
+- **Community-scoped Telegram-fanout eligibility filter** (Telegram doc
+  §7): `ActivityService.isEligibleForTelegramFanout(activityId)` — real,
+  callable, unit-tested via e2e now, even though nothing consumes the
+  "eligible" flag until Stage 8's actual poster exists. `true` only when
+  the Activity has a `communityId` (direct or inherited) AND that
+  community has a `telegramGroupId` set.
+- **`NotificationsService`** (`notifications/notifications.service.ts`):
+  `notify(userId, category, templateKey, params, channels)` — i18n doc §8
+  template-key + params, never a baked string; checks the recipient's
+  `User.notifications` category toggle (Settings) BEFORE writing anything,
+  so a disabled category is a true no-op, not a suppressed-but-stored row.
+  `GET /me/notifications`, `POST /me/notifications/:id/read`. Direct
+  triggers wired this phase: challenge received/accepted (`category:
+  'challenges'`), match result confirmed for the losing side (`category:
+  'competitions'`), coaching/training request (`category: 'messages'` —
+  Coach doc §5 delivers this as a structured chat message in Phase 6; this
+  in-app notification is the direct-trigger half of the same event),
+  connection request (`category: 'community'`), membership approved
+  (`category: 'community'`). "Message received" itself isn't wired yet —
+  no chat module exists until Phase 6.
+- **`PushNotifier`/`TelegramNotifier`** (`notifications/push-notifier.ts`,
+  `telegram-notifier.ts`): same abstract-class-plus-stub-provider pattern
+  as Phase 4's `TelegramVerifier` — `StubPushNotifier` and
+  `StubTelegramNotifier` log a "TODO Stage 8 / infra" line and no-op.
+  Real APNs/FCM wiring is infra work (flagged, not built); real Telegram
+  DM delivery needs Stage 8's live bot. Swapping either provider binding
+  in `NotificationsModule` is the only change needed later.
+- **Tests**: 6 new e2e tests (`api/test/activity-notifications.e2e-spec.ts`)
+  — `EVT-XXXX` id format + community inheritance from a competition's
+  parent, the no-communityRef-never-eligible rule, the
+  has-communityRef-but-no-telegramGroupId-not-eligible case, a full
+  challenge-issued notification round trip (list → mark read), the
+  disabled-category suppression, and the coaching-request notification.
+  `npm run build`, `npm test`, `npm run test:e2e` (43/43), `npm run lint`
+  all clean.
 
 ## Phase 6 — Chat backing structured messages — NOT STARTED

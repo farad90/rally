@@ -8,6 +8,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramVerifier } from './telegram-verifier';
 import { CreateCommunityDto } from './dto/create-community.dto';
+import { ActivityService } from '../activity/activity.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /**
  * Community + Membership — Telegram doc §2. "Community" is the general
@@ -20,7 +22,17 @@ export class CommunitiesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly telegramVerifier: TelegramVerifier,
+    private readonly activity: ActivityService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  private async emitMembershipJoined(communityId: string, userId: string) {
+    await this.activity.create({
+      type: 'membershipJoined',
+      payload: { userId },
+      communityId,
+    });
+  }
 
   async create(userId: string, dto: CreateCommunityDto) {
     return this.prisma.community.create({
@@ -93,21 +105,23 @@ export class CommunitiesService {
     }
 
     const status = community.joinPolicy === 'open' ? 'active' : 'requested';
-    if (existing) {
-      return this.prisma.membership.update({
-        where: { id: existing.id },
-        data: { status, role: 'member', joinedVia: 'request' },
-      });
-    }
-    return this.prisma.membership.create({
-      data: {
-        communityId,
-        userId,
-        status,
-        role: 'member',
-        joinedVia: 'request',
-      },
-    });
+    const membership = existing
+      ? await this.prisma.membership.update({
+          where: { id: existing.id },
+          data: { status, role: 'member', joinedVia: 'request' },
+        })
+      : await this.prisma.membership.create({
+          data: {
+            communityId,
+            userId,
+            status,
+            role: 'member',
+            joinedVia: 'request',
+          },
+        });
+    if (status === 'active')
+      await this.emitMembershipJoined(communityId, userId);
+    return membership;
   }
 
   async approveMembership(
@@ -124,10 +138,18 @@ export class CommunitiesService {
       throw new BadRequestException(
         `Membership is ${membership.status}, not requested`,
       );
-    return this.prisma.membership.update({
+    const updated = await this.prisma.membership.update({
       where: { id: membershipId },
       data: { status: 'active' },
     });
+    await this.emitMembershipJoined(communityId, membership.userId);
+    await this.notifications.notify(
+      membership.userId,
+      'community',
+      'notif_membership_approved',
+      { communityId },
+    );
+    return updated;
   }
 
   async declineMembership(
@@ -159,20 +181,21 @@ export class CommunitiesService {
     const existing = await this.prisma.membership.findUnique({
       where: { communityId_userId: { communityId, userId: targetUserId } },
     });
-    if (existing) {
-      return this.prisma.membership.update({
-        where: { id: existing.id },
-        data: { status: 'active' },
-      });
-    }
-    return this.prisma.membership.create({
-      data: {
-        communityId,
-        userId: targetUserId,
-        status: 'active',
-        role: 'member',
-      },
-    });
+    const membership = existing
+      ? await this.prisma.membership.update({
+          where: { id: existing.id },
+          data: { status: 'active' },
+        })
+      : await this.prisma.membership.create({
+          data: {
+            communityId,
+            userId: targetUserId,
+            status: 'active',
+            role: 'member',
+          },
+        });
+    await this.emitMembershipJoined(communityId, targetUserId);
+    return membership;
   }
 
   async leave(communityId: string, userId: string) {
@@ -244,6 +267,7 @@ export class CommunitiesService {
             joinedVia: 'telegram_bridge',
           },
         });
+    await this.emitMembershipJoined(communityId, userId);
 
     return { verified: true, membership };
   }

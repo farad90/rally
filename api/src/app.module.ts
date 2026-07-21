@@ -10,6 +10,8 @@ import { UsersModule } from './users/users.module';
 import { CompetitionsModule } from './competitions/competitions.module';
 import { CommunitiesModule } from './communities/communities.module';
 import { SocialModule } from './social/social.module';
+import { ActivityModule } from './activity/activity.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -27,6 +29,8 @@ import { SocialModule } from './social/social.module';
       }),
     }),
     PrismaModule,
+    ActivityModule,
+    NotificationsModule,
     AuthModule,
     UsersModule,
     CompetitionsModule,
