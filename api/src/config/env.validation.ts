@@ -25,6 +25,9 @@ class EnvVars {
   @IsString()
   JWT_REFRESH_TTL!: string;
 
+  @IsString()
+  TELEGRAM_BOT_TOKEN!: string;
+
   @IsInt()
   @Min(1)
   @Max(65535)
@@ -32,7 +35,9 @@ class EnvVars {
 }
 
 export function validateEnv(config: Record<string, unknown>) {
-  const validated = plainToInstance(EnvVars, config, { enableImplicitConversion: true });
+  const validated = plainToInstance(EnvVars, config, {
+    enableImplicitConversion: true,
+  });
   const errors = validateSync(validated, { skipMissingProperties: false });
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration:\n${errors.toString()}`);

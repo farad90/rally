@@ -1,0 +1,89 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SessionService } from '../auth/session.service';
+import { initialsFor } from '../common/user-derived';
+import { toSessionUser, SessionUserDto } from './session-user.mapper';
+import { OnboardingDto } from './dto/onboarding.dto';
+import { UpdateMeDto } from './dto/update-me.dto';
+
+@Injectable()
+export class UsersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: SessionService,
+  ) {}
+
+  private async withAuthMethods(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { authMethods: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return user;
+  }
+
+  async getMe(userId: string): Promise<SessionUserDto> {
+    return toSessionUser(await this.withAuthMethods(userId));
+  }
+
+  async updateMe(userId: string, dto: UpdateMeDto): Promise<SessionUserDto> {
+    const current = await this.withAuthMethods(userId);
+    const data: Prisma.UserUpdateInput = {};
+
+    if (dto.name !== undefined) {
+      data.name = dto.name;
+      data.initials = initialsFor(dto.name);
+    }
+    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
+    if (dto.avatarSource !== undefined) data.avatarSource = dto.avatarSource;
+    if (dto.profileVisibility !== undefined)
+      data.profileVisibility = dto.profileVisibility;
+    if (dto.coachVisibility !== undefined)
+      data.coachVisibility = dto.coachVisibility;
+    if (dto.challengePolicy !== undefined)
+      data.challengePolicy = dto.challengePolicy;
+    if (dto.calendarSystem !== undefined)
+      data.calendarSystem = dto.calendarSystem;
+    if (dto.locale !== undefined) data.locale = dto.locale;
+    if (dto.notifications !== undefined) {
+      data.notifications = {
+        ...(current.notifications as Record<string, boolean>),
+        ...dto.notifications,
+      };
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data,
+      include: { authMethods: true },
+    });
+    return toSessionUser(updated);
+  }
+
+  async completeOnboarding(
+    userId: string,
+    dto: OnboardingDto,
+  ): Promise<SessionUserDto> {
+    const data: Prisma.UserUpdateInput = {
+      onboarded: true,
+      sports: dto.sports as unknown as Prisma.InputJsonValue,
+      city: dto.city,
+      bio: dto.bio,
+    };
+    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
+    if (dto.avatarSource !== undefined) data.avatarSource = dto.avatarSource;
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data,
+      include: { authMethods: true },
+    });
+    return toSessionUser(updated);
+  }
+
+  async deleteMe(userId: string): Promise<void> {
+    await this.sessions.revokeAllForUser(userId);
+    await this.prisma.user.delete({ where: { id: userId } });
+  }
+}

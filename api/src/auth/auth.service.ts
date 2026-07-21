@@ -1,0 +1,317 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import {
+  AuthMethod,
+  AuthMethodType,
+  CalendarSystem,
+  User,
+} from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { OtpService } from './otp.service';
+import { SessionService, TokenPair } from './session.service';
+import { TelegramAuthService } from './telegram-auth.service';
+import { initialsFor, toneFor } from '../common/user-derived';
+import { toSessionUser, SessionUserDto } from '../users/session-user.mapper';
+import { SignupDto } from './dto/signup.dto';
+import { LoginDto } from './dto/login.dto';
+import { LinkDto } from './dto/link.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+
+export interface AuthResult {
+  user: SessionUserDto;
+  tokens: TokenPair;
+}
+
+function defaultNotifications() {
+  return {
+    challenges: true,
+    messages: true,
+    competitions: true,
+    community: true,
+  };
+}
+
+function calendarSystemFor(locale: string): CalendarSystem {
+  return locale === 'fa' ? 'jalali' : 'gregorian';
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly otp: OtpService,
+    private readonly sessions: SessionService,
+    private readonly telegram: TelegramAuthService,
+  ) {}
+
+  private async withAuthMethods(userId: string) {
+    return this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: { authMethods: true },
+    });
+  }
+
+  private async assertIdentifierFree(type: AuthMethodType, identifier: string) {
+    const existing = await this.prisma.authMethod.findUnique({
+      where: { type_identifier: { type, identifier } },
+    });
+    if (existing)
+      throw new ConflictException(
+        `${type} identifier already registered — log in instead`,
+      );
+  }
+
+  async requestOtp(
+    method: 'email' | 'mobile',
+    identifier: string,
+  ): Promise<void> {
+    await this.otp.request(method, identifier);
+  }
+
+  async signup(dto: SignupDto): Promise<AuthResult> {
+    const locale = dto.locale ?? 'en';
+
+    if (dto.method === 'telegram') {
+      if (!dto.initData)
+        throw new BadRequestException(
+          'initData is required for Telegram signup',
+        );
+      const identity = this.telegram.verifyInitData(dto.initData);
+      await this.assertIdentifierFree('telegram', identity.telegramId);
+
+      const avatarUrl = this.telegram.resolveAvatarUrl(identity);
+      const user = await this.prisma.user.create({
+        data: {
+          name: identity.name,
+          initials: initialsFor(identity.name),
+          tone: toneFor(identity.telegramId),
+          avatarSource: avatarUrl ? 'telegram' : 'initials',
+          avatarUrl: avatarUrl,
+          locale,
+          calendarSystem: calendarSystemFor(locale),
+          notifications: defaultNotifications(),
+          authMethods: {
+            create: {
+              type: 'telegram',
+              identifier: identity.telegramId,
+              verifiedAt: new Date(),
+            },
+          },
+        },
+        include: { authMethods: true },
+      });
+      return this.buildResult(user);
+    }
+
+    if (!dto.name) throw new BadRequestException('name is required');
+    if (!dto.code) throw new BadRequestException('code is required');
+
+    if (dto.method === 'email') {
+      if (!dto.email || !dto.password)
+        throw new BadRequestException('email and password are required');
+      await this.otp.verify('email', dto.email, dto.code);
+      await this.assertIdentifierFree('email', dto.email);
+
+      const passwordHash = await bcrypt.hash(dto.password, 10);
+      const user = await this.prisma.user.create({
+        data: {
+          name: dto.name,
+          initials: initialsFor(dto.name),
+          tone: toneFor(dto.email),
+          avatarSource: 'initials',
+          locale,
+          calendarSystem: calendarSystemFor(locale),
+          notifications: defaultNotifications(),
+          authMethods: {
+            create: {
+              type: 'email',
+              identifier: dto.email,
+              verifiedAt: new Date(),
+              passwordHash,
+            },
+          },
+        },
+        include: { authMethods: true },
+      });
+      return this.buildResult(user);
+    }
+
+    // mobile — passwordless
+    if (!dto.mobile) throw new BadRequestException('mobile is required');
+    await this.otp.verify('mobile', dto.mobile, dto.code);
+    await this.assertIdentifierFree('mobile', dto.mobile);
+
+    const user = await this.prisma.user.create({
+      data: {
+        name: dto.name,
+        initials: initialsFor(dto.name),
+        tone: toneFor(dto.mobile),
+        avatarSource: 'initials',
+        locale,
+        calendarSystem: calendarSystemFor(locale),
+        notifications: defaultNotifications(),
+        authMethods: {
+          create: {
+            type: 'mobile',
+            identifier: dto.mobile,
+            verifiedAt: new Date(),
+          },
+        },
+      },
+      include: { authMethods: true },
+    });
+    return this.buildResult(user);
+  }
+
+  /**
+   * Deviation from the mock's convenience behavior (documented in
+   * BACKEND-PROGRESS.md): the mock's mockLogin() treats any never-seen
+   * identifier as a fresh signup. A real backend must not silently create
+   * accounts on login — an unrecognized identifier is a 404, not an
+   * account-creation trigger (that's what /auth/signup is for).
+   */
+  async login(dto: LoginDto): Promise<AuthResult> {
+    if (dto.method === 'telegram') {
+      if (!dto.initData)
+        throw new BadRequestException(
+          'initData is required for Telegram login',
+        );
+      const identity = this.telegram.verifyInitData(dto.initData);
+      const authMethod = await this.prisma.authMethod.findUnique({
+        where: {
+          type_identifier: {
+            type: 'telegram',
+            identifier: identity.telegramId,
+          },
+        },
+      });
+      if (!authMethod)
+        throw new NotFoundException(
+          'No account linked to this Telegram identity — sign up first',
+        );
+      const user = await this.withAuthMethods(authMethod.userId);
+      return this.buildResult(user);
+    }
+
+    if (!dto.identifier || !dto.code)
+      throw new BadRequestException('identifier and code are required');
+    await this.otp.verify(dto.method, dto.identifier, dto.code);
+
+    const authMethod = await this.prisma.authMethod.findUnique({
+      where: {
+        type_identifier: { type: dto.method, identifier: dto.identifier },
+      },
+    });
+    if (!authMethod)
+      throw new NotFoundException(
+        'No account found for this identifier — sign up first',
+      );
+
+    const user = await this.withAuthMethods(authMethod.userId);
+    return this.buildResult(user);
+  }
+
+  async link(userId: string, dto: LinkDto): Promise<SessionUserDto> {
+    const user = await this.withAuthMethods(userId);
+
+    if (dto.type === 'telegram') {
+      if (!dto.initData)
+        throw new BadRequestException('initData is required to link Telegram');
+      const identity = this.telegram.verifyInitData(dto.initData);
+      await this.assertIdentifierFree('telegram', identity.telegramId);
+
+      const avatarUrl = this.telegram.resolveAvatarUrl(identity);
+      const applyAvatar = user.avatarSource === 'initials' && avatarUrl;
+
+      await this.prisma.authMethod.create({
+        data: {
+          userId,
+          type: 'telegram',
+          identifier: identity.telegramId,
+          verifiedAt: new Date(),
+        },
+      });
+      const updated = await this.prisma.user.update({
+        where: { id: userId },
+        data: applyAvatar ? { avatarSource: 'telegram', avatarUrl } : {},
+        include: { authMethods: true },
+      });
+      return toSessionUser(updated);
+    }
+
+    if (!dto.identifier || !dto.code)
+      throw new BadRequestException('identifier and code are required');
+    await this.otp.verify(dto.type, dto.identifier, dto.code);
+    await this.assertIdentifierFree(dto.type, dto.identifier);
+
+    await this.prisma.authMethod.create({
+      data: {
+        userId,
+        type: dto.type,
+        identifier: dto.identifier,
+        verifiedAt: new Date(),
+      },
+    });
+    const updated = await this.withAuthMethods(userId);
+    return toSessionUser(updated);
+  }
+
+  async unlink(userId: string, type: AuthMethodType): Promise<boolean> {
+    const user = await this.withAuthMethods(userId);
+    if (user.authMethods.length <= 1) return false; // at least one must remain linked
+    const method = user.authMethods.find((m) => m.type === type);
+    if (!method) return false;
+    await this.prisma.authMethod.delete({ where: { id: method.id } });
+    return true;
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const authMethod = await this.prisma.authMethod.findFirst({
+      where: { identifier: dto.identifier },
+    });
+    if (!authMethod)
+      throw new NotFoundException('No account found for this identifier');
+    await this.otp.verify(authMethod.type, dto.identifier, dto.code);
+
+    const emailMethod =
+      authMethod.type === 'email'
+        ? authMethod
+        : await this.prisma.authMethod.findFirst({
+            where: { userId: authMethod.userId, type: 'email' },
+          });
+    if (!emailMethod)
+      throw new BadRequestException(
+        'This account has no email method to set a password on',
+      );
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.authMethod.update({
+      where: { id: emailMethod.id },
+      data: { passwordHash },
+    });
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    await this.sessions.revoke(refreshToken);
+  }
+
+  async refreshTokens(refreshToken: string): Promise<TokenPair> {
+    const result = await this.sessions.refresh(refreshToken);
+    return {
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    };
+  }
+
+  private async buildResult(
+    user: User & { authMethods: AuthMethod[] },
+  ): Promise<AuthResult> {
+    const tokens = await this.sessions.issue(user.id);
+    return { user: toSessionUser(user), tokens };
+  }
+}

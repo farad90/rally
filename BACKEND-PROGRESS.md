@@ -84,10 +84,12 @@ instruction to flag divergence rather than silently changing shape)
 
 - `Session.refreshToken` → `Session.refreshTokenHash`. Storing a raw
   refresh token in the database is a real credential-leak risk if the DB is
-  ever exposed; the field holds a hash (bcrypt) instead. Phase 2 hashes on
-  issuance, compares on refresh. This is an internal schema field, not a
-  documented frontend/API contract, so the rename doesn't affect
-  AUTH-DONE.md's endpoint contracts.
+  ever exposed; the field holds a SHA-256 hash instead (Phase 2: refresh
+  tokens are opaque 384-bit random values, so a fast deterministic hash is
+  adequate for exact-match lookup — unlike passwords/OTP codes, which use
+  bcrypt because their input space is small enough to brute-force offline).
+  This is an internal schema field, not a documented frontend/API contract,
+  so the rename doesn't affect AUTH-DONE.md's endpoint contracts.
 - `Entry` gained `name` and `rating` (both optional) beyond the spec's
   literal `{ id, stageId, type, memberUserIds[], seed }` — mirrors
   `src/types/engine.ts`'s frontend `Entry` shape so API responses can
@@ -102,11 +104,106 @@ instruction to flag divergence rather than silently changing shape)
   `winnerEntryId` directly (not just buried in JSON) is needed for
   `StandingPolicy` computation in Phase 3.
 
-## Phase 2 — Auth module — NOT STARTED
+## Phase 2 — Auth module — DONE
 
-Next up. Endpoints: signup/login (email, mobile-OTP, Telegram initData
-stub), account linking, session issuance matching AUTH-DONE.md, avatar
-pull-once-from-Telegram logic (stubbed — real Bot API call is Stage 8).
+- New migration `20260721145525_auth_otp_and_derived_fields`: added
+  `User.initials`/`User.tone` (derived at write time, ported verbatim from
+  `src/store/auth.ts`'s `initialsFor`/`toneFor` — see
+  [api/src/common/user-derived.ts](api/src/common/user-derived.ts) — so
+  `SessionUser` responses match the frontend field-for-field without every
+  reader recomputing them), `AuthMethod.passwordHash` (email-only), and a
+  new `OtpCode` model (not in the Phase 1 spec's literal entity list —
+  needed because the frontend's shared identifier→otp flow, `app/
+  identifier.tsx` → `app/otp.tsx`, requires a real server-verified code for
+  signup/login/link/reset-password).
+- **Auth module**
+  ([api/src/auth/](api/src/auth/)): `POST /auth/otp/request`, `POST
+  /auth/signup`, `POST /auth/login`, `POST /auth/refresh`, `POST
+  /auth/logout`, `POST /auth/reset-password`, `POST /auth/link` (JWT-guarded),
+  `DELETE /auth/methods/:type` (JWT-guarded) — email/mobile/Telegram, fully
+  symmetric per Telegram doc §4.
+  - `TelegramAuthService` implements the **real** Telegram Web App
+    `initData` HMAC-SHA256 verification algorithm (Telegram doc §3.1/§4) —
+    genuinely testable now with no live bot, since the signing algorithm is
+    public. Unit-tested in
+    [telegram-auth.service.spec.ts](api/src/auth/telegram-auth.service.spec.ts)
+    (valid payload, tampered hash, wrong bot token, stale `auth_date`,
+    missing hash, name-fallback chain).
+  - `OtpService` generates/hashes (bcrypt)/verifies 6-digit codes,
+    10-minute expiry. "Sending" the code is a stub — logs it via `Logger`
+    (no SMS/email delivery infra exists yet; same TODO-stub pattern as
+    push/Telegram elsewhere in this plan).
+  - `SessionService` issues JWT access tokens (15m) + opaque random refresh
+    tokens (30d, SHA-256-hashed at rest, rotated on every `/auth/refresh`,
+    revocable). Matches CLAUDE.md's locked "JWT access + refresh" stack
+    decision.
+  - Telegram doc §4.1 avatar pull-once: `TelegramAuthService
+    .resolveAvatarUrl()` passes through `initData`'s `user.photo_url` when
+    present (best-effort placeholder for Stage 7); a real `getUserProfile
+    Photos()` Bot API call + download-and-store-as-Rally-asset needs a live
+    bot (Stage 8). The "only overwrite when `avatarSource === 'initials'`"
+    guard is implemented identically to the frontend mock, both at signup
+    and at link time.
+- **Users module** ([api/src/users/](api/src/users/)): `GET /me`, `PATCH
+  /me` (bundles `updateName`/`updateAvatar`/`setProfileVisibility`/
+  `setCoachVisibility`/`setChallengePolicy`/`setNotificationPref`/
+  `setCalendarSystemPref`/`setUserLocale` into one partial-update resource
+  — not in AUTH-DONE.md's literal table but necessary glue for the
+  already-built Settings screens to have something real to call), `PATCH
+  /me/onboarding`, `DELETE /me`.
+- `SessionUserDto` mapper
+  ([api/src/users/session-user.mapper.ts](api/src/users/session-user.mapper.ts))
+  produces the exact `SessionUser` JSON shape from `src/store/auth.ts`,
+  including converting `AuthMethod.verifiedAt` from a `Date` to the
+  frontend's expected epoch-`number`.
+- 14 e2e tests ([api/test/auth.e2e-spec.ts](api/test/auth.e2e-spec.ts))
+  against the real local Postgres: signup/login/link/unlink/refresh/logout,
+  duplicate-identifier rejection, wrong-OTP rejection, unknown-identifier
+  login rejection, last-auth-method-can't-unlink guard, Telegram signup
+  with a validly-signed payload, Telegram signup rejected on a tampered
+  signature. Plus manual end-to-end curl verification of every endpoint
+  against the live dev server before writing the automated suite. 6 unit
+  tests for `TelegramAuthService`. `npm run build`, `npm test`, `npm run
+  test:e2e`, and `npm run lint` all clean.
+
+### Deviations from AUTH-DONE.md (flagged per CLAUDE.md's instruction)
+
+- **`POST /auth/signup`'s body includes `code`** for email/mobile, even
+  though AUTH-DONE.md's contract table shows `{ method, email, name,
+  password }` / `{ method, mobile, name }` without one. The table's prose
+  directly underneath it says code validation happens "in the /auth/login
+  **and /auth/signup** calls" — read together, the table's body examples
+  look like an abbreviation, not a deliberate omission. Implemented with
+  `code` required; flagged here rather than silently picking one reading.
+- **`POST /auth/otp/request` is a wholly new endpoint**, not in
+  AUTH-DONE.md's table at all. The mock frontend never "sends" anything
+  (it's 100% client-side, "any 6 digits verifies"), so there was no mock
+  action to map to a real contract for the send-a-code step itself. Without
+  it, nothing could ever generate a real code for signup/login/link/reset
+  to verify. Stage 7/8 frontend wiring should call this from
+  `app/identifier.tsx`'s "Continue" button once a real backend exists —
+  currently out of scope (backend-only stage).
+- **`POST /auth/login` (and Telegram login) 404s on an unrecognized
+  identifier instead of silently creating an account.** AUTH-DONE.md
+  explicitly documents the mock's opposite behavior as intentional *for the
+  mock's own demo walkthrough* ("an identifier never signed up or linked...
+  is correctly treated as a brand-new account"). A real backend must not
+  auto-create accounts on login — that's what `/auth/signup` is for, and
+  silent account creation on login is a correctness/security anti-pattern
+  (e.g. a typo'd email would silently start a new empty account instead of
+  surfacing an error). This is a deliberate improvement over the mock's
+  convenience behavior, not an oversight.
+- **Telegram `link`/`signup` DTOs use `initData`, not `identifier` +
+  `code`** — AUTH-DONE.md's table's `{ type, identifier, code }` shape for
+  `/auth/link` describes the email/mobile case; Telegram has no OTP concept
+  (identity is proven by the signed `initData` payload itself, not a
+  mailed/texted code), so it necessarily takes a different body shape. Both
+  shapes are handled by the same endpoint, discriminated on `type`/`method`.
+- **`Session.refreshTokenHash` is SHA-256, not bcrypt** — see the Phase 1
+  deviations section above (opaque high-entropy tokens don't need bcrypt's
+  slow hashing; passwords and OTP codes still use bcrypt).
+
+## Phase 3 — Competition Engine core — NOT STARTED
 
 ## Phase 3 — Competition Engine core — NOT STARTED
 

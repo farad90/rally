@@ -184,6 +184,11 @@ enum NotificationChannel {
 model User {
   id             String         @id @default(uuid())
   name           String
+  // Derived from name/identifier at write time (mirrors the frontend's
+  // initialsFor/toneFor helpers, src/store/auth.ts) so API responses match
+  // SessionUser field-for-field without every reader recomputing them.
+  initials       String
+  tone           String
   avatarUrl      String?
   avatarSource   AvatarSource   @default(initials)
   locale         String         @default("en")
@@ -230,13 +235,18 @@ model User {
 }
 
 model AuthMethod {
-  id         String         @id @default(uuid())
-  userId     String
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type       AuthMethodType
-  identifier String
-  verifiedAt DateTime?
-  createdAt  DateTime       @default(now())
+  id           String         @id @default(uuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         AuthMethodType
+  identifier   String
+  verifiedAt   DateTime?
+  // Email-only (bcrypt hash). v1 login is uniformly OTP-based across
+  // email/mobile (login.tsx routes both through identifier→otp, no password
+  // field in the login flow) — this exists for the reset-password flow /
+  // future password-login, not current authentication.
+  passwordHash String?
+  createdAt    DateTime       @default(now())
 
   @@unique([type, identifier])
   @@index([userId])
@@ -257,6 +267,25 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+// Not in the Stage 7 spec's literal entity list — added because email/mobile
+// signup, login, link, and reset-password all route through the frontend's
+// shared identifier→otp flow (app/identifier.tsx, app/otp.tsx), which needs
+// a real code to verify server-side (AUTH-DONE.md: "Real code validation
+// happens server-side in the /auth/login and /auth/signup calls"). Code is
+// stored hashed, never plaintext.
+model OtpCode {
+  id         String         @id @default(uuid())
+  method     AuthMethodType // email | mobile — telegram never uses this
+  identifier String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@index([method, identifier])
+  @@map("otp_codes")
 }
 
 /* ------------------------------------------------------------------ */
