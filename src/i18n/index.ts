@@ -162,6 +162,9 @@ const resources = {
     shelf_needs_partner: 'Needs a partner', shelf_open_registration: 'Open registration near you',
     shelf_coaches_near_you: 'Coaches near you', shelf_mini_tournaments: 'Mini tournaments this week',
     shelf_suggested: 'Suggested players & clubs',
+    level_min_label: 'Minimum level', level_max_label: 'Maximum level', format_label: 'Format',
+    players_needed_field: 'Players needed', post_request_btn: 'Post request',
+    accept_btn: 'Accept', sim_applicant_btn: 'Simulate: someone applies',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -290,6 +293,9 @@ const resources = {
     shelf_needs_partner: 'به دنبال هم‌بازی', shelf_open_registration: 'ثبت‌نام باز نزدیک تو',
     shelf_coaches_near_you: 'مربی‌های نزدیک تو', shelf_mini_tournaments: 'مینی‌تورنمنت‌های این هفته',
     shelf_suggested: 'بازیکن‌ها و باشگاه‌های پیشنهادی',
+    level_min_label: 'حداقل سطح', level_max_label: 'حداکثر سطح', format_label: 'نوع بازی',
+    players_needed_field: 'تعداد بازیکن موردنیاز', post_request_btn: 'ثبت درخواست',
+    accept_btn: 'پذیرفتن', sim_applicant_btn: 'شبیه‌سازی: یکی درخواست داد',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -418,6 +424,9 @@ const resources = {
     shelf_needs_partner: 'بحاجة إلى شريك', shelf_open_registration: 'تسجيل مفتوح بالقرب منك',
     shelf_coaches_near_you: 'مدربون بالقرب منك', shelf_mini_tournaments: 'بطولات مصغّرة هذا الأسبوع',
     shelf_suggested: 'لاعبون وأندية مقترحة',
+    level_min_label: 'الحد الأدنى للمستوى', level_max_label: 'الحد الأقصى للمستوى', format_label: 'النوع',
+    players_needed_field: 'عدد اللاعبين المطلوب', post_request_btn: 'نشر الطلب',
+    accept_btn: 'قبول', sim_applicant_btn: 'محاكاة: شخص ما تقدّم بطلب',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -546,6 +555,9 @@ const resources = {
     shelf_needs_partner: 'Partner arıyor', shelf_open_registration: 'Yakınında açık kayıtlar',
     shelf_coaches_near_you: 'Yakınındaki antrenörler', shelf_mini_tournaments: 'Bu haftaki mini turnuvalar',
     shelf_suggested: 'Önerilen oyuncular ve kulüpler',
+    level_min_label: 'Minimum seviye', level_max_label: 'Maksimum seviye', format_label: 'Format',
+    players_needed_field: 'Gereken oyuncu sayısı', post_request_btn: 'İsteği paylaş',
+    accept_btn: 'Kabul et', sim_applicant_btn: 'Simülasyon: biri başvurdu',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -674,6 +686,9 @@ const resources = {
     shelf_needs_partner: 'Sucht einen Partner', shelf_open_registration: 'Offene Anmeldung in deiner Nähe',
     shelf_coaches_near_you: 'Trainer in deiner Nähe', shelf_mini_tournaments: 'Mini-Turniere diese Woche',
     shelf_suggested: 'Vorgeschlagene Spieler & Vereine',
+    level_min_label: 'Mindestniveau', level_max_label: 'Höchstniveau', format_label: 'Format',
+    players_needed_field: 'Benötigte Spieler', post_request_btn: 'Anfrage veröffentlichen',
+    accept_btn: 'Annehmen', sim_applicant_btn: 'Simulation: jemand bewirbt sich',
   }},
 } as const;
 

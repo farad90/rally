@@ -246,6 +246,8 @@ export function ExploreScreen() {
 
   const partnerRequests = useChatStore((s) => s.partnerRequests);
   const applyToPartnerRequest = useChatStore((s) => s.applyToPartnerRequest);
+  const simulateApplicant = useChatStore((s) => s.simulateApplicant);
+  const acceptApplicant = useChatStore((s) => s.acceptApplicant);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
 
   useEffect(() => {
@@ -352,7 +354,8 @@ export function ExploreScreen() {
               subtitle={`${v.city} · ${fmtNum(v.courts)} ${t('courts_label')}`} />
           ))}
           {activeSection === 'partners' && matchPartners.filter((r) => matchesSport(r.sport)).map((r) => (
-            <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)} />
+            <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)}
+              onSimulateApplicant={() => simulateApplicant(r.id)} onAccept={(applicantId) => acceptApplicant(r.id, applicantId)} />
           ))}
         </View>
       </View>
@@ -406,7 +409,8 @@ export function ExploreScreen() {
             </SearchSection>
             <SearchSection title={t('search_partner_requests')} count={matchPartners.length} onSeeAll={() => setActiveSection('partners')}>
               {matchPartners.slice(0, 3).map((r) => (
-                <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)} />
+                <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)}
+              onSimulateApplicant={() => simulateApplicant(r.id)} onAccept={(applicantId) => acceptApplicant(r.id, applicantId)} />
               ))}
             </SearchSection>
           </>
@@ -591,11 +595,15 @@ function CoachRow({ coach, onPress, onContact }: { coach: CoachProfile; onPress:
   );
 }
 
-function PartnerRequestRow({ request, onApply }: { request: PartnerRequest; onApply: () => void; }) {
+function PartnerRequestRow({ request, onApply, onSimulateApplicant, onAccept }: {
+  request: PartnerRequest; onApply: () => void; onSimulateApplicant: () => void; onAccept: (applicantId: string) => void;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
   const creator = findPerson(request.creatorId);
   const applied = request.applicantIds.includes('me');
+  const mine = request.creatorId === 'me';
+  const pendingApplicants = request.applicantIds.filter((id) => !request.acceptedIds.includes(id));
   const date = slotDate(request.dayOffset, request.hour);
   return (
     <Card>
@@ -609,7 +617,26 @@ function PartnerRequestRow({ request, onApply }: { request: PartnerRequest; onAp
         <Text style={[st.prSub, { fontFamily: f.body }]}>
           {fmtNum(request.levelMin, { minimumFractionDigits: 1 })}–{fmtNum(request.levelMax, { minimumFractionDigits: 1 })} · {t('players_needed_label', { n: fmtNum(request.playersNeeded - request.acceptedIds.length) })}
         </Text>
-        {request.status === 'open' ? (
+
+        {mine && request.status === 'open' ? (
+          <View style={{ marginTop: space.sm, gap: space.sm }}>
+            {pendingApplicants.map((applicantId) => {
+              const applicant = findPerson(applicantId);
+              if (!applicant) return null;
+              return (
+                <View key={applicantId} style={st.applicantRow}>
+                  <Text style={[st.applicantName, { fontFamily: f.bodyMed }]}>{applicant.name}</Text>
+                  <Pressable style={st.acceptBtn} onPress={() => onAccept(applicantId)}>
+                    <Text style={[st.acceptBtnText, { fontFamily: f.bodyBold }]}>{t('accept_btn')}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+            <Pressable style={[st.applyBtn, st.applyBtnOn, { marginTop: 0 }]} onPress={onSimulateApplicant}>
+              <Text style={[st.applyBtnText, { fontFamily: f.bodyBold, color: color.ink2 }]}>{t('sim_applicant_btn')}</Text>
+            </Pressable>
+          </View>
+        ) : request.status === 'open' ? (
           <Pressable style={[st.applyBtn, applied && st.applyBtnOn]} onPress={onApply} disabled={applied}>
             <Text style={[st.applyBtnText, { fontFamily: f.bodyBold }, applied && st.applyBtnTextOn]}>{applied ? t('applied_label') : t('apply_btn')}</Text>
           </Pressable>
@@ -671,4 +698,12 @@ const st = StyleSheet.create({
   shelfName: { fontSize: 12.5, color: color.ink, lineHeight: 16 },
   shelfSub: { fontSize: 11, color: color.ink3 },
   contactBtnSmall: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 10, alignSelf: 'flex-start', marginTop: 2 },
+
+  applicantRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: color.paper, borderRadius: radius.module, paddingVertical: space.sm, paddingHorizontal: space.md,
+  },
+  applicantName: { fontSize: 12.5, color: color.ink },
+  acceptBtn: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },
+  acceptBtnText: { fontSize: 12, color: color.white },
 });

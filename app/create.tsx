@@ -1,9 +1,9 @@
 /**
  * Create menu — v2 IA (v2 doc §3): report match · challenge ·
  * competition (from template) · event · poll · partner request · listing.
- * Report match / challenge are wired to real flows; the other five are
- * stubbed (their flows/systems ship in later stages: Explore/Partner
- * Finder in Stage 5, Marketplace and full competition templates later).
+ * Report match / challenge / partner request are wired to real flows;
+ * the other four are stubbed (their flows/systems ship later: Marketplace
+ * and full competition templates).
  */
 import React from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,7 +19,7 @@ const OPTIONS = [
   { key: 'competition', icon: 'award' as const, mode: null },
   { key: 'event', icon: 'calendar' as const, mode: null },
   { key: 'poll', icon: 'bar-chart-2' as const, mode: null },
-  { key: 'partner_request', icon: 'user-plus' as const, mode: null },
+  { key: 'partner_request', icon: 'user-plus' as const, mode: 'partner_request' as const },
   { key: 'listing', icon: 'shopping-bag' as const, mode: null },
 ];
 
@@ -29,7 +29,9 @@ export default function CreateMenu() {
   const router = useRouter();
 
   const onPress = (opt: (typeof OPTIONS)[number]) => {
-    if (opt.mode) {
+    if (opt.mode === 'partner_request') {
+      router.push('/partner-request');
+    } else if (opt.mode) {
       router.push({ pathname: '/challenge/pick-opponent', params: { mode: opt.mode } });
     } else {
       Alert.alert(t('coming_soon'));

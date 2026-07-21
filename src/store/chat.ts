@@ -165,6 +165,10 @@ interface ChatState {
     venueId: string; format: MatchFormat; playersNeeded: number;
   }) => string;
   applyToPartnerRequest: (requestId: string) => void;
+  /** For a request you created: no real other users exist in this mock,
+   *  so this stands in for "someone applied" the same way Stage 4's
+   *  "Simulate: opponent accepts" stands in for a real second player. */
+  simulateApplicant: (requestId: string) => void;
   /** Accepting the last needed applicant fills the request and
    *  auto-creates the group conversation + a system line (v2 doc §5,
    *  coach doc §5's structured-message pattern) + a calendar-entry stub. */
@@ -294,6 +298,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
         r.id === requestId && !r.applicantIds.includes('me')
           ? { ...r, applicantIds: [...r.applicantIds, 'me'] }
           : r
+      ),
+    }));
+  },
+
+  simulateApplicant: (requestId) => {
+    const request = get().partnerRequests.find((r) => r.id === requestId);
+    if (!request) return;
+    const taken = new Set([request.creatorId, ...request.applicantIds, ...request.acceptedIds]);
+    const candidate = OPPONENTS.find((o) => !taken.has(o.id));
+    if (!candidate) return;
+    set((s) => ({
+      partnerRequests: s.partnerRequests.map((r) =>
+        r.id === requestId ? { ...r, applicantIds: [...r.applicantIds, candidate.id] } : r
       ),
     }));
   },
