@@ -4,7 +4,7 @@
  * ActionBar, ScoreSet arrive with the Home feed stage).
  */
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
@@ -337,4 +337,204 @@ const st3 = StyleSheet.create({
   segOn: { backgroundColor: color.ink },
   segText: { fontSize: 12, color: color.ink2 },
   segTextOn: { color: color.white },
+});
+
+/* ================================================================
+   Stage 6 appends — auth/onboarding/settings primitives
+   ================================================================ */
+
+/** Back-chevron + title chrome for pushed (non-modal) flow screens.
+ *  Chevron direction flips for RTL — back always points toward the
+ *  reading-start edge (i18n doc §4: "icons that flip: back/forward").
+ *  `safeTop`: add the device safe-area inset — for full-screen push
+ *  screens with no native header (auth/onboarding/shared top-level
+ *  screens). Leave false inside an already-modal-presented sheet
+ *  (e.g. Settings sub-screens), where the sheet chrome already clears it. */
+export function StepHeader({ title, onBack, right, safeTop }: {
+  title?: string; onBack?: () => void; right?: React.ReactNode; safeTop?: boolean;
+}) {
+  const f = useFonts2();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm }]}>
+      {onBack ? (
+        <Pressable onPress={onBack} hitSlop={10} style={st6.stepBack}>
+          <Feather name={I18nManager.isRTL ? 'arrow-right' : 'arrow-left'} size={20} color={color.ink} />
+        </Pressable>
+      ) : <View style={st6.stepBack} />}
+      {title ? <Text numberOfLines={1} style={[st6.stepTitle, { fontFamily: f.bodyBold }]}>{title}</Text> : null}
+      <View style={st6.stepRight}>{right}</View>
+    </View>
+  );
+}
+
+/** Progress dots for multi-step flows (onboarding). */
+export function StepDots({ count, active }: { count: number; active: number }) {
+  return (
+    <LtrRow style={st6.dotsRow}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={[st6.dot, i === active && st6.dotOn]} />
+      ))}
+    </LtrRow>
+  );
+}
+
+/** Labeled text field. Relies on RN's automatic RTL mirroring of row
+ *  layout/text alignment — never sets left/right or manual textAlign. */
+export function TextField({ label, value, onChangeText, placeholder, error, secureTextEntry, keyboardType, autoCapitalize, multiline }: {
+  label?: string; value: string; onChangeText: (v: string) => void; placeholder?: string; error?: string;
+  secureTextEntry?: boolean; keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'number-pad';
+  autoCapitalize?: 'none' | 'words' | 'sentences'; multiline?: boolean;
+}) {
+  const f = useFonts2();
+  return (
+    <View style={st6.fieldWrap}>
+      {label ? <Text style={[st6.fieldLabel, { fontFamily: f.bodyMed }]}>{label}</Text> : null}
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={color.ink3}
+        secureTextEntry={secureTextEntry}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
+        multiline={multiline}
+        style={[
+          st6.field, { fontFamily: f.body, color: color.ink },
+          multiline && st6.fieldMultiline, error && st6.fieldErrorBorder,
+        ]}
+      />
+      {error ? <Text style={[st6.fieldErrorText, { fontFamily: f.body }]}>{error}</Text> : null}
+    </View>
+  );
+}
+
+/** 6-digit OTP entry — individual boxes with auto-advance, kept as an
+ *  LTR island (i18n doc §4: codes stay LTR even inside RTL layouts). */
+export function OTPInput({ length = 6, value, onChange }: { length?: number; value: string; onChange: (v: string) => void }) {
+  const refs = React.useRef<Array<TextInput | null>>([]);
+  const digits = Array.from({ length }, (_, i) => value[i] ?? '');
+
+  const setDigit = (i: number, raw: string) => {
+    const clean = raw.replace(/[^0-9]/g, '').slice(-1);
+    const next = digits.slice();
+    next[i] = clean;
+    onChange(next.join(''));
+    if (clean && i < length - 1) refs.current[i + 1]?.focus();
+  };
+
+  return (
+    <LtrRow style={st6.otpRow}>
+      {digits.map((d, i) => (
+        <TextInput
+          key={i}
+          ref={(r) => { refs.current[i] = r; }}
+          value={d}
+          onChangeText={(t) => setDigit(i, t)}
+          onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && !digits[i] && i > 0) refs.current[i - 1]?.focus(); }}
+          keyboardType="number-pad"
+          maxLength={1}
+          textAlign="center"
+          style={st6.otpBox}
+        />
+      ))}
+    </LtrRow>
+  );
+}
+
+/** Checkbox row (terms consent). Row auto-mirrors under RTL — the box
+ *  lands on the reading-start side without any manual left/right logic. */
+export function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  const f = useFonts2();
+  return (
+    <Pressable onPress={() => onChange(!checked)} style={st6.checkRow} hitSlop={4}>
+      <View style={[st6.checkbox, checked && st6.checkboxOn]}>
+        {checked ? <Feather name="check" size={13} color={color.white} /> : null}
+      </View>
+      <Text style={[st6.checkLabel, { fontFamily: f.body }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Settings list row — label, optional value/icon, optional nav chevron
+ *  (flips for RTL, same reasoning as StepHeader's back arrow). */
+export function ListRow({ label, value, icon, onPress, danger }: {
+  label: string; value?: string; icon?: keyof typeof Feather.glyphMap; onPress?: () => void; danger?: boolean;
+}) {
+  const f = useFonts2();
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={st6.listRow}>
+      {icon ? <Feather name={icon} size={17} color={danger ? color.loss : color.ink2} /> : null}
+      <Text numberOfLines={1} style={[st6.listRowLabel, { fontFamily: f.body }, danger && { color: color.loss }]}>{label}</Text>
+      <View style={{ flex: 1 }} />
+      {value ? <Text numberOfLines={1} style={[st6.listRowValue, { fontFamily: f.body }]}>{value}</Text> : null}
+      {onPress ? <Feather name={I18nManager.isRTL ? 'chevron-left' : 'chevron-right'} size={18} color={color.ink3} /> : null}
+    </Pressable>
+  );
+}
+
+/** Toggle switch. `justifyContent: 'flex-start'/'flex-end'` inside a row
+ *  auto-mirrors under RTL along with the row itself — no manual left/right. */
+export function Toggle({ value, onChange, disabled }: { value: boolean; onChange?: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={() => !disabled && onChange?.(!value)}
+      disabled={disabled}
+      hitSlop={6}
+      style={[
+        st6.toggle, { justifyContent: value ? 'flex-end' : 'flex-start' },
+        value && !disabled && st6.toggleOn, disabled && st6.toggleDisabled,
+      ]}
+    >
+      <View style={st6.toggleKnob} />
+    </Pressable>
+  );
+}
+
+const st6 = StyleSheet.create({
+  stepHeader: { flexDirection: 'row', alignItems: 'center', paddingTop: space.sm, paddingBottom: space.md, gap: space.sm },
+  stepBack: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  stepTitle: { fontSize: 16, color: color.ink, flexShrink: 1 },
+  stepRight: { flex: 1, alignItems: 'flex-end' },
+
+  dotsRow: { gap: 6, marginBottom: space.md },
+  dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: color.line },
+  dotOn: { backgroundColor: color.court, width: 18 },
+
+  fieldWrap: { marginBottom: space.md },
+  fieldLabel: { fontSize: 12.5, color: color.ink2, marginBottom: space.sm },
+  field: {
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: radius.btn,
+    paddingHorizontal: space.md, paddingVertical: 12, fontSize: 14, minHeight: 44,
+  },
+  fieldMultiline: { minHeight: 88, textAlignVertical: 'top', paddingTop: 12 },
+  fieldErrorBorder: { borderColor: color.loss },
+  fieldErrorText: { fontSize: 11.5, color: color.loss, marginTop: 6 },
+
+  otpRow: { gap: space.sm, justifyContent: 'center' },
+  otpBox: {
+    width: 44, height: 52, borderRadius: radius.btn, borderWidth: 1, borderColor: color.line,
+    backgroundColor: color.card, fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 20, color: color.ink,
+  },
+
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm },
+  checkbox: {
+    width: 21, height: 21, borderRadius: 5, borderWidth: 1.5, borderColor: color.line,
+    alignItems: 'center', justifyContent: 'center', marginTop: 1,
+  },
+  checkboxOn: { backgroundColor: color.court, borderColor: color.court },
+  checkLabel: { flex: 1, fontSize: 13, color: color.ink, lineHeight: 19 },
+
+  listRow: {
+    flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    backgroundColor: color.card, paddingHorizontal: space.md, paddingVertical: 14,
+    borderBottomWidth: 1, borderBottomColor: color.line,
+  },
+  listRowLabel: { fontSize: 14, color: color.ink },
+  listRowValue: { fontSize: 13, color: color.ink3, maxWidth: 140 },
+
+  toggle: { width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: color.line, flexDirection: 'row' },
+  toggleOn: { backgroundColor: color.court },
+  toggleDisabled: { opacity: 0.5 },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: color.white },
 });
