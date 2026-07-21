@@ -332,7 +332,38 @@ now carries a real pending `schedule_proposal` message — exactly what
 **Verification**: `npm run typecheck` clean, `npx expo-doctor` 18/18.
 Same pre-existing browser-preview font-block limitation as prior
 deliverables — verified via code review + the curl chain above instead.
-### 4c — New competition flow + format gate
+### 4c — New competition flow + format gate — DONE
+
+- `app/competition/new.tsx` (new): format-tile picker (15 tiles — the
+  exact rows of BACKEND-DONE.md's "Format coverage" table, not an
+  invented 18-count; only Ladder/Single Elimination/Round Robin/Group
+  Stage+Knockout map to a real `{formatType, variant}` and are enabled —
+  the other 11 render disabled with a "Coming soon" badge, reading
+  straight off the same catalog array so the gate can't silently drift
+  from what the backend actually seeds correctly) → name + sport + entries
+  → `POST /competitions` with the resolved default rules preset (no
+  rules-editing UI this stage, per the scope call in the Context section
+  at the top of this file).
+- Wired `app/create.tsx`'s "New competition" option to the real route
+  (was `Alert.alert(coming_soon)`).
+- **Entries has a real, documented gap, not silently smoothed over**:
+  there's no user-directory/search endpoint anywhere (same gap already
+  flagged for Explore/chat/coach-contact), and competition entries are
+  fixed at creation time — no join-after flow exists on the backend. The
+  organizer is always entry #1; additional real players can only be added
+  by pasting their raw user id. Not a polished flow, but honest about why.
+  A solo (organizer-only) creation asks for confirmation first rather than
+  silently allowing a degenerate 1-entry ladder/bracket.
+
+**Verified against the real local backend via curl, the exact request
+shape the screen sends for each enabled format**: Single Elimination
+(`bracket`/`single`) — creates, auto-walkover-advances the lone entry
+correctly; Round Robin (`pool`/`roundRobin`) — creates; Group
+Stage+Knockout (`pool`/`groupKnockout`) — creates. Confirmed the negative
+case too: `formatType: 'team'` (a disabled tile) still correctly 400s at
+the backend regardless — the frontend gate and the backend's own guard
+agree, belt-and-suspenders rather than the frontend being the only thing
+standing between a user and a broken creation.
 ### 4d — Alerts real wiring
 
 ## Deliverable 5 — Community, Relationship, Follow

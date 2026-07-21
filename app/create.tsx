@@ -11,6 +11,11 @@
  * list is real (`GET /stages/:id/challengeable`). Keeping a second,
  * disconnected "Challenge" entry point here would either duplicate that
  * flow or silently fail against the real backend — worse than removing it.
+ *
+ * "New competition" (`competition`) now opens the real
+ * app/competition/new.tsx flow (deliverable 4c) — format-tile picker
+ * gated to the 4 backend-built-and-tested formats, then a defaults-only
+ * creation form.
  */
 import React from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -22,7 +27,7 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 
 const OPTIONS = [
   { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const },
-  { key: 'competition', icon: 'award' as const, mode: null },
+  { key: 'competition', icon: 'award' as const, mode: 'competition' as const },
   { key: 'event', icon: 'calendar' as const, mode: null },
   { key: 'poll', icon: 'bar-chart-2' as const, mode: null },
   { key: 'partner_request', icon: 'user-plus' as const, mode: 'partner_request' as const },
@@ -37,6 +42,8 @@ export default function CreateMenu() {
   const onPress = (opt: (typeof OPTIONS)[number]) => {
     if (opt.mode === 'partner_request') {
       router.push('/partner-request');
+    } else if (opt.mode === 'competition') {
+      router.push('/competition/new');
     } else if (opt.mode === 'report') {
       router.push({ pathname: '/challenge/pick-opponent', params: { mode: opt.mode } });
     } else {
