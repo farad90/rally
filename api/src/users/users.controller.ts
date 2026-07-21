@@ -6,9 +6,12 @@ import {
   HttpCode,
   HttpStatus,
   Patch,
+  Query,
   UseGuards,
 } from '@nestjs/common';
+import { ChallengeStatus } from '@prisma/client';
 import { UsersService } from './users.service';
+import { MeAggregatesService } from './me-aggregates.service';
 import { OnboardingDto } from './dto/onboarding.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -18,7 +21,10 @@ import type { RequestUser } from '../auth/current-user.decorator';
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class UsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly meAggregates: MeAggregatesService,
+  ) {}
 
   @Get('me')
   getMe(@CurrentUser() user: RequestUser) {
@@ -42,5 +48,18 @@ export class UsersController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteMe(@CurrentUser() user: RequestUser) {
     return this.users.deleteMe(user.userId);
+  }
+
+  @Get('me/competitions')
+  getMyCompetitions(@CurrentUser() user: RequestUser) {
+    return this.meAggregates.getMyCompetitions(user.userId);
+  }
+
+  @Get('me/challenges')
+  getMyChallenges(
+    @CurrentUser() user: RequestUser,
+    @Query('status') status?: ChallengeStatus,
+  ) {
+    return this.meAggregates.getMyChallenges(user.userId, status);
   }
 }

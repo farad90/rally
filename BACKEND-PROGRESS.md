@@ -563,3 +563,21 @@ bracket/Compass/Consolation/Feed-in are the documented fast-follow (below).
   message), the ad-hoc score path never touching any Fixture, and the full
   training-request lifecycle. `npm run build`, `npm test` (58/58), `npm
   run test:e2e` (47/47), `npm run lint` all clean.
+
+## Stage 7.5 — mobile app wiring (deliverable 4a addition to the backend)
+
+Not a new Stage 7 phase — the mobile app's Stage 7.5 wiring pass (see
+repo-root `WIRING-PROGRESS.md`) found the backend had no list/search
+endpoints at all and added two minimal ones rather than scoping the
+Competitions tab/Alerts down to known-id-only. See `BACKEND-DONE.md`'s
+"Stage 7.5 addition" section for the full writeup —
+`api/src/users/me-aggregates.service.ts`, `GET /me/competitions` + `GET
+/me/challenges`, 6 new e2e tests, `npm test`/`test:e2e`/`lint` all clean.
+
+**Environment note**: `npm run build` (`nest build`) was found to
+unreliably produce an empty `dist/` in this sandbox (stale
+`tsconfig.build.tsbuildinfo` incremental cache surviving `deleteOutDir`) —
+confirmed reproducible on unmodified pre-Stage-7.5 code, not something
+this pass introduced. Workaround: delete `tsconfig.build.tsbuildinfo`
+before building. `npm test`/`npm run test:e2e`/`npm run lint` were
+unaffected (they don't go through `nest build`).

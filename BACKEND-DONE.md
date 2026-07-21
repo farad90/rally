@@ -170,3 +170,36 @@ registration event to trigger it from.
 (gitignored) / `api/.env.example` (committed) for config. `npx prisma
 migrate dev` + `npx prisma db seed` (seeds `SportConfig`: tennis/padel/
 pickleball) to stand up a fresh dev database.
+
+## Stage 7.5 addition — `GET /me/competitions`, `GET /me/challenges`
+
+While wiring the mobile app to this backend (see `WIRING-PROGRESS.md`),
+the Competitions tab (Needs-you/Playing/Organizing) and Alerts had no way
+to discover what belongs to the caller — this backend shipped Stage 7
+with **no list/search endpoints at all**, only create-and-fetch-by-id.
+Added two minimal read aggregates (`api/src/users/me-aggregates.service.ts`,
+wired into the existing `UsersController`, since it already owns the
+`/me/*` namespace):
+
+- `GET /me/competitions` (JWT) — competitions where the caller is
+  `createdByUserId` (`role: 'organizer'`) or has an `Entry` in any stage
+  (`role: 'player'`, or `'both'` if also the organizer). Lightweight
+  per-item shape (id, name, sportId, formatType, communityId, role, stage
+  summaries) — full detail still comes from the existing `GET
+  /competitions/:id`.
+- `GET /me/challenges?status=` (JWT) — `Challenge` rows where the caller
+  is a member of `challengerEntry`/`challengedEntry`, with `direction:
+  'incoming'|'outgoing'` and the opponent's name/entry id resolved
+  server-side.
+
+Both resolve `Entry.memberUserIds` (a JSON string array, not a relation
+table) by fetching rows and filtering in application code — matching
+every other existing read of that field in this codebase
+(`challenges.service.ts`, `results.service.ts`), not a new pattern. Fine
+at this stage's data volumes; a real "my entries" index would be the
+right fix if this ever needs to scale. 6 new e2e tests
+(`api/test/me-aggregates.e2e-spec.ts`), `npm test`/e2e/lint all clean.
+
+Deliberately minimal, not a general search/list feature for every
+resource — `GET /communities` (Stage 7.5 deliverable 5a) is the only
+other addition in this family.

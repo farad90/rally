@@ -239,9 +239,25 @@ Every response matched `src/api/types.ts` exactly.
 
 ## Deliverable 4 — Competition Engine
 
-Status: not started
+Status: in progress
 
-### 4a — backend: GET /me/competitions, GET /me/challenges
+### 4a — backend: GET /me/competitions, GET /me/challenges — DONE
+
+`api/src/users/me-aggregates.service.ts` + two new `UsersController`
+routes (full writeup in `BACKEND-DONE.md`'s "Stage 7.5 addition" section
+and `BACKEND-PROGRESS.md`). 6 new e2e tests
+(`api/test/me-aggregates.e2e-spec.ts`). Verified live via curl against the
+running dev server (not just the test suite) after restarting it on the
+new build.
+
+**Verification**: `npx tsc --noEmit -p tsconfig.build.json` clean, `npm
+test` 58/58, `npm run test:e2e` 53/53 (47 existing + 6 new), `npx eslint`
+clean (one prettier auto-fix pass). `npm run build`/`nest build` itself
+still unreliable in this sandbox (see the environment note in
+`BACKEND-PROGRESS.md`) — used `rm tsconfig.build.tsbuildinfo && npx tsc -p
+tsconfig.build.json` to produce a working `dist/main.js` and restarted the
+live server on it; confirmed `GET /me/competitions`/`GET /me/challenges`
+respond correctly (200, matching shape) against a real logged-in user.
 ### 4b — ladder.tsx restructuring + competition.tsx sections
 ### 4c — New competition flow + format gate
 ### 4d — Alerts real wiring
