@@ -3,7 +3,7 @@
  * via completeOnboarding(). app/_layout.tsx reacts to onboarded flipping
  * true and routes into (tabs) on its own; no manual navigation here.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
@@ -18,13 +18,23 @@ export default function OnboardingDone() {
   const draft = useOnboardingDraft();
   const reset = useOnboardingDraft((s) => s.reset);
   const completeOnboarding = useAuthStore((s) => s.completeOnboarding);
+  const [submitting, setSubmitting] = useState(false);
 
-  const onFinish = () => {
-    completeOnboarding({
-      sports: draft.sports, city: draft.city, bio: draft.bio,
-      avatarUrl: draft.avatarUrl, avatarSource: draft.avatarSource,
-    });
-    reset();
+  const onFinish = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await completeOnboarding({
+        sports: draft.sports, city: draft.city, bio: draft.bio,
+        avatarUrl: draft.avatarUrl, avatarSource: draft.avatarSource,
+      });
+      reset();
+      // app/_layout.tsx routes to (tabs) once user.onboarded flips true.
+    } catch {
+      // network errors are already toasted by the api client; the user
+      // stays on this screen and can retry
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -36,7 +46,7 @@ export default function OnboardingDone() {
         <ScreenTitle>{t('onboarding_done_title')}</ScreenTitle>
         <Text style={[s.sub, { fontFamily: f.body }]}>{t('onboarding_done_sub')}</Text>
         <View style={{ width: '100%', marginTop: space.xl }}>
-          <Btn label={t('onboarding_done_cta')} onPress={onFinish} />
+          <Btn label={submitting ? '…' : t('onboarding_done_cta')} kind={submitting ? 'ghost' : 'court'} onPress={onFinish} />
         </View>
       </View>
     </Screen>

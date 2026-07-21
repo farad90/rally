@@ -35,9 +35,13 @@ export default function SettingsAccount() {
     else router.push({ pathname: '/identifier', params: { mode: 'link', method: type } });
   };
 
-  const onUnlink = (type: AuthMethodType) => {
-    const ok = unlinkAuthMethod(type);
-    if (!ok) Alert.alert(t('account_unlink_last_error'));
+  const onUnlink = async (type: AuthMethodType) => {
+    try {
+      const ok = await unlinkAuthMethod(type);
+      if (!ok) Alert.alert(t('account_unlink_last_error'));
+    } catch {
+      // network errors are already toasted by the api client
+    }
   };
 
   const onChangeAvatar = () => {

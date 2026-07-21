@@ -12,6 +12,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Btn, Screen, StepHeader, TextField } from '@/components/ui';
+import { useAuthStore } from '@/store/auth';
 
 type Mode = 'signup' | 'login' | 'link';
 
@@ -20,15 +21,27 @@ export default function Identifier() {
   const router = useRouter();
   const { mode, method } = useLocalSearchParams<{ mode: Mode; method: 'email' | 'mobile' }>();
   const [value, setValue] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const requestOtp = useAuthStore((s) => s.requestOtp);
 
   const isEmail = method === 'email';
   const valid = isEmail
     ? /^\S+@\S+\.\S+$/.test(value.trim())
     : value.replace(/[^0-9]/g, '').length >= 7;
 
-  const onContinue = () => {
-    if (!valid) return;
-    router.push({ pathname: '/otp', params: { mode, method, identifier: value.trim() } });
+  const onContinue = async () => {
+    if (!valid || submitting) return;
+    const identifier = value.trim();
+    setSubmitting(true);
+    try {
+      await requestOtp(method, identifier);
+      router.push({ pathname: '/otp', params: { mode, method, identifier } });
+    } catch {
+      // network errors are already toasted by the api client; a validation
+      // rejection (malformed identifier) can't happen given the checks above
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -41,7 +54,7 @@ export default function Identifier() {
         keyboardType={isEmail ? 'email-address' : 'phone-pad'}
         autoCapitalize="none"
       />
-      <Btn label={t('identifier_continue')} kind={valid ? 'court' : 'ghost'} onPress={onContinue} />
+      <Btn label={submitting ? '…' : t('identifier_continue')} kind={valid && !submitting ? 'court' : 'ghost'} onPress={onContinue} />
     </Screen>
   );
 }

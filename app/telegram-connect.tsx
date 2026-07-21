@@ -1,9 +1,16 @@
 /**
  * Telegram approve — TOP-LEVEL route (same reasoning as identifier.tsx):
  * shared by pre-login signup/login (app/(auth)/) and Settings → Account →
- * Link Telegram (reached only once authed). Since the real bot doesn't
- * exist until Stage 8, this simulates the "approve in Telegram" step with
- * a button — clearly `// MOCK`.
+ * Link Telegram (reached only once authed).
+ *
+ * Stage 7.5: deliberately still fully mocked, and stays that way until
+ * Stage 8. Real Telegram identity is proven by a signed `initData` payload
+ * that only an actual Telegram client (Login Widget or Mini App) can
+ * produce — there is no way to generate one from inside this Expo app, so
+ * there is nothing to "half-wire" here yet. Don't add a real `/auth/*`
+ * call behind this button; it can't work outside Telegram. Stage 8
+ * replaces this entire screen with a real deep link out to the bot + a
+ * webhook/poll that waits for Telegram to report the approval.
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';

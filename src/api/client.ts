@@ -64,6 +64,14 @@ function baseUrl(): string {
   return url;
 }
 
+/** Calls POST /auth/refresh and persists the rotated token pair. Returns
+ *  the new access token, or null if there's no refresh token / it was
+ *  rejected. Exported so auth.ts can proactively reconcile the session on
+ *  app boot, not just react to a 401 from some other request. */
+export async function refreshSession(): Promise<string | null> {
+  return refreshOnce();
+}
+
 async function doRefresh(): Promise<string | null> {
   const refreshToken = await getRefreshToken();
   if (!refreshToken) return null;
@@ -82,7 +90,8 @@ async function doRefresh(): Promise<string | null> {
   }
 }
 
-/** Concurrent 401s share a single in-flight refresh attempt. */
+/** Concurrent 401s (and any boot-time call) share a single in-flight
+ *  refresh attempt. */
 function refreshOnce(): Promise<string | null> {
   if (!refreshPromise) {
     refreshPromise = doRefresh().finally(() => {
@@ -106,6 +115,13 @@ export interface ApiFetchOptions {
 export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true, toastOnNetworkError = true, _isRetry = false } = opts;
 
+  // Captured before the request, not re-read after: a request that never
+  // carried a token in the first place (e.g. a mocked Telegram-only
+  // session, which never has a real access token — see src/store/auth.ts)
+  // shouldn't trigger the refresh-and-force-logout path on 401. There was
+  // no real session to expire.
+  const hadToken = auth && !!accessToken;
+
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -123,7 +139,7 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Pro
     throw apiErr;
   }
 
-  if (response.status === 401 && auth && !_isRetry) {
+  if (response.status === 401 && hadToken && !_isRetry) {
     const newToken = await refreshOnce();
     if (newToken) {
       return apiFetch<T>(path, { ...opts, _isRetry: true });

@@ -2,10 +2,19 @@
  * OTP verification — TOP-LEVEL route for the same reason as identifier.tsx
  * (shared by signup, login, and Settings → Account → Link). `mode` decides
  * what happens on verify:
- *  - signup: no account exists yet — push into name/password collection.
- *  - login:  call mockLogin(); app/_layout.tsx's Stack.Protected reacts to
- *            the store and swaps navigators on its own, no manual nav here.
- *  - link:   call linkAuthMethod() and return to Settings → Account.
+ *  - signup: no /auth/signup call yet (needs name+password, not collected
+ *            here) — just carries {method, identifier, code} forward into
+ *            profile-setup/terms, which make the real call. A bad/expired
+ *            code only surfaces there, since there's no separate "verify
+ *            code" endpoint — this matches what AUTH-DONE.md already
+ *            anticipated ("this screen never should have validated the
+ *            code client-side even in a real build").
+ *  - login:  calls login(); app/_layout.tsx's Stack.Protected reacts to the
+ *            store and swaps navigators on its own, no manual nav here. A
+ *            404 (unrecognized identifier) surfaces "no account found" with
+ *            a link back to signup, per the real backend's documented
+ *            deviation from the mock's silent-account-creation behavior.
+ *  - link:   calls linkAuthMethod() and returns to Settings → Account.
  */
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,21 +22,26 @@ import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Btn, OTPInput, Screen, StepHeader, useFonts2 } from '@/components/ui';
 import { fmtNum } from '@/i18n';
-import { useAuthStore, AuthMethodType } from '@/store/auth';
+import { useAuthStore } from '@/store/auth';
+import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
 
 type Mode = 'signup' | 'login' | 'link';
+type Method = 'email' | 'mobile';
 const RESEND_SECONDS = 30;
 
 export default function Otp() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { mode, method, identifier } = useLocalSearchParams<{ mode: Mode; method: AuthMethodType; identifier: string }>();
+  const { mode, method, identifier } = useLocalSearchParams<{ mode: Mode; method: Method; identifier: string }>();
   const [code, setCode] = useState('');
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const [verifying, setVerifying] = useState(false);
-  const mockLogin = useAuthStore((s) => s.mockLogin);
+  const [error, setError] = useState<string | undefined>();
+  const [notFound, setNotFound] = useState(false);
+  const requestOtp = useAuthStore((s) => s.requestOtp);
+  const login = useAuthStore((s) => s.login);
   const linkAuthMethod = useAuthStore((s) => s.linkAuthMethod);
 
   useEffect(() => {
@@ -38,20 +52,28 @@ export default function Otp() {
 
   const ready = code.length === 6 && !verifying;
 
-  const onVerify = () => {
+  const onVerify = async () => {
     if (!ready) return;
-    // MOCK — any 6-digit code is accepted here; Stage 7 validates it server-side.
     setVerifying(true);
-    setTimeout(() => {
+    setError(undefined);
+    setNotFound(false);
+    try {
       if (mode === 'signup') {
-        router.push({ pathname: '/profile-setup', params: { method, identifier } });
+        router.push({ pathname: '/profile-setup', params: { method, identifier, code } });
       } else if (mode === 'login') {
-        mockLogin(method, identifier);
+        await login(method, identifier, code);
       } else {
-        linkAuthMethod(method, identifier);
+        await linkAuthMethod(method, identifier, code);
         router.dismissTo('/settings/account');
       }
-    }, 500);
+    } catch (err) {
+      if (err instanceof ApiError && !err.isNetworkError) {
+        if (err.status === 404) setNotFound(true);
+        else setError(t('auth_code_error'));
+      }
+    } finally {
+      setVerifying(false);
+    }
   };
 
   return (
@@ -61,11 +83,27 @@ export default function Otp() {
 
       <View style={{ marginVertical: space.xl }}>
         <OTPInput value={code} onChange={setCode} />
+        {error ? <Text style={[s.errorText, { fontFamily: f.body }]}>{error}</Text> : null}
+        {notFound ? (
+          <View style={s.notFoundWrap}>
+            <Text style={[s.errorText, { fontFamily: f.body }]}>{t('otp_no_account_message', { identifier })}</Text>
+            <Pressable
+              onPress={() => router.replace({ pathname: '/identifier', params: { mode: 'signup', method } })}
+              hitSlop={8}
+            >
+              <Text style={[s.resendText, { fontFamily: f.bodyMed }]}>{t('otp_no_account_cta')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       <Btn label={verifying ? '…' : t('otp_verify')} kind={ready ? 'court' : 'ghost'} onPress={onVerify} />
 
-      <Pressable onPress={seconds === 0 ? () => setSeconds(RESEND_SECONDS) : undefined} style={s.resend} hitSlop={10}>
+      <Pressable
+        onPress={seconds === 0 ? () => { requestOtp(method, identifier).catch(() => {}); setSeconds(RESEND_SECONDS); } : undefined}
+        style={s.resend}
+        hitSlop={10}
+      >
         <Text style={[s.resendText, { fontFamily: f.bodyMed }, seconds > 0 && s.resendTextDim]}>
           {seconds > 0 ? t('otp_resend_in', { n: fmtNum(seconds) }) : t('otp_resend')}
         </Text>
@@ -79,4 +117,6 @@ const s = StyleSheet.create({
   resend: { alignSelf: 'center', marginTop: space.lg, padding: space.sm },
   resendText: { fontSize: 13, color: color.court },
   resendTextDim: { color: color.ink3 },
+  errorText: { fontSize: 12.5, color: color.loss, textAlign: 'center', marginTop: space.sm },
+  notFoundWrap: { alignItems: 'center', marginTop: space.sm, gap: space.xs },
 });

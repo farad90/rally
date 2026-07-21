@@ -1,7 +1,7 @@
 /**
  * Login — same three symmetric methods as signup; routes to an existing
- * mock account (src/store/auth.ts mockLogin). No name/password/terms step
- * here, those only happen once, at signup.
+ * account (src/store/auth.ts's login()/mockLoginTelegram()). No name/
+ * password/terms step here, those only happen once, at signup.
  */
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

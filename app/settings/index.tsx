@@ -14,15 +14,13 @@ export default function SettingsIndex() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const mockLogout = useAuthStore((s) => s.mockLogout);
-  const mockDeleteAccount = useAuthStore((s) => s.mockDeleteAccount);
+  const logout = useAuthStore((s) => s.logout);
+  const deleteAccount = useAuthStore((s) => s.deleteAccount);
 
   const onDelete = () => {
-    // Mock-only confirmation dialog — no real data is destroyed beyond
-    // this session's local mock account (see mockDeleteAccount comment).
     Alert.alert(t('danger_delete_confirm_title'), t('danger_delete_confirm_body'), [
       { text: t('danger_cancel'), style: 'cancel' },
-      { text: t('danger_delete_confirm_action'), style: 'destructive', onPress: () => mockDeleteAccount() },
+      { text: t('danger_delete_confirm_action'), style: 'destructive', onPress: () => { deleteAccount().catch(() => {}); } },
     ]);
   };
 
@@ -41,7 +39,7 @@ export default function SettingsIndex() {
 
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('settings_section_danger')}</Text>
       <Card>
-        <ListRow label={t('danger_logout')} icon="log-out" onPress={() => mockLogout()} />
+        <ListRow label={t('danger_logout')} icon="log-out" onPress={() => { logout().catch(() => {}); }} />
         <ListRow label={t('danger_delete_account')} icon="trash-2" danger onPress={onDelete} />
       </Card>
 

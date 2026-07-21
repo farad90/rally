@@ -1,7 +1,10 @@
 /**
- * Terms & Privacy consent — last signup step. Accepting creates the
- * session (mockSignupEmail/mockSignupMobile), onboarded: false, which
- * app/_layout.tsx picks up and routes into app/(onboarding)/.
+ * Terms & Privacy consent — last signup step. Accepting creates the real
+ * account (signupEmail/signupMobile) — this is where the OTP `code`
+ * carried from app/otp.tsx actually gets validated server-side, since
+ * there's no separate "verify code" endpoint (see app/otp.tsx's header
+ * comment). `onboarded: false` on success, which app/_layout.tsx picks up
+ * and routes into app/(onboarding)/.
  */
 import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
@@ -9,28 +12,35 @@ import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Btn, Checkbox, Screen, StepHeader, useFonts2 } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
+import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
 
 export default function Terms() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { method, identifier, name, password } = useLocalSearchParams<{
-    method: 'email' | 'mobile'; identifier: string; name: string; password?: string;
+  const { method, identifier, code, name, password } = useLocalSearchParams<{
+    method: 'email' | 'mobile'; identifier: string; code: string; name: string; password?: string;
   }>();
   const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const mockSignupEmail = useAuthStore((s) => s.mockSignupEmail);
-  const mockSignupMobile = useAuthStore((s) => s.mockSignupMobile);
+  const [error, setError] = useState<string | undefined>();
+  const signupEmail = useAuthStore((s) => s.signupEmail);
+  const signupMobile = useAuthStore((s) => s.signupMobile);
 
-  const onCreate = () => {
+  const onCreate = async () => {
     if (!agreed || submitting) return;
     setSubmitting(true);
-    setTimeout(() => {
-      if (method === 'email') mockSignupEmail(identifier, name, password ?? '');
-      else mockSignupMobile(identifier, name);
+    setError(undefined);
+    try {
+      if (method === 'email') await signupEmail(identifier, name, password ?? '', code);
+      else await signupMobile(identifier, name, code);
       // app/_layout.tsx routes to (onboarding) once status flips to 'authed'.
-    }, 500);
+    } catch (err) {
+      if (err instanceof ApiError && !err.isNetworkError) setError(t('auth_code_error'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -50,6 +60,8 @@ export default function Terms() {
         </Text>
       </View>
 
+      {error ? <Text style={[s.errorText, { fontFamily: f.body }]}>{error}</Text> : null}
+
       <View style={{ marginTop: space.lg }}>
         <Btn label={submitting ? '…' : t('terms_create_account')} kind={agreed && !submitting ? 'court' : 'ghost'} onPress={onCreate} />
       </View>
@@ -62,4 +74,5 @@ const s = StyleSheet.create({
   links: { flexDirection: 'row', marginTop: space.sm, marginStart: 31 },
   linkText: { fontSize: 12.5, color: color.court },
   linkSep: { fontSize: 12.5, color: color.ink3 },
+  errorText: { fontSize: 12.5, color: color.loss, marginTop: space.md },
 });

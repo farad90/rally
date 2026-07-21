@@ -10,7 +10,7 @@ import { Btn, Screen, StepHeader, TextField } from '@/components/ui';
 export default function ProfileSetup() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { method, identifier } = useLocalSearchParams<{ method: 'email' | 'mobile'; identifier: string }>();
+  const { method, identifier, code } = useLocalSearchParams<{ method: 'email' | 'mobile'; identifier: string; code: string }>();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
@@ -25,7 +25,7 @@ export default function ProfileSetup() {
     if (!valid) return;
     router.push({
       pathname: '/terms',
-      params: { method, identifier, name: name.trim(), ...(isEmail ? { password } : {}) },
+      params: { method, identifier, code, name: name.trim(), ...(isEmail ? { password } : {}) },
     });
   };
 

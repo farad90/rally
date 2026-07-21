@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Btn, Chip, OTPInput, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
+import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
 
 type Step = 'identifier' | 'code' | 'new-password';
@@ -18,7 +19,8 @@ export default function ForgotPassword() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const mockResetPassword = useAuthStore((s) => s.mockResetPassword);
+  const requestOtp = useAuthStore((s) => s.requestOtp);
+  const resetPassword = useAuthStore((s) => s.resetPassword);
 
   const [step, setStep] = useState<Step>('identifier');
   const [method, setMethod] = useState<'email' | 'mobile'>('email');
@@ -26,6 +28,7 @@ export default function ForgotPassword() {
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resetError, setResetError] = useState<string | undefined>();
 
   const isEmail = method === 'email';
   const identifierValid = isEmail ? /^\S+@\S+\.\S+$/.test(identifier.trim()) : identifier.replace(/[^0-9]/g, '').length >= 7;
@@ -54,7 +57,22 @@ export default function ForgotPassword() {
             keyboardType={isEmail ? 'email-address' : 'phone-pad'}
             autoCapitalize="none"
           />
-          <Btn label={t('identifier_continue')} kind={identifierValid ? 'court' : 'ghost'} onPress={() => identifierValid && setStep('code')} />
+          <Btn
+            label={submitting ? '…' : t('identifier_continue')}
+            kind={identifierValid && !submitting ? 'court' : 'ghost'}
+            onPress={async () => {
+              if (!identifierValid || submitting) return;
+              setSubmitting(true);
+              try {
+                await requestOtp(method, identifier.trim());
+                setStep('code');
+              } catch {
+                // network errors are already toasted by the api client
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          />
         </>
       ) : null}
 
@@ -71,17 +89,25 @@ export default function ForgotPassword() {
       {step === 'new-password' ? (
         <>
           <TextField label={t('forgot_new_password_label')} value={newPassword} onChangeText={setNewPassword} placeholder={t('password_placeholder')} secureTextEntry
-            error={newPassword.length > 0 && newPassword.length < 6 ? t('password_error') : undefined} />
+            error={resetError ?? (newPassword.length > 0 && newPassword.length < 6 ? t('password_error') : undefined)} />
           <Btn
             label={submitting ? '…' : t('forgot_reset_btn')}
             kind={newPassword.length >= 6 && !submitting ? 'court' : 'ghost'}
-            onPress={() => {
+            onPress={async () => {
               if (newPassword.length < 6 || submitting) return;
               setSubmitting(true);
-              setTimeout(() => {
-                mockResetPassword(identifier, newPassword);
+              setResetError(undefined);
+              try {
+                await resetPassword(identifier, code, newPassword);
                 router.replace('/login');
-              }, 500);
+              } catch (err) {
+                if (err instanceof ApiError && !err.isNetworkError) {
+                  setResetError(t('auth_code_error'));
+                  setStep('code');
+                }
+              } finally {
+                setSubmitting(false);
+              }
             }}
           />
         </>

@@ -216,6 +216,9 @@ const resources = {
     forgot_reset_btn: 'Reset password',
     forgot_back_to_login: 'Back to log in',
     forgot_success: 'Password updated — log in with your new password',
+    auth_code_error: 'That code is invalid or expired — go back and request a new one.',
+    otp_no_account_message: 'No account found for that {identifier}.',
+    otp_no_account_cta: 'Sign up instead',
     /* ---- onboarding (stage 6) ---- */
     onboarding_sports_title: 'What do you play?',
     onboarding_sports_sub: 'Pick your sports and self-rate your level',
@@ -469,6 +472,9 @@ const resources = {
     forgot_reset_btn: 'بازنشانی رمز عبور',
     forgot_back_to_login: 'بازگشت به ورود',
     forgot_success: 'رمز عبور به‌روزرسانی شد — با رمز جدید وارد شو',
+    auth_code_error: 'این کد نامعتبر یا منقضی شده — برگرد و کد جدیدی درخواست کن.',
+    otp_no_account_message: 'حسابی با {identifier} پیدا نشد.',
+    otp_no_account_cta: 'در عوض ثبت‌نام کن',
     /* ---- onboarding (stage 6) ---- */
     onboarding_sports_title: 'چه ورزشی بازی می‌کنی؟',
     onboarding_sports_sub: 'ورزش‌هایت را انتخاب کن و سطح خودت را تخمین بزن',
@@ -721,6 +727,9 @@ const resources = {
     forgot_reset_btn: 'إعادة تعيين كلمة المرور',
     forgot_back_to_login: 'العودة لتسجيل الدخول',
     forgot_success: 'تم تحديث كلمة المرور — سجّل الدخول بكلمة المرور الجديدة',
+    auth_code_error: 'هذا الرمز غير صالح أو منتهي الصلاحية — ارجع واطلب رمزًا جديدًا.',
+    otp_no_account_message: 'لم يتم العثور على حساب لـ {identifier}.',
+    otp_no_account_cta: 'سجّل حسابًا جديدًا بدلاً من ذلك',
     /* ---- onboarding (stage 6) ---- */
     onboarding_sports_title: 'ما الذي تلعبه؟',
     onboarding_sports_sub: 'اختر رياضاتك وقيّم مستواك بنفسك',
@@ -973,6 +982,9 @@ const resources = {
     forgot_reset_btn: 'Şifreyi sıfırla',
     forgot_back_to_login: 'Girişe dön',
     forgot_success: 'Şifre güncellendi — yeni şifrenle giriş yap',
+    auth_code_error: 'Bu kod geçersiz veya süresi dolmuş — geri dön ve yeni bir kod iste.',
+    otp_no_account_message: '{identifier} için hesap bulunamadı.',
+    otp_no_account_cta: 'Bunun yerine kaydol',
     /* ---- onboarding (stage 6) ---- */
     onboarding_sports_title: 'Ne oynuyorsun?',
     onboarding_sports_sub: 'Sporlarını seç ve seviyeni kendin belirle',
@@ -1226,6 +1238,9 @@ const resources = {
     forgot_reset_btn: 'Passwort zurücksetzen',
     forgot_back_to_login: 'Zurück zur Anmeldung',
     forgot_success: 'Passwort aktualisiert — melde dich mit deinem neuen Passwort an',
+    auth_code_error: 'Dieser Code ist ungültig oder abgelaufen — geh zurück und fordere einen neuen an.',
+    otp_no_account_message: 'Kein Konto für {identifier} gefunden.',
+    otp_no_account_cta: 'Stattdessen registrieren',
     /* ---- onboarding (stage 6) ---- */
     onboarding_sports_title: 'Was spielst du?',
     onboarding_sports_sub: 'Wähle deine Sportarten und schätze dein Niveau selbst ein',
