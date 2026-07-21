@@ -5,12 +5,12 @@
  * threads (Partner Finder acceptance) render a joined-names header and
  * support the 'system' message kind — no new machinery, same bubbles.
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar, useFonts2 } from '@/components/ui';
-import { ScheduleBubble, ScoreBubble, SystemBubble } from '@/components/chat';
+import { ScheduleBubble, ScoreBubble, SystemBubble, TrainingRequestBubble } from '@/components/chat';
 import { color, space } from '@/theme/tokens';
 import { findPerson, useChatStore } from '@/store/chat';
 
@@ -22,6 +22,12 @@ export default function ChatThread() {
   const conversation = useChatStore((s) => s.conversations.find((c) => c.id === id));
   const allMessages = useChatStore((s) => s.messages);
   const confirmScore = useChatStore((s) => s.confirmScore);
+  const respondToTraining = useChatStore((s) => s.respondToTraining);
+  const fetchMessages = useChatStore((s) => s.fetchMessages);
+
+  useEffect(() => {
+    if (id) fetchMessages(id).catch(() => {});
+  }, [id, fetchMessages]);
 
   if (!conversation) return null;
 
@@ -73,12 +79,24 @@ export default function ChatThread() {
               </View>
             );
           }
+          if (message.kind === 'training_request') {
+            return (
+              <View key={message.id} style={s.bubbleWrap}>
+                <TrainingRequestBubble
+                  message={message}
+                  other={contact ?? members[0]}
+                  onAccept={() => { respondToTraining(id, message.training!.relationshipId, true).catch(() => {}); }}
+                  onDecline={() => { respondToTraining(id, message.training!.relationshipId, false).catch(() => {}); }}
+                />
+              </View>
+            );
+          }
           return (
             <View key={message.id} style={s.bubbleWrap}>
               <ScoreBubble
                 message={message}
                 opponent={contact!}
-                onConfirm={() => confirmScore(id, message.id)}
+                onConfirm={() => { confirmScore(id, message.id).catch(() => {}); }}
               />
             </View>
           );

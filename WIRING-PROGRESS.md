@@ -160,9 +160,82 @@ was not confirmed working in this sandbox; anyone hitting an empty
 `dist/`/`MODULE_NOT_FOUND: dist/main` locally should try this workaround
 before assuming their own change broke the build.
 
-## Deliverable 3 — Chat wiring
+## Deliverable 3 — Chat wiring — DONE
 
-Status: not started
+- `src/store/chat.ts`: `fetchConversations`/`fetchMessages` (`GET
+  /conversations`, `GET /conversations/:id/messages`), `openOrCreateDm`
+  (`POST /conversations/dm`), `proposeSchedule`/`postScore`/`confirmScore`
+  (real schedule/score endpoints), `reportAdHocMatch` (dm + score in
+  sequence — matches BACKEND-PROGRESS.md Phase 6's "ad-hoc has no
+  fixtureId, stays a standalone chat record"), `respondToTraining` (calls
+  `/relationships/:id/accept|decline` — no dedicated confirm endpoint for
+  this kind, so it refetches messages afterward to pick up the server-side
+  status flip + system line). `MessageKind` gained `'text'`/
+  `'training_request'` (wire-valid, additive); added `TrainingRequestBubble`
+  to `src/components/chat.tsx` + wired into `app/chat/[id].tsx` even though
+  its trigger (deliverable 5d's "Request to train" button) doesn't exist
+  yet — safe to ship ahead of the trigger, confirmed by testing the
+  accept/decline calls directly.
+- **`resolveContact()` — a real gap found while wiring, fixed before it
+  shipped**: real conversations reference real backend user ids that the
+  existing `findPerson()` mock registry has never heard of (it only knows
+  the 8 hardcoded `OPPONENTS` + whatever `explore.tsx` registered) —
+  without a fix, every real dm/thread would render blank or crash on
+  `findPerson(id)!`. Added `resolveContact()`: check the mock registry
+  first, else fetch `GET /users/:id/profile` (always includes
+  name/initials/tone, in every visibility tier) and register the result.
+  `fetchConversations` resolves every conversation's contact(s) before
+  updating state, so rendering stays synchronous.
+- Replaced the hardcoded `'me'` literal in `chat.ts` (Partner Finder
+  actions) and `explore.tsx` (3 call sites) with the real authenticated
+  user's id — the exact follow-up AUTH-DONE.md flagged and deferred to
+  this stage.
+- **Merge, not replace, on fetch**: `conversations`/`messages` fetched
+  from the server are merged into local state rather than replacing it —
+  Partner Finder's group-conversation creation (`acceptApplicant`) stays
+  entirely local (no `PartnerRequest` model/endpoint exists on the backend
+  at all, confirmed — this was always documented as "fully client-side/
+  mock," out of this stage's scope), and a wholesale replace on every
+  refetch would wipe those demo threads out of the inbox.
+- **Dropped `hasConflict`/`BUSY_SLOTS` outright**, not deferred — there is
+  no venue-booking-conflict endpoint anywhere in the API surface to defer
+  TO; it was demo data with no real backend counterpart. Removed from
+  `chat.ts` and `app/challenge/schedule.tsx`'s conflict-guard UI.
+
+### Real dependency discovered while implementing this file — resequenced, not silently cut
+
+`createChallenge`/`respondToChallenge`/`pendingChallenges` were planned for
+this deliverable but **moved to deliverable 4b**: a real Challenge is
+scoped to a ladder Stage's Entry ids (`POST /stages/:stageId/challenges
+{challengerEntryId, challengedEntryId}`), not a bare opponent user id.
+`app/challenge/pick-opponent.tsx`'s flat mock `OPPONENTS` list has no
+concept of "which competition/stage" at all — issuing a real challenge
+needs deliverable 4's real ladder Entry data (tapping a challengeable
+opponent row inside the real `LadderView`), not a global picker. Kept
+`createChallenge`/`respondToChallenge`/`pendingChallenges` as unchanged
+mock for now, comment updated to flag the deferral.
+
+**A second, related gap surfaced by the same reasoning**: there is no real
+user-directory/search endpoint anywhere (confirmed — Explore's own
+universal search has the identical gap, never built in Stage 7 either per
+FRONTEND-DONE.md, and wasn't part of the minimal-endpoints scope the user
+approved). `app/challenge/pick-opponent.tsx`'s "who do you want to
+challenge/report a friendly match against" picker therefore has **no real
+data source to switch to** even after deliverable 4 — it stays a clearly-
+mocked demo screen. `openOrCreateDm`/`reportAdHocMatch` are correctly
+wired for real now (verified via curl below) — they just don't yet have a
+real target-user picker feeding them one; `coach/[id].tsx`'s "Contact"
+button has the same shape of gap (mock `COACHES` array) until deliverable
+5 makes coach/profile data real.
+
+**Verified against the real local backend via curl**: created two real
+accounts (`chat-a@rally.dev`, `chat-b@rally.dev`) → `POST /conversations/dm`
+→ `GET /users/:id/profile` (confirms `resolveContact`'s exact data source)
+→ `POST .../messages/score` as A → `GET .../messages` as B (confirmed the
+viewer-relative reshape: A sees `{you:6,opp:3}`, B sees the same set as
+`{you:3,opp:6}`, both `youWon` flipped correctly) → `POST
+.../messages/score/:id/confirm` as B → `GET /conversations` as A (list).
+Every response matched `src/api/types.ts` exactly.
 
 ## Deliverable 4 — Competition Engine
 

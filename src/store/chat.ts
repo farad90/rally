@@ -1,16 +1,33 @@
 /**
- * Rally chat store — Stage 4, v2 §6. Challenge acceptance auto-provisions
- * a DM conversation (§6.2); scheduling and score reporting are structured
- * messages inside it (§6.3), not standalone screens. One file for the
- * whole domain; new message kinds get APPENDED. Feed-visible names/venues
- * are UGC → never localized.
+ * Rally chat store — Stage 7.5. Conversations/messages are now backed by
+ * the real backend (api/src/chat/): fetched lists get MERGED into local
+ * state rather than replacing it outright, because Partner Finder's group-
+ * conversation creation (`acceptApplicant`, below) stays entirely local —
+ * there is no `PartnerRequest` model or endpoint on the backend at all
+ * (confirmed: not in the Prisma schema, not in FRONTEND-DONE.md's backend
+ * contract list either — Partner Finder was always documented as "fully
+ * client-side/mock", v2.2 doesn't scope it as Telegram/backend work
+ * either). Replacing the whole array on every fetch would wipe those
+ * locally-created demo threads out of the inbox the next time it refreshes.
  *
- * A challenge that hasn't been accepted yet has no conversation (matches
- * the v2 auto-provisioning table: the "Challenge accepted" trigger is
- * what creates the dm) — that pre-accept state lives in pendingChallenges.
+ * `createChallenge`/`respondToChallenge`/`pendingChallenges`/`hasConflict`
+ * are DEFERRED to Stage 7.5 deliverable 4, not wired here — discovered
+ * while implementing this file, not assumed upfront. A real Challenge is
+ * scoped to a ladder Stage's Entry ids (`POST /stages/:stageId/challenges
+ * {challengerEntryId, challengedEntryId}`), not a bare opponent user id;
+ * `app/challenge/pick-opponent.tsx`'s flat mock OPPONENTS list has no
+ * concept of "which competition/stage" at all. Wiring this properly needs
+ * deliverable 4's real ladder Entry data (a real ladder view, not a global
+ * player picker) — see WIRING-PROGRESS.md. `hasConflict`'s `BUSY_SLOTS`
+ * demo is dropped outright (see below) rather than deferred — it has no
+ * real backend counterpart to defer TO (no venue-booking-conflict
+ * endpoint exists anywhere in the API surface).
  */
 import { create } from 'zustand';
 import { MatchFormat, PartnerRequest, SportId } from '@/types/engine';
+import { apiFetch } from '@/api/client';
+import { VisibleProfile, WireConversation, WireMessage } from '@/api/types';
+import { useAuthStore } from '@/store/auth';
 
 export interface Opponent {
   id: string;
@@ -20,6 +37,13 @@ export interface Opponent {
   rank: number;
 }
 
+// MOCK — no real user-directory/search endpoint exists yet (Explore's own
+// universal search has the same gap, per FRONTEND-DONE.md — never built in
+// Stage 7 either). Picking "who to challenge/report a friendly match
+// against" from this flat list therefore can't resolve to a real backend
+// user id; app/challenge/pick-opponent.tsx stays a clearly-mocked demo
+// picker until a real directory exists. This is a genuine, documented gap,
+// not silently papered over.
 export const OPPONENTS: Opponent[] = [
   { id: 'p1', name: 'Sam Ortiz', initials: 'SO', tone: 'a1', rank: 7 },
   { id: 'p2', name: 'Elif Aydın', initials: 'EA', tone: 'a6', rank: 11 },
@@ -36,11 +60,15 @@ export function findOpponent(id: string): Opponent | undefined {
 }
 
 /**
- * Contact registry — Stage 5 addition. Ladder challenge dms resolve the
- * other party via findOpponent (unchanged, existing behavior). Coach dms
- * and Partner Finder groups involve people who aren't ladder OPPONENTS
- * (e.g. a coach), so explore.tsx registers them here once at module
- * load; findPerson checks both. Additive only — nothing above changes.
+ * Contact registry — local display-info cache. Ladder challenge dms
+ * resolve the other party via findOpponent (mock, see above). Coach dms
+ * and Partner Finder groups involve people who may not be in OPPONENTS;
+ * explore.tsx registers them at module load. Stage 7.5 addition:
+ * `resolveContact` also fills this from a REAL user's public profile
+ * (`GET /users/:id/profile`, always includes name/initials/tone in every
+ * visibility tier) the first time a real conversation references an id
+ * this registry doesn't recognize — so a real dm/challenge thread renders
+ * a name instead of crashing on `findPerson(id)!`.
  */
 export interface Contact { id: string; name: string; initials: string; tone: string; }
 const EXTRA_CONTACTS: Record<string, Contact> = {};
@@ -51,17 +79,31 @@ export function findPerson(id: string): Contact | undefined {
   return OPPONENTS.find((o) => o.id === id) ?? EXTRA_CONTACTS[id];
 }
 
+const contactFetches = new Map<string, Promise<Contact>>();
+async function resolveContact(userId: string): Promise<Contact> {
+  const known = findPerson(userId);
+  if (known) return known;
+  let pending = contactFetches.get(userId);
+  if (!pending) {
+    pending = apiFetch<VisibleProfile>(`/users/${userId}/profile`).then((profile) => {
+      const contact: Contact = { id: profile.id, name: profile.name, initials: profile.initials, tone: profile.tone };
+      registerContacts([contact]);
+      return contact;
+    });
+    contactFetches.set(userId, pending);
+  }
+  return pending;
+}
+async function resolveContactsFor(conversation: WireConversation): Promise<void> {
+  const ids = conversation.opponentId ? [conversation.opponentId] : (conversation.memberIds ?? []);
+  await Promise.all(ids.map((id) => resolveContact(id).catch(() => undefined)));
+}
+
 export interface Venue { id: string; name: string; courts: string[]; }
 export const VENUES: Venue[] = [
   { id: 'v1', name: 'Riverside Racket Club', courts: ['Court 1', 'Court 2'] },
   { id: 'v2', name: 'Club Pinehurst', courts: ['Court 1', 'Court 2', 'Court 3'] },
   { id: 'v3', name: 'Bayview Courts', courts: ['Court A', 'Court B'] },
-];
-
-/** A slot already booked by someone else — used to demonstrate the schedule conflict guard. */
-export interface BusySlot { venueId: string; court: string; dayOffset: number; hour: number; }
-export const BUSY_SLOTS: BusySlot[] = [
-  { venueId: 'v2', court: 'Court 2', dayOffset: 1, hour: 18 },
 ];
 
 export function slotDate(dayOffset: number, hour: number): Date {
@@ -75,6 +117,7 @@ export function slotDate(dayOffset: number, hour: number): Date {
 export interface SetScore { you: number; opp: number; }
 export interface ScheduleSlot { dayOffset: number; hour: number; venueId: string; court: string; }
 
+/** DEFERRED to deliverable 4 — see file header. Unchanged from Stage 4/5. */
 export interface PendingChallenge {
   id: string;
   opponentId: string;
@@ -83,12 +126,6 @@ export interface PendingChallenge {
 
 export type ConversationType = 'dm' | 'group' | 'competition' | 'club' | 'event' | 'marketplace-thread';
 
-/** v2 doc §6.1: Conversation { type, members, contextRef?, policy }.
- *  Ladder-challenge/ad-hoc-match dms set `opponentId` (unchanged,
- *  existing behavior, resolved via findOpponent). Stage 5 adds group
- *  conversations (Partner Finder acceptance) which set `memberIds`
- *  instead (resolved via findPerson) and an optional `contextRef` for
- *  what the group is about. */
 export interface Conversation {
   id: string;
   type: ConversationType;
@@ -112,12 +149,18 @@ export interface ScoreSubmission {
   youWon: boolean;
 }
 
-/** A quiet system line (e.g. "Group created for your padel match") —
- *  stores a translation key + params, never a frozen rendered string,
- *  so it re-localizes if the viewer's language changes later. */
 export interface SystemMessage { key: string; params?: Record<string, unknown>; }
 
-export type MessageKind = 'schedule_proposal' | 'score_submission' | 'system';
+/** Additive vs. Stage 4/5: 'text' and 'training_request' are real wire
+ *  values (api/src/chat/mappers.ts's WireMessage.kind) with no frontend
+ *  UI yet for 'text' (no free-text composer exists — no send endpoint for
+ *  it either, matches the "structured messages only" v2 design, not a
+ *  gap). 'training_request' gets TrainingRequestBubble below (Coach doc
+ *  §5), wired here even though its trigger (deliverable 5d's "Request to
+ *  train" button) doesn't exist yet — safe to ship ahead of its trigger. */
+export type MessageKind = 'text' | 'schedule_proposal' | 'score_submission' | 'system' | 'training_request';
+
+export interface TrainingRequest { relationshipId: string; status: 'pending' | 'accepted' | 'declined'; }
 
 export interface Message {
   id: string;
@@ -127,12 +170,40 @@ export interface Message {
   schedule?: ScheduleProposal;
   score?: ScoreSubmission;
   system?: SystemMessage;
+  training?: TrainingRequest;
 }
 
 export function latestMessage(messages: Message[], conversationId: string): Message | undefined {
   return messages
     .filter((m) => m.conversationId === conversationId)
     .sort((a, b) => b.createdAt - a.createdAt)[0];
+}
+
+function toMessage(wire: WireMessage): Message {
+  return wire as Message; // field-for-field identical shape (src/api/types.ts's WireMessage)
+}
+function toConversation(wire: WireConversation): Conversation {
+  return wire as Conversation; // field-for-field identical shape
+}
+
+function upsertConversation(list: Conversation[], next: Conversation): Conversation[] {
+  const i = list.findIndex((c) => c.id === next.id);
+  if (i === -1) return [next, ...list];
+  const copy = [...list]; copy[i] = next; return copy;
+}
+function mergeConversations(existing: Conversation[], fetched: Conversation[]): Conversation[] {
+  const fetchedIds = new Set(fetched.map((c) => c.id));
+  const localOnly = existing.filter((c) => !fetchedIds.has(c.id));
+  return [...fetched, ...localOnly];
+}
+function upsertMessage(list: Message[], next: Message): Message[] {
+  const i = list.findIndex((m) => m.id === next.id);
+  if (i === -1) return [...list, next];
+  const copy = [...list]; copy[i] = next; return copy;
+}
+function replaceMessagesForConversation(existing: Message[], conversationId: string, fetched: Message[]): Message[] {
+  const others = existing.filter((m) => m.conversationId !== conversationId);
+  return [...others, ...fetched];
 }
 
 const SEED_PARTNER_REQUESTS: PartnerRequest[] = [
@@ -142,41 +213,45 @@ const SEED_PARTNER_REQUESTS: PartnerRequest[] = [
 ];
 
 interface ChatState {
+  /** DEFERRED to deliverable 4 — see file header comment. */
   pendingChallenges: PendingChallenge[];
   conversations: Conversation[];
   messages: Message[];
   partnerRequests: PartnerRequest[];
 
+  fetchConversations: () => Promise<void>;
+  fetchMessages: (conversationId: string) => Promise<void>;
+
+  /** DEFERRED to deliverable 4 — unchanged local-mock behavior for now. */
   createChallenge: (opponentId: string) => string;
+  /** DEFERRED to deliverable 4 — unchanged local-mock behavior for now. */
   respondToChallenge: (id: string, accepted: boolean) => void;
 
-  proposeSchedule: (conversationId: string, slot: ScheduleSlot) => void;
-  hasConflict: (slot: ScheduleSlot) => boolean;
+  proposeSchedule: (conversationId: string, slot: ScheduleSlot) => Promise<void>;
 
-  postScore: (conversationId: string, sets: SetScore[]) => void;
-  reportAdHocMatch: (opponentId: string, sets: SetScore[]) => string;
-  confirmScore: (conversationId: string, messageId: string) => void;
+  postScore: (conversationId: string, sets: SetScore[]) => Promise<void>;
+  reportAdHocMatch: (opponent: Contact, sets: SetScore[]) => Promise<string>;
+  confirmScore: (conversationId: string, messageId: string) => Promise<void>;
+
+  respondToTraining: (conversationId: string, relationshipId: string, accept: boolean) => Promise<void>;
 
   /** Plain dm, no gate (coach doc §5: "Contact coach... opens/reuses a dm"). */
-  openOrCreateDm: (contact: Contact) => string;
+  openOrCreateDm: (contact: Contact) => Promise<string>;
 
   createPartnerRequest: (data: {
     sport: SportId; levelMin: number; levelMax: number; dayOffset: number; hour: number;
     venueId: string; format: MatchFormat; playersNeeded: number;
   }) => string;
   applyToPartnerRequest: (requestId: string) => void;
-  /** For a request you created: no real other users exist in this mock,
-   *  so this stands in for "someone applied" the same way Stage 4's
-   *  "Simulate: opponent accepts" stands in for a real second player. */
   simulateApplicant: (requestId: string) => void;
-  /** Accepting the last needed applicant fills the request and
-   *  auto-creates the group conversation + a system line (v2 doc §5,
-   *  coach doc §5's structured-message pattern) + a calendar-entry stub. */
   acceptApplicant: (requestId: string, applicantId: string) => void;
 }
 
 function scoreToWin(sets: SetScore[]): boolean {
   return sets.filter((s) => s.you > s.opp).length > sets.filter((s) => s.opp > s.you).length;
+}
+function myId(): string {
+  return useAuthStore.getState().user?.id ?? 'me';
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -184,6 +259,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   messages: [],
   partnerRequests: SEED_PARTNER_REQUESTS,
+
+  fetchConversations: async () => {
+    const wire = await apiFetch<WireConversation[]>('/conversations');
+    await Promise.all(wire.map(resolveContactsFor));
+    set((s) => ({ conversations: mergeConversations(s.conversations, wire.map(toConversation)) }));
+  },
+
+  fetchMessages: async (conversationId) => {
+    const wire = await apiFetch<WireMessage[]>(`/conversations/${conversationId}/messages`);
+    set((s) => ({ messages: replaceMessagesForConversation(s.messages, conversationId, wire.map(toMessage)) }));
+  },
 
   createChallenge: (opponentId) => {
     const id = `pc_${Date.now()}`;
@@ -215,77 +301,56 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }));
   },
 
-  hasConflict: (slot) => {
-    const takenByOthers = BUSY_SLOTS.some(
-      (b) => b.venueId === slot.venueId && b.court === slot.court && b.dayOffset === slot.dayOffset && b.hour === slot.hour
-    );
-    const takenByYou = get().messages.some(
-      (m) => m.kind === 'schedule_proposal' && m.schedule?.status === 'accepted'
-        && m.schedule.venueId === slot.venueId && m.schedule.court === slot.court
-        && m.schedule.dayOffset === slot.dayOffset && m.schedule.hour === slot.hour
-    );
-    return takenByOthers || takenByYou;
+  proposeSchedule: async (conversationId, slot) => {
+    const wire = await apiFetch<WireMessage>(`/conversations/${conversationId}/messages/schedule`, {
+      method: 'POST', body: slot,
+    });
+    set((s) => ({ messages: upsertMessage(s.messages, toMessage(wire)) }));
   },
 
-  proposeSchedule: (conversationId, slot) => {
-    set((s) => ({
-      messages: s.messages.map((m) =>
-        m.conversationId === conversationId && m.kind === 'schedule_proposal'
-          ? { ...m, schedule: { status: 'accepted', ...slot } }
-          : m
-      ),
-    }));
+  postScore: async (conversationId, sets) => {
+    const wire = await apiFetch<WireMessage>(`/conversations/${conversationId}/messages/score`, {
+      method: 'POST', body: { sets },
+    });
+    set((s) => ({ messages: upsertMessage(s.messages, toMessage(wire)) }));
   },
 
-  postScore: (conversationId, sets) => {
-    const id = `msg_${Date.now()}`;
-    set((s) => ({
-      messages: [
-        ...s.messages,
-        { id, conversationId, kind: 'score_submission', createdAt: Date.now(), score: { status: 'pending', sets, youWon: scoreToWin(sets) } },
-      ],
-    }));
-  },
-
-  reportAdHocMatch: (opponentId, sets) => {
-    const conversationId = `conv_${Date.now()}`;
-    const messageId = `msg_${Date.now()}`;
-    set((s) => ({
-      conversations: [{ id: conversationId, type: 'dm', opponentId, createdAt: Date.now() }, ...s.conversations],
-      messages: [
-        ...s.messages,
-        { id: messageId, conversationId, kind: 'score_submission', createdAt: Date.now(), score: { status: 'pending', sets, youWon: scoreToWin(sets) } },
-      ],
-    }));
+  reportAdHocMatch: async (opponent, sets) => {
+    const conversationId = await get().openOrCreateDm(opponent);
+    await get().postScore(conversationId, sets);
     return conversationId;
   },
 
-  confirmScore: (conversationId, messageId) => {
-    set((s) => ({
-      messages: s.messages.map((m) =>
-        m.id === messageId && m.conversationId === conversationId && m.score
-          ? { ...m, score: { ...m.score, status: 'confirmed' } }
-          : m
-      ),
-    }));
+  confirmScore: async (conversationId, messageId) => {
+    const wire = await apiFetch<WireMessage>(`/conversations/${conversationId}/messages/score/${messageId}/confirm`, {
+      method: 'POST',
+    });
+    set((s) => ({ messages: upsertMessage(s.messages, toMessage(wire)) }));
   },
 
-  openOrCreateDm: (contact) => {
+  respondToTraining: async (conversationId, relationshipId, accept) => {
+    await apiFetch(`/relationships/${relationshipId}/${accept ? 'accept' : 'decline'}`, { method: 'POST' });
+    // No dedicated "confirm this message" endpoint for training_request
+    // (unlike score) — the backend updates the message + posts a system
+    // line as a side effect of the relationship accept/decline, so refetch.
+    await get().fetchMessages(conversationId);
+  },
+
+  openOrCreateDm: async (contact) => {
     registerContacts([contact]);
-    const existing = get().conversations.find((c) => c.type === 'dm' && c.opponentId === contact.id);
-    if (existing) return existing.id;
-    const conversationId = `conv_${Date.now()}`;
-    set((s) => ({
-      conversations: [{ id: conversationId, type: 'dm', opponentId: contact.id, createdAt: Date.now() }, ...s.conversations],
-    }));
-    return conversationId;
+    const wire = await apiFetch<WireConversation>('/conversations/dm', {
+      method: 'POST', body: { targetUserId: contact.id },
+    });
+    const conversation = toConversation(wire);
+    set((s) => ({ conversations: upsertConversation(s.conversations, conversation) }));
+    return conversation.id;
   },
 
   createPartnerRequest: (data) => {
     const id = `pr_${Date.now()}`;
     set((s) => ({
       partnerRequests: [
-        { id, creatorId: 'me', applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now(), ...data },
+        { id, creatorId: myId(), applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now(), ...data },
         ...s.partnerRequests,
       ],
     }));
@@ -293,10 +358,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   applyToPartnerRequest: (requestId) => {
+    const me = myId();
     set((s) => ({
       partnerRequests: s.partnerRequests.map((r) =>
-        r.id === requestId && !r.applicantIds.includes('me')
-          ? { ...r, applicantIds: [...r.applicantIds, 'me'] }
+        r.id === requestId && !r.applicantIds.includes(me)
+          ? { ...r, applicantIds: [...r.applicantIds, me] }
           : r
       ),
     }));
@@ -329,7 +395,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     if (!filled) return;
 
-    const memberIds = Array.from(new Set([request.creatorId, ...acceptedIds])).filter((id) => id !== 'me');
+    const me = myId();
+    const memberIds = Array.from(new Set([request.creatorId, ...acceptedIds])).filter((id) => id !== me);
     const conversationId = `conv_${Date.now()}`;
     const messageId = `msg_${Date.now()}`;
     set((s) => ({

@@ -29,9 +29,13 @@ export default function CoachDetail() {
 
   if (!coach) return null;
 
-  const onContact = () => {
-    const conversationId = openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
-    router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+  const onContact = async () => {
+    try {
+      const conversationId = await openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
+      router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+    } catch {
+      // network/validation errors are already toasted by the api client
+    }
   };
 
   return (

@@ -1,14 +1,18 @@
 /**
- * Challenge flow — schedule step. Date/time/court picker with a conflict
- * guard against slots already booked (BUSY_SLOTS or your own schedule).
+ * Challenge flow — schedule step. Date/time/court picker.
+ *
+ * Stage 7.5: dropped the client-side conflict guard that used to check
+ * against a `BUSY_SLOTS` mock array. There's no real venue-booking-
+ * conflict endpoint anywhere in the backend's API surface to check
+ * against instead — this was demo data with no real counterpart, not a
+ * feature to preserve a fake version of. Documented in WIRING-PROGRESS.md.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
 import { Btn, Chip, useFonts2 } from '@/components/ui';
-import { color, radius, space } from '@/theme/tokens';
+import { color, space } from '@/theme/tokens';
 import { fmtDate } from '@/i18n';
 import { VENUES, findOpponent, slotDate, useChatStore } from '@/store/chat';
 
@@ -22,26 +26,27 @@ export default function ScheduleMatch() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const conversation = useChatStore((s) => s.conversations.find((c) => c.id === conversationId));
   const proposeSchedule = useChatStore((s) => s.proposeSchedule);
-  const hasConflict = useChatStore((s) => s.hasConflict);
   const opponent = conversation ? findOpponent(conversation.opponentId!) : undefined;
 
   const [dayOffset, setDayOffset] = useState<number | null>(null);
   const [hour, setHour] = useState<number | null>(null);
   const [venueId, setVenueId] = useState<string | null>(null);
   const [court, setCourt] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const venue = VENUES.find((v) => v.id === venueId);
-  const conflict = useMemo(() => {
-    if (dayOffset == null || hour == null || !venueId || !court) return false;
-    return hasConflict({ dayOffset, hour, venueId, court });
-  }, [dayOffset, hour, venueId, court, hasConflict]);
+  const ready = dayOffset != null && hour != null && venueId && court && !submitting;
 
-  const ready = dayOffset != null && hour != null && venueId && court && !conflict;
-
-  const onConfirm = () => {
+  const onConfirm = async () => {
     if (!ready || !conversationId) return;
-    proposeSchedule(conversationId, { dayOffset: dayOffset!, hour: hour!, venueId: venueId!, court: court! });
-    router.dismissTo({ pathname: '/chat/[id]', params: { id: conversationId } });
+    setSubmitting(true);
+    try {
+      await proposeSchedule(conversationId, { dayOffset: dayOffset!, hour: hour!, venueId: venueId!, court: court! });
+      router.dismissTo({ pathname: '/chat/[id]', params: { id: conversationId } });
+    } catch {
+      // network/validation errors are already toasted by the api client
+      setSubmitting(false);
+    }
   };
 
   if (!conversation || !opponent) return null;
@@ -86,15 +91,8 @@ export default function ScheduleMatch() {
         </>
       ) : null}
 
-      {conflict ? (
-        <View style={s.conflictBox}>
-          <Feather name="alert-triangle" size={14} color={color.loss} />
-          <Text style={[s.conflictText, { fontFamily: f.bodyMed }]}>{t('schedule_conflict')}</Text>
-        </View>
-      ) : null}
-
       <View style={{ marginTop: space.lg }}>
-        <Btn label={t('confirm_schedule')} kind={ready ? 'court' : 'ghost'} onPress={onConfirm} />
+        <Btn label={submitting ? '…' : t('confirm_schedule')} kind={ready ? 'court' : 'ghost'} onPress={onConfirm} />
       </View>
     </ScrollView>
   );
@@ -106,9 +104,4 @@ const s = StyleSheet.create({
   title: { fontSize: 18, color: color.ink, marginBottom: space.md },
   label: { fontSize: 12.5, color: color.ink2, marginTop: space.md, marginBottom: space.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  conflictBox: {
-    flexDirection: 'row', alignItems: 'center', gap: space.sm,
-    backgroundColor: color.lossSoft, borderRadius: radius.module, padding: space.md, marginTop: space.lg,
-  },
-  conflictText: { fontSize: 12.5, color: color.loss, flex: 1, lineHeight: 18 },
 });

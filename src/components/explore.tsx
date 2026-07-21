@@ -22,6 +22,7 @@ import {
 import {
   OPPONENTS, VENUES as CHAT_VENUES, findPerson, registerContacts, slotDate, useChatStore,
 } from '@/store/chat';
+import { useAuthStore } from '@/store/auth';
 
 /* ------------------------------------------------------------------ */
 /* Sport is configuration — CLAUDE.md v2 rule. Every filter/chip below   */
@@ -249,6 +250,7 @@ export function ExploreScreen() {
   const simulateApplicant = useChatStore((s) => s.simulateApplicant);
   const acceptApplicant = useChatStore((s) => s.acceptApplicant);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
+  const myId = useAuthStore((s) => s.user?.id) ?? '';
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 300);
@@ -285,9 +287,13 @@ export function ExploreScreen() {
   const totalMatches = matchPlayers.length + matchCoaches.length + matchCompetitions.length
     + matchClubs.length + matchEvents.length + matchVenues.length + matchPartners.length;
 
-  const onContactCoach = (coach: CoachProfile) => {
-    const conversationId = openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
-    router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+  const onContactCoach = async (coach: CoachProfile) => {
+    try {
+      const conversationId = await openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
+      router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+    } catch {
+      // network/validation errors are already toasted by the api client
+    }
   };
 
   const onApply = (request: PartnerRequest) => applyToPartnerRequest(request.id);
@@ -421,7 +427,7 @@ export function ExploreScreen() {
 
   /* ---- zero-state: discovery shelves (v2 doc §5) ---- */
   const needsPartner = partnerRequests.filter((r) =>
-    r.status === 'open' && r.creatorId !== 'me' && r.levelMin <= MY_LEVEL[r.sport] && r.levelMax >= MY_LEVEL[r.sport]
+    r.status === 'open' && r.creatorId !== myId && r.levelMin <= MY_LEVEL[r.sport] && r.levelMax >= MY_LEVEL[r.sport]
   );
   const openRegistration = COMPETITIONS.filter((c) => c.id !== COMPETITION.id);
   const coachesNearby = COACHES.filter((c) => c.distanceKm <= COACH_RADIUS_KM);
@@ -540,8 +546,9 @@ function CoachShelfCard({ coach, onPress, onContact }: { coach: CoachProfile; on
 function PartnerShelfCard({ request, onApply }: { request: PartnerRequest; onApply: () => void; }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const myId = useAuthStore((s) => s.user?.id) ?? '';
   const date = slotDate(request.dayOffset, request.hour);
-  const applied = request.applicantIds.includes('me');
+  const applied = request.applicantIds.includes(myId);
   return (
     <View style={[st.shelfCard, st.shelfCardWide, shadow.card]}>
       <Text numberOfLines={1} style={[st.shelfName, { fontFamily: f.bodyBold }]}>
@@ -600,9 +607,10 @@ function PartnerRequestRow({ request, onApply, onSimulateApplicant, onAccept }: 
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const myId = useAuthStore((s) => s.user?.id) ?? '';
   const creator = findPerson(request.creatorId);
-  const applied = request.applicantIds.includes('me');
-  const mine = request.creatorId === 'me';
+  const applied = request.applicantIds.includes(myId);
+  const mine = request.creatorId === myId;
   const pendingApplicants = request.applicantIds.filter((id) => !request.acceptedIds.includes(id));
   const date = slotDate(request.dayOffset, request.hour);
   return (

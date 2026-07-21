@@ -52,18 +52,22 @@ export default function ReportScore() {
 
   const canSubmit = sets.some((s) => s.you !== '' && s.opp !== '');
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     const parsed = sets
       .filter((s) => s.you !== '' && s.opp !== '')
       .map((s) => ({ you: parseInt(s.you, 10), opp: parseInt(s.opp, 10) }));
     if (parsed.length === 0) return;
 
-    if (conversationId) {
-      postScore(conversationId, parsed);
-      router.dismissTo({ pathname: '/chat/[id]', params: { id: conversationId } });
-    } else if (opponentId) {
-      const newConversationId = reportAdHocMatch(opponentId, parsed);
-      router.dismissTo({ pathname: '/chat/[id]', params: { id: newConversationId } });
+    try {
+      if (conversationId) {
+        await postScore(conversationId, parsed);
+        router.dismissTo({ pathname: '/chat/[id]', params: { id: conversationId } });
+      } else if (opponentId && opponent) {
+        const newConversationId = await reportAdHocMatch(opponent, parsed);
+        router.dismissTo({ pathname: '/chat/[id]', params: { id: newConversationId } });
+      }
+    } catch {
+      // network/validation errors are already toasted by the api client
     }
   };
 

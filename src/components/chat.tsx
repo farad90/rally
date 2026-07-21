@@ -25,6 +25,7 @@ export function conversationPreview(t: (k: string, opts?: Record<string, unknown
     }
     return t('preview_pending_schedule');
   }
+  if (message.kind === 'training_request') return t('kicker_training_request');
   if (message.score?.status === 'confirmed') {
     const won = message.score.youWon;
     const top = message.score.sets[0];
@@ -152,6 +153,45 @@ export function ScoreBubble({ message, opponent, onConfirm }: {
             </View>
           </>
         ) : null}
+      </View>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Training request bubble — Coach doc §5. Stage 7.5 addition: the       */
+/* backend has carried `training_request` messages since Stage 7 Phase 6 */
+/* (BACKEND-PROGRESS.md: "additive, no frontend UI for it yet"). No      */
+/* dedicated confirm endpoint like score — accept/decline goes through   */
+/* /relationships/:id/accept|decline, which is what actually flips this  */
+/* message's status server-side (see useChatStore.respondToTraining).    */
+/* ------------------------------------------------------------------ */
+export function TrainingRequestBubble({ message, other, onAccept, onDecline }: {
+  message: Message; other: Contact; onAccept: () => void; onDecline: () => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const training = message.training!;
+
+  return (
+    <Card>
+      <Kicker icon="user-plus" label={t('kicker_training_request')} />
+      <View style={st.bubbleBody}>
+        <Text style={[st.bubbleText, { fontFamily: f.body }]}>{t('training_request_body', { name: other.name })}</Text>
+        {training.status === 'pending' ? (
+          <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Btn label={t('training_accept_btn')} kind="court" onPress={onAccept} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Btn label={t('training_decline_btn')} kind="ghost" onPress={onDecline} />
+            </View>
+          </View>
+        ) : (
+          <Text style={[st.bubbleText, { fontFamily: f.bodyMed, marginTop: space.sm }]}>
+            {t(training.status === 'accepted' ? 'training_accepted_label' : 'training_declined_label')}
+          </Text>
+        )}
       </View>
     </Card>
   );

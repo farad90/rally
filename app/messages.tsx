@@ -3,7 +3,7 @@
  * conversations auto-provisioned when a challenge is accepted or an
  * ad-hoc match is reported; tapping opens the thread.
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
@@ -18,6 +18,11 @@ export default function Messages() {
   const router = useRouter();
   const conversations = useChatStore((s) => s.conversations);
   const messages = useChatStore((s) => s.messages);
+  const fetchConversations = useChatStore((s) => s.fetchConversations);
+
+  useEffect(() => {
+    fetchConversations().catch(() => {});
+  }, [fetchConversations]);
 
   const sorted = [...conversations].sort((a, b) => {
     const ma = latestMessage(messages, a.id)?.createdAt ?? a.createdAt;
