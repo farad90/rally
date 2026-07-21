@@ -311,6 +311,10 @@ const resources = {
     entries_add_placeholder: 'Paste a user id', create_competition_btn: 'Create competition',
     entries_solo_confirm_title: 'Create with just you?',
     entries_solo_confirm_body: 'No one else is entered yet — you can still create it and add real players once there’s a way to find them.',
+    follow_btn: 'Follow', following_btn: 'Following', follow_requested_btn: 'Requested',
+    connect_btn: 'Connect', connected_btn: 'Connected', connect_requested_btn: 'Requested',
+    profile_communities_label: 'Communities', profile_achievements_label: 'Achievements',
+    profile_private_hint: 'This profile is private.',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -588,6 +592,10 @@ const resources = {
     entries_add_placeholder: 'آی‌دی کاربری را وارد کن', create_competition_btn: 'ساخت مسابقه',
     entries_solo_confirm_title: 'فقط با خودت ساخته شود؟',
     entries_solo_confirm_body: 'هنوز کس دیگری ثبت‌نام نکرده — می‌توانی الان بسازی و وقتی راهی برای پیدا کردن بازیکن‌ها بود، آن‌ها را اضافه کنی.',
+    follow_btn: 'دنبال کردن', following_btn: 'دنبال می‌کنی', follow_requested_btn: 'درخواست ارسال شد',
+    connect_btn: 'ارتباط', connected_btn: 'مرتبط', connect_requested_btn: 'درخواست ارسال شد',
+    profile_communities_label: 'باشگاه‌ها', profile_achievements_label: 'دستاوردها',
+    profile_private_hint: 'این پروفایل خصوصی است.',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -864,6 +872,10 @@ const resources = {
     entries_add_placeholder: 'الصق معرّف المستخدم', create_competition_btn: 'إنشاء المسابقة',
     entries_solo_confirm_title: 'الإنشاء بك وحدك؟',
     entries_solo_confirm_body: 'لم ينضم أحد آخر بعد — يمكنك إنشاؤها الآن وإضافة لاعبين حقيقيين لاحقًا عندما تتوفر طريقة للعثور عليهم.',
+    follow_btn: 'متابعة', following_btn: 'تتابعه', follow_requested_btn: 'تم الإرسال',
+    connect_btn: 'تواصل', connected_btn: 'متصل', connect_requested_btn: 'تم الإرسال',
+    profile_communities_label: 'الأندية', profile_achievements_label: 'الإنجازات',
+    profile_private_hint: 'هذا الملف الشخصي خاص.',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -1140,6 +1152,10 @@ const resources = {
     entries_add_placeholder: 'Kullanıcı kimliğini yapıştır', create_competition_btn: 'Müsabaka oluştur',
     entries_solo_confirm_title: 'Sadece seninle mi oluşturulsun?',
     entries_solo_confirm_body: 'Henüz başka kimse katılmadı — yine de oluşturabilir, oyuncuları bulmanın bir yolu olduğunda gerçek oyuncular ekleyebilirsin.',
+    follow_btn: 'Takip et', following_btn: 'Takip ediliyor', follow_requested_btn: 'İstek gönderildi',
+    connect_btn: 'Bağlantı kur', connected_btn: 'Bağlantılı', connect_requested_btn: 'İstek gönderildi',
+    profile_communities_label: 'Kulüpler', profile_achievements_label: 'Başarılar',
+    profile_private_hint: 'Bu profil gizli.',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -1417,6 +1433,10 @@ const resources = {
     entries_add_placeholder: 'Nutzer-ID einfügen', create_competition_btn: 'Wettbewerb erstellen',
     entries_solo_confirm_title: 'Nur mit dir erstellen?',
     entries_solo_confirm_body: 'Noch niemand sonst ist eingetragen — du kannst trotzdem erstellen und echte Spieler hinzufügen, sobald es eine Möglichkeit gibt, sie zu finden.',
+    follow_btn: 'Folgen', following_btn: 'Gefolgt', follow_requested_btn: 'Angefragt',
+    connect_btn: 'Vernetzen', connected_btn: 'Vernetzt', connect_requested_btn: 'Angefragt',
+    profile_communities_label: 'Vereine', profile_achievements_label: 'Erfolge',
+    profile_private_hint: 'Dieses Profil ist privat.',
   }},
 } as const;
 

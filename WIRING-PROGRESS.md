@@ -421,7 +421,47 @@ clean (one prettier auto-fix pass). Verified live via curl against the
 running dev server after restarting it on the new build: created a real
 community, confirmed unauthenticated list/search/sport-filter all return
 the exact `Community` shape `src/api/types.ts` expects.
-### 5b — app/profile/[userId].tsx + Follow/Connect
+### 5b — app/profile/[userId].tsx + Follow/Connect — DONE
+
+- `app/profile/[userId].tsx` (new): the open follow-up carried forward
+  from FRONTEND-DONE.md → AUTH-DONE.md ("no route exists yet for any
+  profile but your own... this is next in line"). Modeled on
+  `app/coach/[id].tsx`'s sheet layout. Renders exactly the four tiers
+  `GET /users/:id/profile` returns (v2.3 §1.3) — `none`/`follow` show
+  basics only, `public`/`connection` show the full tier — nothing
+  reinterpreted, the shape maps directly.
+- `src/store/social.ts` (new): `fetchProfile`, `fetchFollowing`/
+  `fetchConnections` (the caller's own full lists — implicitly scoped
+  server-side, confirmed by reading `relationships.controller.ts`),
+  `follow`/`unfollow`, `requestConnection`. **Neither the profile endpoint
+  nor the follow/connect endpoints tell you "am I already following/
+  connected to this specific person"** — there's no per-target lookup:
+  the screen cross-references the caller's own lists by
+  `followeeUserId`/`partyA·BId` client-side. Found this by reading the
+  actual response shapes, not assumed.
+- Follow and Connect are independent buttons (per the doc), each with
+  real tri-state labels (Follow/Requested/Following,
+  Connect/Requested/Connected) reflecting the real `Follow.status`/
+  `Relationship.status`.
+- **Real entry point added, not left unreachable**: a freshly-built route
+  is dead code without something linking to it, and — same recurring gap
+  — there's no user directory to browse from. Added the one place in the
+  app that already has a real userId on hand: tapping a non-"you" row in
+  a real ladder's Rankings (`src/components/ladder.tsx`'s `RankRowItem`,
+  player-type entries only) now navigates to `/profile/[userId]`.
+  Deliverable 5c's community member list will be a second real entry
+  point.
+
+**Verified against the real local backend via curl, the exact cross-
+reference chain the screen relies on**: viewed a private profile with no
+relationship yet (`tier: 'none'`, confirmed `communities`/`sports` still
+present per the doc's "basics" tier) → requested a connection → accepted
+it from the other side → re-viewed the profile (`tier: 'connection'`,
+confirmed `bio`/`city`/`achievements` now present) → confirmed `GET
+/follows/following` and `GET /relationships?type=connection` return
+exactly the shapes the screen cross-references. Follow's public-vs-
+private instant-active-vs-pending behavior was already verified in
+deliverable 4d's investigation.
 ### 5c — Community page + Explore Clubs wiring
 ### 5d — Coach training-request CTA
 

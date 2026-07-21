@@ -26,6 +26,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Card, initialsFromName, LtrRow, SegmentedControl, StagePlaceholder, toneFromSeed, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
@@ -131,10 +132,18 @@ function RankRowItem({ standing, entry, isYou, challengeable, onChallenge }: {
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const name = entry.name ?? '—';
   const initials = initialsFromName(name);
   const tone = toneFromSeed(entry.id);
-  return (
+  // Player-type entries only (pairs/teams have multiple members — no
+  // per-member profile disambiguation UI this stage, so they just don't
+  // navigate). The single-player case is real Stage 7.5 deliverable 5b
+  // work: this is the first place in the app with a real userId handy to
+  // link to the new other-user profile route.
+  const profileUserId = entry.type === 'player' ? entry.memberUserIds[0] : undefined;
+
+  const row = (
     <View style={[st.row, isYou && st.rowYou]}>
       <View style={st.colRank}>
         <Text style={[st.rankNum, { color: isYou ? color.court : color.ink }]}>{fmtNum(standing.rank)}</Text>
@@ -171,6 +180,13 @@ function RankRowItem({ standing, entry, isYou, challengeable, onChallenge }: {
         </>
       )}
     </View>
+  );
+
+  if (!profileUserId || isYou) return row;
+  return (
+    <Pressable onPress={() => router.push({ pathname: '/profile/[userId]', params: { userId: profileUserId } })}>
+      {row}
+    </Pressable>
   );
 }
 
