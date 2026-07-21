@@ -148,6 +148,7 @@ const resources = {
     create_partner_request: 'Find a partner', create_partner_request_sub: 'Post a request for a hitting partner or doubles partner',
     create_listing: 'Sell equipment', create_listing_sub: 'List a racket, shoes, or other gear in the marketplace',
     chat_empty: 'No messages yet', partner_group_created: 'Group created for your match',
+    training_request_accepted: 'Training request accepted', coaching_relationship_ended: 'Coaching relationship ended',
     /* ---- explore / universal search (stage 5) ---- */
     search_placeholder: 'Players, coaches, competitions, clubs…',
     search_players: 'Players', search_coaches: 'Coaches', search_competitions: 'Competitions',
@@ -320,6 +321,7 @@ const resources = {
     community_requested_label: 'Requested', community_leave_btn: 'Leave',
     community_leave_confirm_title: 'Leave this club?',
     community_members_label: '{n} members', community_manager_tag: 'Manager',
+    request_training_btn: 'Request to train',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -434,6 +436,7 @@ const resources = {
     create_partner_request: 'پیدا کردن هم‌بازی', create_partner_request_sub: 'درخواستی برای یار تمرینی یا هم‌بازی دوبل ثبت کن',
     create_listing: 'فروش تجهیزات', create_listing_sub: 'راکت، کفش یا سایر وسایل رو در بازارچه ثبت کن',
     chat_empty: 'هنوز پیامی نیست', partner_group_created: 'گروه برای بازی شما ساخته شد',
+    training_request_accepted: 'درخواست تمرین پذیرفته شد', coaching_relationship_ended: 'رابطه مربی‌گری پایان یافت',
     /* ---- explore / universal search (stage 5) ---- */
     search_placeholder: 'بازیکن، مربی، مسابقه، باشگاه…',
     search_players: 'بازیکن‌ها', search_coaches: 'مربی‌ها', search_competitions: 'مسابقات',
@@ -606,6 +609,7 @@ const resources = {
     community_requested_label: 'درخواست ارسال شد', community_leave_btn: 'ترک باشگاه',
     community_leave_confirm_title: 'از این باشگاه خارج شوی؟',
     community_members_label: '{n} عضو', community_manager_tag: 'مدیر',
+    request_training_btn: 'درخواست تمرین با مربی',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -720,6 +724,7 @@ const resources = {
     create_partner_request: 'ابحث عن شريك', create_partner_request_sub: 'انشر طلبًا للبحث عن شريك تدريب أو شريك زوجي',
     create_listing: 'بيع معدات', create_listing_sub: 'أدرج مضربًا أو حذاءً أو معدات أخرى في السوق',
     chat_empty: 'لا توجد رسائل بعد', partner_group_created: 'تم إنشاء مجموعة لمباراتك',
+    training_request_accepted: 'تم قبول طلب التدريب', coaching_relationship_ended: 'انتهت علاقة التدريب',
     /* ---- explore / universal search (stage 5) ---- */
     search_placeholder: 'لاعبون، مدربون، مسابقات، أندية…',
     search_players: 'اللاعبون', search_coaches: 'المدربون', search_competitions: 'المسابقات',
@@ -891,6 +896,7 @@ const resources = {
     community_requested_label: 'تم الإرسال', community_leave_btn: 'مغادرة النادي',
     community_leave_confirm_title: 'مغادرة هذا النادي؟',
     community_members_label: '{n} أعضاء', community_manager_tag: 'مدير',
+    request_training_btn: 'طلب التدريب',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -1005,6 +1011,7 @@ const resources = {
     create_partner_request: 'Partner bul', create_partner_request_sub: 'Antrenman veya çiftler partneri için ilan ver',
     create_listing: 'Ekipman sat', create_listing_sub: 'Raket, ayakkabı veya diğer ekipmanları pazar yerinde listele',
     chat_empty: 'Henüz mesaj yok', partner_group_created: 'Maçın için grup oluşturuldu',
+    training_request_accepted: 'Antrenman isteği kabul edildi', coaching_relationship_ended: 'Koçluk ilişkisi sona erdi',
     /* ---- explore / universal search (stage 5) ---- */
     search_placeholder: 'Oyuncular, antrenörler, yarışmalar, kulüpler…',
     search_players: 'Oyuncular', search_coaches: 'Antrenörler', search_competitions: 'Yarışmalar',
@@ -1176,6 +1183,7 @@ const resources = {
     community_requested_label: 'İstek gönderildi', community_leave_btn: 'Kulüpten ayrıl',
     community_leave_confirm_title: 'Bu kulüpten ayrılınsın mı?',
     community_members_label: '{n} üye', community_manager_tag: 'Yönetici',
+    request_training_btn: 'Antrenman talep et',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -1290,6 +1298,7 @@ const resources = {
     create_partner_request: 'Partner finden', create_partner_request_sub: 'Suche einen Trainingspartner oder Doppelpartner',
     create_listing: 'Ausrüstung verkaufen', create_listing_sub: 'Biete Schläger, Schuhe oder andere Ausrüstung im Marktplatz an',
     chat_empty: 'Noch keine Nachrichten', partner_group_created: 'Gruppe für dein Match erstellt',
+    training_request_accepted: 'Trainingsanfrage angenommen', coaching_relationship_ended: 'Coaching-Beziehung beendet',
     /* ---- explore / universal search (stage 5) ---- */
     search_placeholder: 'Spieler, Trainer, Wettbewerbe, Vereine…',
     search_players: 'Spieler', search_coaches: 'Trainer', search_competitions: 'Wettbewerbe',
@@ -1462,6 +1471,7 @@ const resources = {
     community_requested_label: 'Angefragt', community_leave_btn: 'Verein verlassen',
     community_leave_confirm_title: 'Diesen Verein verlassen?',
     community_members_label: '{n} Mitglieder', community_manager_tag: 'Verwalter',
+    request_training_btn: 'Training anfragen',
   }},
 } as const;
 

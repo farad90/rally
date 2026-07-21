@@ -402,7 +402,7 @@ end to end (Accept was already verified in deliverable 4b's testing).
 
 ## Deliverable 5 — Community, Relationship, Follow
 
-Status: not started
+Status: DONE (5a, 5b, 5c, 5d all complete)
 
 ### 5a — backend: GET /communities list/search — DONE
 
@@ -495,7 +495,39 @@ from the `status=active` members query, correctly present in
 the screen's `isActive`/`isRequested` derivation depends on. The
 open-community instant-active path and `GET /communities` search/filter
 were already verified in deliverable 5a's testing.
-### 5d — Coach training-request CTA
+### 5d — Coach training-request CTA — DONE
+
+- `app/coach/[id].tsx`: added "Request to train" (Coach doc §5) calling
+  the real `POST /relationships/coaching {coachUserId, studentUserId}` —
+  genuinely new, no frontend UI ever existed for this (BACKEND-PROGRESS.md's
+  own Phase 6 note: "training_request is additive, no frontend UI for it
+  yet"). The backend auto-provisions the dm + `training_request` message
+  server-side; on success the screen refetches conversations and opens
+  the resulting thread. "Contact" stays a plain dm, now visually secondary
+  (`ghost`) under the new primary CTA. `src/store/social.ts` gained
+  `requestCoaching`. Same documented gap as "Contact" (deliverable 3):
+  `COACHES` is still a mock array with no real backend id, so both
+  buttons 404 against the real backend until a real coach directory
+  exists — not new here, Explore's own gap.
+- **Real bug caught by testing this end to end, not guessed**: the
+  `system` message key the backend posts on accept (`training_request_
+  accepted`) and on ending a coaching relationship
+  (`coaching_relationship_ended`) had **no i18n translation anywhere** —
+  `SystemBubble` would have rendered the raw key as fallback text to the
+  user. Added both keys, all five locales (the accept one confirmed live;
+  the "ended" one added proactively since the backend already emits it
+  and the same bug would otherwise resurface the moment anything calls
+  `POST /relationships/:id/end`, even though no "End coaching" UI exists
+  yet to trigger it from this stage).
+
+**Verified against the real local backend via curl, the full round
+trip**: A requests coaching from B → real dm+`training_request` message
+appears (`status: 'pending'`) → B accepts the relationship → A refetches
+messages and confirms `training.status` flips to `'accepted'` **and** a
+real `system` message with key `training_request_accepted` appears —
+exactly what `TrainingRequestBubble`/`SystemBubble` render, and exactly
+where the missing-translation bug above was actually caught (the fallback
+would have shown literally as the untranslated key).
 
 ## Deliverable 6 — Final verification
 

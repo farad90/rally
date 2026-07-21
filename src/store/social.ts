@@ -28,6 +28,12 @@ interface SocialState {
   follow: (targetUserId: string) => Promise<Follow>;
   unfollow: (followId: string) => Promise<void>;
   requestConnection: (targetUserId: string) => Promise<Relationship>;
+  /** Coach doc §5's "Request to train" — caller must be one of the two
+   *  parties (coaches recruit too); this app's coach-detail screen always
+   *  calls it as the student. Auto-provisions a dm + `training_request`
+   *  message server-side (`RelationshipsService.requestCoaching`, Stage 7
+   *  Phase 6) — nothing else to wire on this end. */
+  requestCoaching: (coachUserId: string, studentUserId: string) => Promise<Relationship>;
 }
 
 export const useSocialStore = create<SocialState>((set, get) => ({
@@ -72,5 +78,12 @@ export const useSocialStore = create<SocialState>((set, get) => ({
     });
     set((s) => ({ connections: [...s.connections, relationship] }));
     return relationship;
+  },
+
+  requestCoaching: async (coachUserId, studentUserId) => {
+    return apiFetch<Relationship>('/relationships/coaching', {
+      method: 'POST',
+      body: { coachUserId, studentUserId },
+    });
   },
 }));

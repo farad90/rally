@@ -6,8 +6,21 @@
  * on the existing profile screen — see FRONTEND-DONE.md.
  * Reserved fields (rating, reviewCount, availability, studentCountPublic)
  * are intentionally never rendered here.
+ *
+ * Stage 7.5 deliverable 5d: "Request to train" (Coach doc §5) now calls
+ * the real `POST /relationships/coaching` — genuinely new, no frontend UI
+ * for it existed anywhere before (BACKEND-PROGRESS.md's own Phase 6 note:
+ * "training_request is additive, no frontend UI for it yet"). The backend
+ * auto-provisions the dm + `training_request` message server-side, so a
+ * successful request just needs to open that conversation — refetches
+ * the conversation list and finds it by this coach's id.
+ *
+ * Same documented gap as "Contact" (deliverable 3): `COACHES` is still a
+ * mock array with no real backend id behind it, so both buttons will
+ * 404 against the real backend until a real coach directory/profile
+ * exists — that's Explore's own universal-search gap, not new here.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -18,13 +31,19 @@ import { color, radius, space } from '@/theme/tokens';
 import { fmtNum, LOCALES } from '@/i18n';
 import { LanguageCode } from '@/types/engine';
 import { useChatStore } from '@/store/chat';
+import { useAuthStore } from '@/store/auth';
+import { useSocialStore } from '@/store/social';
 
 export default function CoachDetail() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const myId = useAuthStore((s) => s.user?.id);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
+  const fetchConversations = useChatStore((s) => s.fetchConversations);
+  const requestCoaching = useSocialStore((s) => s.requestCoaching);
+  const [requesting, setRequesting] = useState(false);
   const coach = COACHES.find((c) => c.id === id);
 
   if (!coach) return null;
@@ -35,6 +54,21 @@ export default function CoachDetail() {
       router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
     } catch {
       // network/validation errors are already toasted by the api client
+    }
+  };
+
+  const onRequestTraining = async () => {
+    if (!myId || requesting) return;
+    setRequesting(true);
+    try {
+      await requestCoaching(coach.id, myId);
+      await fetchConversations();
+      const dm = useChatStore.getState().conversations.find((c) => c.type === 'dm' && c.opponentId === coach.id);
+      if (dm) router.push({ pathname: '/chat/[id]', params: { id: dm.id } });
+    } catch {
+      // network/validation errors are already toasted by the api client
+    } finally {
+      setRequesting(false);
     }
   };
 
@@ -89,8 +123,9 @@ export default function CoachDetail() {
         </View>
       ) : null}
 
-      <View style={{ marginTop: space.lg }}>
-        <Btn label={t('contact_btn')} kind="court" onPress={onContact} />
+      <View style={{ marginTop: space.lg, gap: space.sm }}>
+        <Btn label={requesting ? '…' : t('request_training_btn')} kind="court" onPress={requesting ? undefined : onRequestTraining} />
+        <Btn label={t('contact_btn')} kind="ghost" onPress={onContact} />
       </View>
     </ScrollView>
   );
