@@ -177,14 +177,16 @@ export function Card({ children, railColor }: { children: React.ReactNode; railC
   );
 }
 
-export function RoleChip({ kind }: { kind: 'player' | 'org' | 'club' }) {
+export function RoleChip({ kind }: { kind: 'player' | 'org' | 'club' | 'coach' }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const org = kind !== 'player';
+  const org = kind === 'org' || kind === 'club';
+  const coach = kind === 'coach';
+  const labelKey = kind === 'player' ? 'role_player' : kind === 'org' ? 'role_org' : kind === 'club' ? 'role_club' : 'role_coach';
   return (
-    <View style={[st2.role, org && st2.roleOrg]}>
-      <Text style={[st2.roleText, { fontFamily: f.bodyBold }, org && st2.roleTextOrg]}>
-        {t(kind === 'player' ? 'role_player' : kind === 'org' ? 'role_org' : 'role_club')}
+    <View style={[st2.role, org && st2.roleOrg, coach && st2.roleCoach]}>
+      <Text style={[st2.roleText, { fontFamily: f.bodyBold }, org && st2.roleTextOrg, coach && st2.roleTextCoach]}>
+        {t(labelKey)}
       </Text>
     </View>
   );
@@ -274,8 +276,10 @@ const st2 = StyleSheet.create({
     paddingVertical: 2.5, paddingHorizontal: 6, marginStart: 6, alignSelf: 'center',
   },
   roleOrg: { backgroundColor: color.amberSoft },
+  roleCoach: { backgroundColor: color.tealSoft },
   roleText: { fontSize: 9, color: color.court, textTransform: 'uppercase', letterSpacing: 0.6 },
   roleTextOrg: { color: color.amber },
+  roleTextCoach: { color: color.teal },
   ctx: {
     backgroundColor: color.courtSoft, borderRadius: radius.chip,
     paddingVertical: 5, paddingHorizontal: 10, maxWidth: 132,

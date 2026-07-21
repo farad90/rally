@@ -1,0 +1,115 @@
+/**
+ * Coach detail — the "coach facet" a Coaches search result / shelf card
+ * links to (docs/rally-coach-architecture-v2.1.md §2). This app has no
+ * generic other-person profile route yet (Me tab only renders your own
+ * profile), so this is a dedicated read-only view rather than a facet
+ * on the existing profile screen — see FRONTEND-DONE.md.
+ * Reserved fields (rating, reviewCount, availability, studentCountPublic)
+ * are intentionally never rendered here.
+ */
+import React from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { Avatar, Btn, RoleChip, useFonts2 } from '@/components/ui';
+import { COACHES, SPORT_CONFIGS } from '@/components/explore';
+import { color, radius, space } from '@/theme/tokens';
+import { fmtNum, LOCALES } from '@/i18n';
+import { LanguageCode } from '@/types/engine';
+import { useChatStore } from '@/store/chat';
+
+export default function CoachDetail() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
+  const coach = COACHES.find((c) => c.id === id);
+
+  if (!coach) return null;
+
+  const onContact = () => {
+    const conversationId = openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
+    router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+  };
+
+  return (
+    <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
+      <View style={s.handle} />
+
+      <View style={s.header}>
+        <Avatar initials={coach.initials} tone={coach.tone} size={72} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text numberOfLines={1} style={[s.name, { fontFamily: f.display }]}>{coach.name}</Text>
+            <RoleChip kind="coach" />
+          </View>
+          <Text style={[s.city, { fontFamily: f.body }]}>{coach.city}</Text>
+        </View>
+      </View>
+
+      <Text style={[s.bio, { fontFamily: f.body }]}>{coach.bio}</Text>
+
+      <Text style={[s.sectionLabel, { fontFamily: f.bodyBold }]}>{t('coaching_label')}</Text>
+      <View style={s.sportsRow}>
+        {coach.sportsCoached.map((sc) => (
+          <View key={sc.sport} style={s.sportChip}>
+            <Text style={[s.sportChipLabel, { fontFamily: f.bodyMed }]}>{t(SPORT_CONFIGS.find((c) => c.id === sc.sport)!.nameKey)}</Text>
+            <Text style={s.sportChipLevel}>{fmtNum(sc.level, { minimumFractionDigits: 1 })}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={s.metaRow}>
+        <View style={s.metaItem}>
+          <Feather name="award" size={13} color={color.ink2} />
+          <Text style={[s.metaText, { fontFamily: f.body }]}>{t('experience_years', { n: fmtNum(coach.experienceYears) })}</Text>
+        </View>
+        <View style={s.metaItem}>
+          <Feather name="globe" size={13} color={color.ink2} />
+          <Text style={[s.metaText, { fontFamily: f.body }]}>
+            {coach.languages.map((l) => LOCALES[l as LanguageCode].label).join(' · ')}
+          </Text>
+        </View>
+      </View>
+      <View style={s.metaItem}>
+        <Feather name="map-pin" size={13} color={color.ink2} />
+        <Text style={[s.metaText, { fontFamily: f.body }]}>{coach.venues.join(' · ')}</Text>
+      </View>
+
+      {coach.certificationOnFile ? (
+        <View style={s.certRow}>
+          <Feather name="check" size={13} color={color.court} />
+          <Text style={[s.certText, { fontFamily: f.bodyMed }]}>{t('certificate_on_file')}</Text>
+        </View>
+      ) : null}
+
+      <View style={{ marginTop: space.lg }}>
+        <Btn label={t('contact_btn')} kind="court" onPress={onContact} />
+      </View>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md },
+  name: { fontSize: 19, color: color.ink },
+  city: { fontSize: 13, color: color.ink2, marginTop: 2 },
+  bio: { fontSize: 13.5, color: color.ink, lineHeight: 20, marginBottom: space.md },
+  sectionLabel: { fontSize: 12, color: color.ink2, marginBottom: space.sm },
+  sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
+  sportChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    backgroundColor: color.courtSoft, borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 12,
+  },
+  sportChipLabel: { fontSize: 12.5, color: color.court },
+  sportChipLevel: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12, color: color.court },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, marginBottom: space.sm },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: space.sm },
+  metaText: { fontSize: 12.5, color: color.ink2 },
+  certRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.xs },
+  certText: { fontSize: 12.5, color: color.ink2 },
+});

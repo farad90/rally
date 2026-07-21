@@ -21,6 +21,10 @@ export const color = {
   amber: '#B97E17',
   amberSoft: '#F9F0DC',
   white: '#FFFFFF',
+  /** Coach role chip — teal family, distinct from amber organizer chips
+   *  (docs/rally-coach-architecture-v2.1.md §1). */
+  teal: '#0F7A72',
+  tealSoft: '#E1F2F0',
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
