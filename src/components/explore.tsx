@@ -17,12 +17,13 @@ import { COMPETITION } from '@/components/feed';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { currentLocale, fmtDate, fmtNum, LOCALES } from '@/i18n';
 import {
-  ClubSummary, CoachProfile, EventSummary, LanguageCode, PartnerRequest, SportConfig, SportId, VenueSummary,
+  CoachProfile, EventSummary, LanguageCode, PartnerRequest, SportConfig, SportId, VenueSummary,
 } from '@/types/engine';
 import {
   OPPONENTS, VENUES as CHAT_VENUES, findPerson, registerContacts, slotDate, useChatStore,
 } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
+import { useCommunityStore } from '@/store/community';
 
 /* ------------------------------------------------------------------ */
 /* Sport is configuration — CLAUDE.md v2 rule. Every filter/chip below   */
@@ -80,12 +81,6 @@ export const COACHES: CoachProfile[] = [
   },
 ];
 registerContacts(COACHES.map((c) => ({ id: c.id, name: c.name, initials: c.initials, tone: c.tone })));
-
-const CLUBS: ClubSummary[] = [
-  { id: 'cl1', name: 'Metro Tennis Club', city: 'Rotterdam', distanceKm: 4, sportIds: ['tennis'] },
-  { id: 'cl2', name: 'Bayview Padel Club', city: 'Rotterdam', distanceKm: 6, sportIds: ['padel'] },
-  { id: 'cl3', name: 'Downtown Pickleball Club', city: 'The Hague', distanceKm: 14, sportIds: ['pickleball'] },
-];
 
 const EVENTS: EventSummary[] = [
   { id: 'ev1', name: 'Sunset Padel Night', sport: 'padel', dayOffset: 3, hour: 17, venueName: 'Bayview Courts', distanceKm: 6 },
@@ -251,6 +246,8 @@ export function ExploreScreen() {
   const acceptApplicant = useChatStore((s) => s.acceptApplicant);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const myId = useAuthStore((s) => s.user?.id) ?? '';
+  const communityResults = useCommunityStore((s) => s.searchResults);
+  const searchCommunities = useCommunityStore((s) => s.searchCommunities);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 300);
@@ -262,6 +259,14 @@ export function ExploreScreen() {
     if (q.length < 2) return;
     setRecent((prev) => [q, ...prev.filter((r) => r.toLocaleLowerCase(tag) !== q.toLocaleLowerCase(tag))].slice(0, 5));
   }, [debounced, tag]);
+
+  // Real Clubs data (deliverable 5c) — fires on mount (empty query, zero-
+  // state suggestions) and again on every debounced query change. Every
+  // other section here stays a local mock filter; only Clubs has a real
+  // backend list to call.
+  useEffect(() => {
+    searchCommunities(debounced.trim() || undefined).catch(() => {});
+  }, [debounced, searchCommunities]);
 
   const distanceMax = DISTANCE_BUCKETS.find((b) => b.key === distanceFilter)!.max;
   const levelBand = LEVEL_BUCKETS.find((b) => b.key === levelFilter)!;
@@ -276,7 +281,7 @@ export function ExploreScreen() {
   const matchPlayers = PLAYERS.filter((p) => localeIncludes(p.name, q, tag));
   const matchCoaches = COACHES.filter((c) => localeIncludes(c.name, q, tag) || localeIncludes(c.bio, q, tag));
   const matchCompetitions = COMPETITIONS.filter((c) => localeIncludes(c.name, q, tag));
-  const matchClubs = CLUBS.filter((c) => localeIncludes(c.name, q, tag));
+  const matchClubs = communityResults; // already server-filtered by `search=` above
   const matchEvents = EVENTS.filter((e) => localeIncludes(e.name, q, tag));
   const matchVenues = VENUES.filter((v) => localeIncludes(v.name, q, tag));
   const matchPartners = partnerRequests.filter((r) => {
@@ -347,9 +352,10 @@ export function ExploreScreen() {
               subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === c.sport)!.nameKey)} · ${t(c.formatKey)}`}
               onPress={() => router.push('/competitions')} />
           ))}
-          {activeSection === 'clubs' && matchClubs.filter((c) => c.sportIds.some(matchesSport) && withinDistance(c.distanceKm)).map((c) => (
+          {activeSection === 'clubs' && matchClubs.filter((c) => c.sports.some(matchesSport)).map((c) => (
             <ResultRow key={c.id} icon="home" name={c.name}
-              subtitle={`${c.city} · ${fmtNum(c.distanceKm)} km`} />
+              subtitle={c.sports.map((sp) => t(`sport_${sp}`)).join(' · ')}
+              onPress={() => router.push({ pathname: '/community/[id]', params: { id: c.id } })} />
           ))}
           {activeSection === 'events' && matchEvents.filter((e) => matchesSport(e.sport) && withinDistance(e.distanceKm)).map((e) => (
             <ResultRow key={e.id} icon="calendar" name={e.name}
@@ -399,7 +405,9 @@ export function ExploreScreen() {
             </SearchSection>
             <SearchSection title={t('search_clubs')} count={matchClubs.length} onSeeAll={() => setActiveSection('clubs')}>
               {matchClubs.slice(0, 3).map((c) => (
-                <ResultRow key={c.id} icon="home" name={c.name} subtitle={`${c.city} · ${fmtNum(c.distanceKm)} km`} />
+                <ResultRow key={c.id} icon="home" name={c.name}
+                  subtitle={c.sports.map((sp) => t(`sport_${sp}`)).join(' · ')}
+                  onPress={() => router.push({ pathname: '/community/[id]', params: { id: c.id } })} />
               ))}
             </SearchSection>
             <SearchSection title={t('search_events')} count={matchEvents.length} onSeeAll={() => setActiveSection('events')}>
@@ -432,7 +440,7 @@ export function ExploreScreen() {
   const openRegistration = COMPETITIONS.filter((c) => c.id !== COMPETITION.id);
   const coachesNearby = COACHES.filter((c) => c.distanceKm <= COACH_RADIUS_KM);
   const suggestedPlayers = PLAYERS.slice(0, 4);
-  const suggestedClubs = CLUBS.slice(0, 2);
+  const suggestedClubs = communityResults.slice(0, 2);
 
   return (
     <View>
@@ -484,7 +492,9 @@ export function ExploreScreen() {
             subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === p.sport)!.nameKey)} · ${fmtNum(p.level, { minimumFractionDigits: 1 })}`} />
         ))}
         {suggestedClubs.map((c) => (
-          <ShelfCard key={c.id} icon="home" name={c.name} subtitle={`${c.city} · ${fmtNum(c.distanceKm)} km`} />
+          <ShelfCard key={c.id} icon="home" name={c.name}
+            subtitle={c.sports.map((sp) => t(`sport_${sp}`)).join(' · ')}
+            onPress={() => router.push({ pathname: '/community/[id]', params: { id: c.id } })} />
         ))}
       </Shelf>
     </View>

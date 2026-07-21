@@ -462,7 +462,39 @@ confirmed `bio`/`city`/`achievements` now present) → confirmed `GET
 exactly the shapes the screen cross-references. Follow's public-vs-
 private instant-active-vs-pending behavior was already verified in
 deliverable 4d's investigation.
-### 5c — Community page + Explore Clubs wiring
+### 5c — Community page + Explore Clubs wiring — DONE
+
+- `app/community/[id].tsx` (new): the other open follow-up carried
+  forward since AUTH-DONE.md ("still no Community/Membership screens
+  exist"). `src/store/community.ts` (new): same "no per-target lookup"
+  shape as `social.ts` — cross-references `GET /communities/:id/members`
+  at both `status=active` and `status=requested` to derive the caller's
+  own membership state (neither `GET /communities/:id` nor the join
+  response says "am I already a member"). Join button reflects the real
+  `joinPolicy` tri-state (open → instant/"Member", request_approval →
+  "Requested" until approved, invite_only → disabled); member list taps
+  through to deliverable 5b's profile route (the second real entry point
+  promised there).
+- Explore's Clubs section (`src/components/explore.tsx`) swaps the
+  3-item mock `CLUBS` array for `GET /communities?search=` — the one
+  section in this file that now calls a real endpoint (debounced query
+  effect, same shell everything else already had) while every other
+  Explore section stays local mock, unchanged, matching the plan's scope
+  (only Clubs was in scope, not full universal search). Subtitle changed
+  from `city · distanceKm` (real `Community` has neither field) to the
+  sports list; all three render sites (search-section preview, "see all"
+  filtered view, zero-state suggested shelf) now navigate to
+  `/community/[id]` on tap — previously the only Explore section with no
+  `onPress` at all.
+
+**Verified against the real local backend via curl, the exact cross-
+reference the page relies on**: created a `request_approval` community,
+joined from a second account (`status: 'requested'`, correctly absent
+from the `status=active` members query, correctly present in
+`status=requested`) — confirms the join/requested-vs-active distinction
+the screen's `isActive`/`isRequested` derivation depends on. The
+open-community instant-active path and `GET /communities` search/filter
+were already verified in deliverable 5a's testing.
 ### 5d — Coach training-request CTA
 
 ## Deliverable 6 — Final verification
