@@ -1,9 +1,15 @@
 import { Bot } from 'grammy';
 import { callApi, getUserSession, RallyApiError } from '../api-client';
 import { resolveLocaleFallback, t } from '../i18n';
+import { syncChatCommands } from '../commands';
 
 interface VerifyMemberResult {
   verified: boolean;
+}
+
+export interface StartReply {
+  text: string;
+  locale: string;
 }
 
 /**
@@ -23,13 +29,13 @@ export async function resolveStartReply(
   payload: string | undefined,
   telegramUserId: string,
   telegramLanguageCode: string | undefined,
-): Promise<string> {
+): Promise<StartReply> {
   const trimmed = payload?.trim();
   if (!trimmed || !trimmed.startsWith('join_')) {
-    // Deliverable 5 replaces this with the real per-chat-locale menu. No
-    // Rally session may exist yet, so this is the one place a Telegram-
-    // client-language guess stands in for the real user.locale.
-    return t('start_welcome', resolveLocaleFallback(telegramLanguageCode));
+    // No Rally session may exist yet, so this is one of the few places a
+    // Telegram-client-language guess stands in for the real user.locale.
+    const locale = resolveLocaleFallback(telegramLanguageCode);
+    return { text: t('start_welcome', locale), locale };
   }
 
   const communityId = trimmed.slice('join_'.length);
@@ -42,22 +48,27 @@ export async function resolveStartReply(
       `/communities/${communityId}/telegram/verify-member`,
       { method: 'POST', body: { telegramUserId }, accessToken: session.accessToken },
     );
-    return t(result.verified ? 'start_join_verified' : 'start_join_not_verified', locale);
+    return {
+      text: t(result.verified ? 'start_join_verified' : 'start_join_not_verified', locale),
+      locale,
+    };
   } catch (err) {
     if (err instanceof RallyApiError && err.status === 404) {
-      return t('start_not_linked', locale);
+      return { text: t('start_not_linked', locale), locale };
     }
-    return t('start_error', locale);
+    return { text: t('start_error', locale), locale };
   }
 }
 
 export function registerStartHandler(bot: Bot): void {
   bot.command('start', async (ctx) => {
-    const reply = await resolveStartReply(
+    const telegramUserId = String(ctx.from!.id);
+    const { text, locale } = await resolveStartReply(
       ctx.match,
-      String(ctx.from!.id),
+      telegramUserId,
       ctx.from?.language_code,
     );
-    await ctx.reply(reply);
+    await syncChatCommands(bot, telegramUserId, locale).catch(() => {});
+    await ctx.reply(text);
   });
 }

@@ -20,6 +20,7 @@ describe('processNotificationJob', () => {
     expect(mockedSendMessage).toHaveBeenCalledWith(
       'tg-1',
       expect.stringContaining('Forderung'),
+      expect.anything(),
     );
   });
 
@@ -33,6 +34,32 @@ describe('processNotificationJob', () => {
     expect(mockedSendMessage).toHaveBeenCalledWith(
       'tg-1',
       expect.stringContaining('open the app'),
+      expect.anything(),
     );
+  });
+
+  it('attaches an Accept/Decline keyboard for notif_challenge_received when a challengeId is present', async () => {
+    await processNotificationJob({
+      telegramUserId: 'tg-1',
+      templateKey: 'notif_challenge_received',
+      params: { challengeId: 'c1' },
+      locale: 'en',
+    });
+    const [, , opts] = mockedSendMessage.mock.calls[0];
+    expect(opts.reply_markup.inline_keyboard[0]).toEqual([
+      { text: '✅', callback_data: 'chal:accept:c1' },
+      { text: '❌', callback_data: 'chal:decline:c1' },
+    ]);
+  });
+
+  it('sends no keyboard for an informational-only templateKey', async () => {
+    await processNotificationJob({
+      telegramUserId: 'tg-1',
+      templateKey: 'notif_match_result_confirmed',
+      params: {},
+      locale: 'en',
+    });
+    const [, , opts] = mockedSendMessage.mock.calls[0];
+    expect(opts.reply_markup).toBeUndefined();
   });
 });

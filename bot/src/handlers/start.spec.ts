@@ -19,14 +19,14 @@ describe('resolveStartReply', () => {
 
   it('replies with the welcome message for a plain /start (no payload)', async () => {
     const reply = await resolveStartReply(undefined, 'tg1', 'fa');
-    expect(reply).toBe(t('start_welcome', 'fa'));
+    expect(reply.text).toBe(t('start_welcome', 'fa'));
     expect(mockedGetUserSession).not.toHaveBeenCalled();
   });
 
   it('tells an unlinked telegram user to link their account (404)', async () => {
     mockedGetUserSession.mockRejectedValue(new RallyApiError(404, 'not found'));
     const reply = await resolveStartReply('join_community-1', 'tg1', 'de');
-    expect(reply).toBe(t('start_not_linked', 'de'));
+    expect(reply.text).toBe(t('start_not_linked', 'de'));
     expect(mockedCallApi).not.toHaveBeenCalled();
   });
 
@@ -39,7 +39,7 @@ describe('resolveStartReply', () => {
     mockedCallApi.mockResolvedValue({ verified: true });
 
     const reply = await resolveStartReply('join_community-1', 'tg1', 'en');
-    expect(reply).toBe(t('start_join_verified', 'tr'));
+    expect(reply.text).toBe(t('start_join_verified', 'tr'));
     expect(mockedCallApi).toHaveBeenCalledWith(
       '/communities/community-1/telegram/verify-member',
       expect.objectContaining({
@@ -59,7 +59,7 @@ describe('resolveStartReply', () => {
     mockedCallApi.mockResolvedValue({ verified: false });
 
     const reply = await resolveStartReply('join_community-1', 'tg1', 'en');
-    expect(reply).toBe(t('start_join_not_verified', 'en'));
+    expect(reply.text).toBe(t('start_join_not_verified', 'en'));
   });
 
   it('falls back to a generic error on any other failure', async () => {
@@ -71,6 +71,6 @@ describe('resolveStartReply', () => {
     mockedCallApi.mockRejectedValue(new Error('boom'));
 
     const reply = await resolveStartReply('join_community-1', 'tg1', 'en');
-    expect(reply).toBe(t('start_error', 'ar'));
+    expect(reply.text).toBe(t('start_error', 'ar'));
   });
 });

@@ -1,3 +1,4 @@
+import { InlineKeyboard } from 'grammy';
 import { Worker } from 'bullmq';
 import { bot } from './bot';
 import { config } from './config';
@@ -17,6 +18,34 @@ export interface TelegramNotificationJob {
 }
 
 /**
+ * Stage 8 deliverable 5 — structured-message keyboards on notification
+ * DMs (Accept/Decline), calling the exact same endpoints the mobile
+ * app's chat/Alerts screens already call
+ * (actions.ts's resolveChallengeResponse/resolveRelationshipResponse via
+ * callback query) — no parallel bot-side business logic. Only the
+ * templateKeys with both a real actionable endpoint AND the id already
+ * present in `params` get a keyboard; everything else (challenge
+ * accepted, match result confirmed, membership approved) is informational
+ * only, since there's nothing left to do about it from a DM.
+ */
+function keyboardFor(templateKey: string, params: Record<string, unknown>): InlineKeyboard | undefined {
+  if (templateKey === 'notif_challenge_received' && typeof params.challengeId === 'string') {
+    return new InlineKeyboard()
+      .text('✅', `chal:accept:${params.challengeId}`)
+      .text('❌', `chal:decline:${params.challengeId}`);
+  }
+  if (
+    (templateKey === 'notif_connection_request' || templateKey === 'notif_training_request') &&
+    typeof params.relationshipId === 'string'
+  ) {
+    return new InlineKeyboard()
+      .text('✅', `rel:accept:${params.relationshipId}`)
+      .text('❌', `rel:decline:${params.relationshipId}`);
+  }
+  return undefined;
+}
+
+/**
  * Stage 8 deliverable 4 — the bot half of real Telegram notification
  * delivery. The backend enqueues (api/src/notifications/
  * real-telegram-notifier.ts); this drains the queue and does the one
@@ -30,7 +59,10 @@ export async function processNotificationJob(
   data: TelegramNotificationJob,
 ): Promise<void> {
   const text = renderNotification(data.templateKey, data.locale);
-  await bot.api.sendMessage(data.telegramUserId, text);
+  const keyboard = keyboardFor(data.templateKey, data.params);
+  await bot.api.sendMessage(data.telegramUserId, text, {
+    reply_markup: keyboard,
+  });
 }
 
 export function startNotificationWorker(): Worker<TelegramNotificationJob> {

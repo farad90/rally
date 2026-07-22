@@ -236,7 +236,79 @@ See CLAUDE.md for the full brief. Update after every commit.
 
 ## Deliverable 5 — native bot menu
 
-Not started.
+- **Backend addition (narrow, justified)**: `GET /stages/:id/leave-balance
+  ?entryId=` (`api/src/competitions/challenges/challenges.service.ts`'s
+  new `getLeaveBalance()`, controller route added). Only the write side
+  (`POST /stages/:id/leaves`) existed before — the bot's leave toggle
+  needs the real remaining-days balance and whether the entry is
+  currently on leave, and computing that bot-side would mean
+  re-deriving the same day-counting logic the write path already
+  enforces (business-logic duplication). 3 new e2e tests
+  (`api/test/leave-balance.e2e-spec.ts`).
+- `bot/src/handlers/help.ts` — `/help`, static per-locale command list.
+- `bot/src/handlers/needs.ts` — `/needs`: flat, cross-community list from
+  real `GET /me/challenges?status=pending` (incoming only) — deliberately
+  no community picker (v2.2 §13.4: a single urgent triage list).
+- `bot/src/handlers/competitions.ts` — `/competitions`: community-first
+  (a real inline-keyboard picker via `GET /communities/:id` names, only
+  shown when the caller's competitions span more than one community —
+  skipped for 0 or 1), then the real per-ladder state machine (v2.2
+  §13.3): need-to-respond / waiting-on-opponent (from `GET
+  /me/challenges`) → need-to-schedule / need-to-report (from the real
+  `Fixture.status`/`result` already in `GET /competitions/:id`) →
+  free-to-challenge (names resolved from the real `GET /stages/:id/
+  challengeable`, informational only — issuing a challenge via bot
+  buttons is "richer" interaction v2.2 §3 explicitly routes to the Mini
+  App instead). Plus the 🏖 leave toggle (declares a real 7-day leave via
+  `POST /stages/:id/leaves` when the real leave-balance allows it; shows
+  "on leave until" with no button when already active — ending a leave
+  early has no backend endpoint at all, a real documented gap, not
+  something faked).
+- `bot/src/handlers/actions.ts` + `notification-worker.ts` extended —
+  structured-message keyboards (deliverable 4's Telegram DMs) now carry
+  real Accept/Decline buttons for the 3 templateKeys with both a real
+  actionable endpoint and the id already in `params`:
+  `notif_challenge_received` (`POST /challenges/:id/respond`),
+  `notif_connection_request`/`notif_training_request` (`POST
+  /relationships/:id/accept|decline`). Calls the exact same endpoints the
+  app's chat/Alerts already call — no parallel bot-side business logic.
+  **Real gap found, not silently faked**: "schedule Accept/Propose-
+  another" and "score Confirm/Dispute" keyboards have no real trigger —
+  no `notify()` call site exists for `schedule_proposal`/`score_submission`
+  (those are chat messages, not NotificationEvents); building them would
+  mean inventing a new notification trigger outside this deliverable's
+  scope. Documented for BOT-DONE.md rather than fabricated.
+- `bot/src/commands.ts` — real per-chat command menus via Telegram's
+  `setMyCommands` with a `{type:'chat', chat_id}` scope: labels render in
+  the real `user.locale` (v2.2 §13.2's "not Telegram's client language"),
+  re-synced (cheaply, cached per chat) every time a command handler
+  resolves a session — "re-set on every language change" falls out for
+  free rather than needing a separate trigger.
+- `bot/src/action-store.ts` — Telegram's 64-byte `callback_data` limit
+  can't carry two UUIDs (stageId+entryId for the leave toggle); a
+  short-lived in-process correlation map avoids inventing a compact id
+  encoding. Single-id callbacks (community picker, challenge/relationship
+  accept-decline) encode directly, no store needed.
+- **Real bug caught by a unit test, not shipped**: `InlineKeyboard()`
+  starts with `inline_keyboard: [[]]` (one empty row) in grammY, so the
+  `keyboard.inline_keyboard.length ? keyboard : undefined` check at both
+  reply sites always treated an empty keyboard as non-empty. Fixed to
+  `.some((row) => row.length > 0)`.
+- Tests: 33/33 bot unit (7 suites) covering every new handler's branches
+  (community picker shown/skipped, all 5 ladder states, leave
+  active/available, 404/error fallbacks, all 3 structured-keyboard
+  actions). 73/73 api unit, 73/73 api e2e, typecheck clean everywhere.
+- **Live-tested end to end**: linked a fresh Rally account to the real
+  Telegram test user, created a real 2-entry ladder, had the second
+  account issue a real challenge (reaching up, matching the established
+  ladder-reach test pattern). The user received the real challenge
+  notification DM **with the ✅/❌ buttons**, tapped ✅, and `GET
+  /me/challenges?status=accepted` confirmed the real challenge flipped to
+  `accepted` — the button call genuinely round-tripped through
+  `POST /challenges/:id/respond`. `/competitions` correctly showed the
+  ladder (single community bucket, no picker), `/needs` and `/help` both
+  confirmed working. No errors in bot logs. Test data cleaned up
+  afterward.
 
 ## Deliverable 6 — Mini App
 

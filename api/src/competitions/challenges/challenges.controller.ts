@@ -70,4 +70,13 @@ export class ChallengesController {
       new Date(dto.endDate),
     );
   }
+
+  @Get('stages/:stageId/leave-balance')
+  getLeaveBalance(
+    @Param('stageId') stageId: string,
+    @CurrentUser() user: RequestUser,
+    @Query('entryId') entryId: string,
+  ) {
+    return this.challenges.getLeaveBalance(stageId, user.userId, entryId);
+  }
 }

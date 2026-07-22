@@ -412,6 +412,42 @@ export class ChallengesService {
   }
 
   /**
+   * Stage 8 deliverable 5 — the bot's 🏖 leave toggle needs to know the
+   * entry's real remaining `leaveDaysPerCycle` balance and whether it's
+   * currently on leave right now. No endpoint exposed either before this
+   * (only the write side, `declareLeave`, existed) — computing this
+   * bot-side would mean re-deriving the same day-counting logic the
+   * write path already enforces, which is exactly the kind of business-
+   * logic duplication CLAUDE.md rules out. Narrow, read-only addition.
+   */
+  async getLeaveBalance(stageId: string, userId: string, entryId: string) {
+    const { rules } = await this.loadStageAndRules(stageId);
+    await this.assertMember(entryId, userId);
+
+    const existing = await this.prisma.ladderLeave.findMany({
+      where: { stageId, entryId },
+    });
+    const daysUsed = existing.reduce(
+      (sum, l) =>
+        sum + (l.endDate.getTime() - l.startDate.getTime()) / 86_400_000,
+      0,
+    );
+    const now = new Date();
+    const activeLeave = existing.find(
+      (l) => l.startDate <= now && l.endDate >= now,
+    );
+
+    return {
+      leaveDaysPerCycle: rules.leaveDaysPerCycle,
+      daysUsed,
+      daysRemaining: Math.max(0, rules.leaveDaysPerCycle - daysUsed),
+      activeLeave: activeLeave
+        ? { startDate: activeLeave.startDate, endDate: activeLeave.endDate }
+        : null,
+    };
+  }
+
+  /**
    * v2.3 §2.4 `declinePenalty` — counts declines AND auto-expiries (a
    * silent non-response is the most obvious way to duck a challenge, so it
    * counts the same as an explicit decline toward the penalty threshold;

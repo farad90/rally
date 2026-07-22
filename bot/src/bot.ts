@@ -1,6 +1,10 @@
 import { Bot } from 'grammy';
 import { config } from './config';
 import { registerStartHandler } from './handlers/start';
+import { registerHelpHandler } from './handlers/help';
+import { registerCompetitionsHandler } from './handlers/competitions';
+import { registerNeedsHandler } from './handlers/needs';
+import { registerActionHandlers } from './handlers/actions';
 
 /**
  * Stage 8 deliverable 2 — bot service skeleton. Long-polling for local dev
@@ -26,9 +30,16 @@ bot.command('ping', async (ctx) => {
 });
 
 // Deliverable 3 — /start join_<communityId> (membership bridge) + a plain
-// /start fallback. Deliverable 5 extends the fallback into the real
-// per-chat-locale menu (/competitions, /needs, /help).
+// /start fallback.
 registerStartHandler(bot);
+
+// Deliverable 5 — the real per-chat-locale menu (v2.2 §13.2-§13.4):
+// /competitions, /needs, /help, plus the Accept/Decline callback handlers
+// notification-worker.ts's structured-message keyboards call into.
+registerHelpHandler(bot);
+registerCompetitionsHandler(bot);
+registerNeedsHandler(bot);
+registerActionHandlers(bot);
 
 export async function startBot(): Promise<void> {
   await bot.init();
