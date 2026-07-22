@@ -1,5 +1,12 @@
 import { plainToInstance } from 'class-transformer';
-import { IsInt, IsString, Max, Min, validateSync } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  validateSync,
+} from 'class-validator';
 
 class EnvVars {
   @IsString()
@@ -27,6 +34,15 @@ class EnvVars {
 
   @IsString()
   TELEGRAM_BOT_TOKEN!: string;
+
+  // Stage 8 — shared secret the bot service presents to prove it's the
+  // trusted bot backend (not any public caller) when bridging a Telegram
+  // user id to a real Rally session (POST /auth/telegram/bot-session).
+  // Optional so existing .env files without it still validate; the
+  // endpoint itself 503s if it's unset rather than accepting no secret.
+  @IsOptional()
+  @IsString()
+  BOT_SERVICE_TOKEN?: string;
 
   @IsInt()
   @Min(1)

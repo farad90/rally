@@ -1,0 +1,116 @@
+# BOT-PROGRESS.md — Stage 8 (Telegram Bot/Mini App)
+
+Tracks phase-by-phase progress so this can resume cleanly across sessions.
+See CLAUDE.md for the full brief. Update after every commit.
+
+## Pre-flight
+
+- Read `BACKEND-DONE.md`, `WIRING-PROGRESS.md`, `APP-BACKEND-WIRED.md` in
+  full, plus `docs/rally-telegram-architecture-v2.2.md` §3/§13.
+- Verified backend + app still run against each other: `docker compose up
+  -d` (already running), `npx prisma migrate deploy` (no pending
+  migrations), `npm test` 58/58, `npm run test:e2e` 57/57, `npm run
+  typecheck` clean (frontend), `npx expo-doctor` 17/18 (1 network-fetch
+  check fails in this sandbox — pre-existing environment restriction, not a
+  code issue).
+- **Found at session start**: two uncommitted loose ends predating this
+  stage — `app/_layout.tsx` had a leftover `TEMP-TEST-BYPASS` debug hack
+  (already reverted by the time I checked, no diff remained) and
+  CLAUDE.md + the three v2.2/v2.3/v2.4 docs were modified/untracked but
+  legitimate. Committed as a docs-update prerequisite (see git log) before
+  starting deliverable 1.
+- **Concurrent session encountered mid-deliverable-1**: another session
+  was actively editing `api/src/auth/{auth.controller,auth.service,otp
+  .service}.ts` and several e2e specs (changing `POST /auth/otp/request`
+  from 204 to 200 + `{devCode}` in the body) plus mobile auth screens,
+  live, while this session was working. Confirmed with the user this was
+  expected/another active session — paused touching anything
+  auth-adjacent, held commits until it settled (it committed cleanly as
+  "Fix login: surface OTP dev code" + "Fix back navigation in pre-auth
+  flow"), and re-verified my own new files against the updated contract
+  before proceeding. No conflicts; 68/68 e2e green after.
+
+## Deliverable 1 — backend: GET /users/search, GET /venues/:id/availability
+
+- `api/src/users/users.service.ts` — `search(q?, role?)`: name substring
+  match (case-insensitive) + optional `RoleType` filter, capped at 20,
+  same shape/pattern as `CommunitiesService.list()`. `GET /users/search` on
+  `UsersController` (JWT-guarded, matching the controller's existing
+  class-level guard). Not a general search feature — just enough to
+  resolve a name to a user id for the Mini App's pickers (deliverable 6).
+- **No `Venue` entity exists anywhere in the schema** (confirmed by reading
+  the full `schema.prisma` — `Fixture.venueId`/`court` are free UGC
+  strings, matching the frontend's local `VENUES` mock ids). Built the
+  "or equivalent" the brief allowed for: `api/src/venues/` (new module) —
+  `GET /venues/:venueId/availability?date=` reads real busy slots straight
+  off `Fixture` rows (`scheduledAt`/`venueId`/`court`, status
+  `scheduled`/`played`) for that venueId + calendar day. Public (no auth —
+  same posture as `GET /communities`), read-only, single-day scope.
+- Wired into the app now (not deferred to deliverable 6, per the brief):
+  `app/challenge/schedule.tsx` fetches availability for the selected
+  venue+day and blocks Confirm with the existing `schedule_conflict` i18n
+  string if the picked hour+court is already busy — real data instead of
+  the dropped `hasConflict`/`BUSY_SLOTS` mock.
+- Tests: `api/test/user-search.e2e-spec.ts` (4 cases — auth required, name
+  match, role filter, invalid role → 400), `api/test/
+  venue-availability.e2e-spec.ts` (3 cases — public, invalid date → 400,
+  real busy-slot read against a real Fixture row). `npx tsc --noEmit -p
+  tsconfig.build.json` clean.
+
+## Deliverable 2 — bot service skeleton + auth bridge
+
+- `bot/` at the repo root (sibling of `api/`): grammY (locked), TypeScript,
+  long-polling for local dev (`bot.start()`; webhook mode noted in
+  `bot/README.md` as a one-line production change, not built now).
+  `bot/src/config.ts` (env), `bot/src/api-client.ts` (thin fetch wrapper —
+  `callApi`/`callApiAsUser`, mirrors `src/api/client.ts`'s shape),
+  `bot/src/bot.ts` (Bot instance + error handler + a `/ping` health-check
+  standing in for deliverable 5's real `/start`), `bot/src/index.ts`
+  (entrypoint + SIGINT/SIGTERM shutdown).
+- **Real gap found and closed, not stubbed**: every bot flow that acts "as"
+  a specific Telegram user (Accept/Decline, `/competitions`, `/needs`, the
+  membership-bridge deep link) needs a real Rally JWT for that user. A
+  Telegram Bot API update's `ctx.from.id` is already authentic (grammY/
+  Telegram's own polling/webhook channel guarantees it, unlike the Mini
+  App's `initData` which needs its own HMAC check) — what was missing was
+  a bridge from "this Telegram user id" to "a real JWT." Added
+  `POST /auth/telegram/bot-session` (`api/src/auth/bot-session.controller
+  .ts`, new file — did not modify `auth.controller.ts`/`auth.service.ts`
+  to avoid the concurrent session's active edits there), gated by a
+  shared-secret `BotServiceTokenGuard` (`X-Bot-Service-Token` header
+  matched against `BOT_SERVICE_TOKEN`, new **optional** env var so
+  existing `.env` files without it still validate). Reuses the existing
+  `SessionService.issue()` — no new JWT logic. `bot/src/api-client.ts`'s
+  `getUserSession()` calls this, with a short in-memory cache (5 min, well
+  under the 15m access-TTL) so a burst of button taps doesn't create a new
+  `Session` row per tap.
+- Tests: `api/test/bot-session.e2e-spec.ts` (4 cases — no token → 401,
+  wrong token → 401, unlinked telegram id → 404, real linked user → mints
+  a working session, verified by calling `GET /me` with the minted token).
+- **Not yet live-tested against a real bot token** — the user will supply
+  a BotFather token when we reach deliverable 3/5's live-test steps, per
+  the plan agreed at the start of this phase. `npm install` in `bot/`
+  completed clean; `npx tsc --noEmit` clean on both `bot/` and `api/`;
+  `npm run test:e2e` 68/68 (11 suites) after registering `VenuesModule` in
+  `AppModule` (caught missing from the deliverable 1 commit, fixed in a
+  follow-up commit).
+
+## Deliverable 3 — real TelegramVerifier (membership bridge)
+
+Not started.
+
+## Deliverable 4 — real TelegramNotifier via BullMQ
+
+Not started.
+
+## Deliverable 5 — native bot menu
+
+Not started.
+
+## Deliverable 6 — Mini App
+
+Not started.
+
+## Deliverable 7 — BOT-DONE.md + final verification
+
+Not started.
