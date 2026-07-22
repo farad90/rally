@@ -71,8 +71,23 @@ export default function RootLayout() {
         <Stack.Screen name="otp" />
         <Stack.Screen name="telegram-connect" />
 
+        {/* app/(auth)/ has no _layout.tsx of its own on purpose: a route
+            group with its own nested Stack is a SEPARATE navigator from
+            this root one, and pushing between two navigators (e.g. this
+            group <-> the top-level identifier/otp screens above, which
+            every signup/login step passes through) breaks the back stack —
+            Android's hardware back and StepHeader's chevron can skip
+            screens or dead-end (documented Expo Router limitation:
+            expo/expo#33576, #35140, #24691). Listing each screen here
+            individually instead flattens them into this single root Stack,
+            so the whole pre-auth flow (index -> identifier -> otp ->
+            profile-setup -> terms) shares one real back stack. */}
         <Stack.Protected guard={showAuth}>
-          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(auth)/index" />
+          <Stack.Screen name="(auth)/login" />
+          <Stack.Screen name="(auth)/forgot-password" />
+          <Stack.Screen name="(auth)/profile-setup" />
+          <Stack.Screen name="(auth)/terms" />
         </Stack.Protected>
 
         <Stack.Protected guard={showOnboarding}>
