@@ -4,12 +4,20 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { TelegramVerifier, StubTelegramVerifier } from '../src/communities/telegram-verifier';
 
 /**
  * Phase 4 e2e coverage: Community + Membership join policies and the
- * Telegram bridge stub, Relationship (coaching + connection) lifecycle,
- * Follow (public vs. private target), and the two-tier profile visibility
- * rule (v2.3 §1.3).
+ * Telegram bridge endpoint's shape/auth, Relationship (coaching +
+ * connection) lifecycle, Follow (public vs. private target), and the
+ * two-tier profile visibility rule (v2.3 §1.3).
+ *
+ * Overrides the real TelegramVerifier (Stage 8 deliverable 3 — a genuine
+ * `getChatMember` Bot API call) with the deterministic stub here: this
+ * suite tests the verify-member endpoint's plumbing/auth against fake
+ * group/user ids, not live Telegram connectivity — that's covered by the
+ * real verifier's own unit tests (real-telegram-verifier.spec.ts) and the
+ * manual live test against a real bot/group (BOT-PROGRESS.md).
  */
 describe('Social graph (e2e)', () => {
   let app: INestApplication<App>;
@@ -19,7 +27,10 @@ describe('Social graph (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(TelegramVerifier)
+      .useClass(StubTelegramVerifier)
+      .compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
       new ValidationPipe({
@@ -176,8 +187,9 @@ describe('Social graph (e2e)', () => {
         .set('Authorization', `Bearer ${outsider.token}`)
         .send({ telegramUserId: 'tg_user_1' })
         .expect(201);
-      // StubTelegramVerifier always returns false until Stage 8 — verify
-      // the endpoint shape works and correctly does NOT grant membership.
+      // This suite overrides TelegramVerifier with the stub (always
+      // false) — verifies the endpoint's shape/auth and correctly does
+      // NOT grant membership, not real Telegram connectivity.
       expect(result.body.verified).toBe(false);
 
       const members = await request(server())

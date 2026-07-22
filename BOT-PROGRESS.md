@@ -97,7 +97,52 @@ See CLAUDE.md for the full brief. Update after every commit.
 
 ## Deliverable 3 — real TelegramVerifier (membership bridge)
 
-Not started.
+- `api/src/communities/real-telegram-verifier.ts`: calls the Bot API's
+  `getChatMember` directly (needs the same `TELEGRAM_BOT_TOKEN` the bot
+  service uses — the bot must actually be a member of the group to query
+  it). Never throws on ambiguous/failed lookups (bad token, bot not in the
+  group, unknown ids) — every failure resolves to `false`, matching
+  `StubTelegramVerifier`'s safe-by-default posture, since granting
+  membership is a one-way door (overrides `joinPolicy` entirely, including
+  invite-only). Handles all six `getChatMember` statuses, including
+  `restricted`'s `is_member` flag. Swapped into
+  `CommunitiesModule`'s provider binding — only that one line changed, per
+  the interface's whole design intent.
+- `api/test/social.e2e-spec.ts`'s existing Telegram-bridge test now
+  overrides `TelegramVerifier` back to the stub for that suite — it tests
+  the endpoint's shape/auth against fake ids, not live Telegram
+  connectivity (that's `real-telegram-verifier.spec.ts`'s job, plus the
+  manual live test below). Updated its stale "until Stage 8" comment.
+- `bot/src/handlers/start.ts`: `/start join_<communityId>` (the deep-link
+  payload from the community's pinned group message) resolves the acting
+  Telegram user's Rally session, calls the real verify-member endpoint,
+  and replies with the result — all decision-making stays backend-side.
+  Split into a pure `resolveStartReply()` + a thin grammY-wiring
+  `registerStartHandler()` so the branching (unlinked account → 404 →
+  link-first message; verified/not-verified; generic error) is
+  unit-testable without a live grammY Context.
+- **Found while wiring, not assumed upfront**: CLAUDE.md's i18n hard rule
+  ("zero hardcoded strings, ever... Bot-native strings included") applies
+  to the bot service too, not just the mobile app. Built `bot/src/i18n.ts`
+  — a small standalone locale table (the bot is a separate Node process,
+  can't import `src/i18n/index.ts`) covering the 5 strings this deliverable
+  needs, all five locales. Replies render in the acting user's real
+  `user.locale` once a Rally session resolves; only the pre-link "you're
+  not linked yet" message and the plain `/start` fallback (no Rally
+  session to read a real locale from yet) fall back to a best-effort guess
+  from Telegram's `language_code`.
+- Tests: `real-telegram-verifier.spec.ts` (9 cases — all 6 `getChatMember`
+  statuses incl. `restricted`'s `is_member` branch, not-ok response,
+  request failure), `bot/src/i18n.spec.ts` (every key × every locale
+  renders non-empty, unsupported-locale fallback), `bot/src/handlers/
+  start.spec.ts` (5 cases covering the full branch set). `npm test` 67/67
+  (api), `npm run test:e2e` 68/68 (api), `npm test` 9/9 (bot), typecheck
+  clean on both.
+- **Not yet live-tested against a real bot/group** — this is the point in
+  the plan where the user supplies a BotFather token and a throwaway
+  Telegram group to verify end-to-end (bot added to the group, a real
+  account linking Telegram, tapping the deep link, confirming the
+  Membership flips to `active`). Pending.
 
 ## Deliverable 4 — real TelegramNotifier via BullMQ
 

@@ -1,0 +1,33 @@
+import { resolveLocaleFallback, SUPPORTED_LOCALES, t } from './i18n';
+
+describe('bot i18n', () => {
+  it('renders every key in every supported locale (no missing translations)', () => {
+    const keys = [
+      'start_welcome',
+      'start_join_verified',
+      'start_join_not_verified',
+      'start_not_linked',
+      'start_error',
+    ] as const;
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const key of keys) {
+        expect(t(key, locale)).toEqual(expect.any(String));
+        expect(t(key, locale).length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('falls back to English for an unsupported locale', () => {
+    expect(t('start_welcome', 'xx')).toBe(t('start_welcome', 'en'));
+  });
+
+  it('resolves a supported Telegram language_code', () => {
+    expect(resolveLocaleFallback('fa')).toBe('fa');
+    expect(resolveLocaleFallback('de-DE')).toBe('de');
+  });
+
+  it('falls back to English for an unrecognized/missing language_code', () => {
+    expect(resolveLocaleFallback('xx')).toBe('en');
+    expect(resolveLocaleFallback(undefined)).toBe('en');
+  });
+});

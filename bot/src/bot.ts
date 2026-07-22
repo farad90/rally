@@ -1,5 +1,6 @@
 import { Bot } from 'grammy';
 import { config } from './config';
+import { registerStartHandler } from './handlers/start';
 
 /**
  * Stage 8 deliverable 2 — bot service skeleton. Long-polling for local dev
@@ -19,11 +20,15 @@ bot.catch((err) => {
 });
 
 // Skeleton health-check — proves the wiring works end to end once a real
-// token is supplied. Deliverable 5 replaces this with the real /start
-// (per-chat-locale, join_<communityId> deep-link handling, etc).
+// token is supplied.
 bot.command('ping', async (ctx) => {
   await ctx.reply('pong — Rally bot is running.');
 });
+
+// Deliverable 3 — /start join_<communityId> (membership bridge) + a plain
+// /start fallback. Deliverable 5 extends the fallback into the real
+// per-chat-locale menu (/competitions, /needs, /help).
+registerStartHandler(bot);
 
 export async function startBot(): Promise<void> {
   await bot.init();
