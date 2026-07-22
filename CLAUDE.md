@@ -1,59 +1,178 @@
-# CLAUDE.md — Rally (v2 architecture)
+# CLAUDE.md — Rally
 
-Rally is a global social + competitive platform for racket sports (tennis, padel, pickleball). This repo is the mobile app. **Architecture is v2 — Competition-Engine-centered.** Read `docs/rally-ux-ui-system-v2.md` (authoritative), `docs/rally-ux-ui-system.md` (v1 — still valid for design language, card anatomy, states), and `docs/rally-i18n-architecture.md`.
+Rally is a global social + competitive platform for racket sports (tennis, padel, pickleball): "Strava + Facebook + LinkedIn + tournament engine." Architecture is **v2, Competition-Engine-centered**, with four addenda layered on top (Coach, Telegram, Social Graph/Ladder Rules, Tournament/League Rules). This file is the single source of truth for conventions; the five docs in `docs/` are the source of truth for _why_.
 
-## Current state
+**Read before working on anything:**
+`docs/rally-ux-ui-system-v2.md` · `docs/rally-coach-architecture-v2.1.md` · `docs/rally-telegram-architecture-v2.2.md` · `docs/rally-social-graph-and-ladder-rules-v2.3.md` · `docs/rally-tournament-league-rules-v2.4.md` · `docs/rally-i18n-architecture.md` (if present — i18n engine details) · `FRONTEND-DONE.md` / `AUTH-DONE.md` / `BACKEND-DONE.md` (as they appear — binding contracts between stages).
 
-- Expo SDK 54 · React Native 0.81 · React 19 · Expo Router v6 · TypeScript
-- Stage 1 done: five-tab shell, design tokens, i18n (en/fa/ar/tr/de), language switcher
-- Stage 2 done: Home feed, all 8 card types on mock data
-- **Next: v2 migration, then Stage 3** (see roadmap)
+---
 
-## First session checklist
+## Current build state
 
-1. `npm install` → `npx expo install --fix` (never `--force` / `--legacy-peer-deps`)
-2. `npx expo-doctor` and `npm run typecheck` — fix everything
-3. Commit aligned lockfile before feature work
+| Stage        | Scope                                                                                              | Status                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1            | Expo skeleton, 5 tabs, design tokens, i18n (en/fa/ar/tr/de), language switcher                     | Done                                                                                   |
+| 2            | Home feed, all 8 card types on mock data                                                           | Done                                                                                   |
+| v2 migration | Routes/tabs/TopBar/i18n keys updated Ladders→Competitions, Discover→Explore                        | Done                                                                                   |
+| 3            | Competitions (action-first), Alerts, Me (facet switcher)                                           | Done                                                                                   |
+| 4            | Messages, structured messages, challenge→schedule→report flow, Zustand store                       | Done                                                                                   |
+| 5            | Explore (universal search + zero-state shelves + Partner Finder)                                   | Done                                                                                   |
+| 6            | Auth, Onboarding, Settings                                                                         | Prompt delivered — **verify actual completion against the repo before building on it** |
+| 7            | NestJS backend (schema, auth, Competition Engine, social graph, Activity Engine, chat)             | Done — all 6 phases; see `BACKEND-DONE.md`                                             |
+| 8            | Telegram: Mini App wiring, slimmed native bot (grammY), card rasterization, PDF charter generation | Designed (docs + JSX mockups) — not built                                              |
+| 9            | Admin Web Panel v1                                                                                 | Scoped only (Telegram doc §9) — not built                                              |
 
-## v2 migration (do BEFORE Stage 3, one session)
+If this table conflicts with the actual repo state, **trust the repo** and update this table accordingly before proceeding.
 
-1. Rename routes: `(tabs)/ladders.tsx` → `(tabs)/competitions.tsx`; `(tabs)/discover.tsx` → `(tabs)/explore.tsx`. Tab order: Home · Alerts · Competitions · Explore · Me.
-2. i18n: add `tab_competitions`, `tab_explore` to ALL five locales (en/fa/ar/tr/de). fa: مسابقات / اکسپلور → use «مسابقات» and «کاوش». de: Wettbewerbe / Entdecken. tr: Yarışmalar / Keşfet. ar: المسابقات / استكشاف. Remove old keys only after nothing references them.
-3. `TopBar` in `src/components/ui.tsx`: layout becomes **Avatar — wordmark — Messages**. Avatar button → Account-sheet stub (role switcher placeholder). Bell → `message-circle` icon with unread badge → `/messages` modal stub. Delete the scope pill (feed chips already cover scoping).
-4. `feed.tsx`: replace the `LADDER` string constant with `const COMPETITION = { id: 'c1', name: 'Metro Singles Ladder', type: 'ladder' }` and reference `.name` — no visual change.
+---
 
-## Hard conventions (unchanged from v1 — do not violate)
+## First session / environment checklist
 
-- **Frontend-first.** Backend is Stage 6. All earlier stages run on mock data.
-- **Append, don't scatter.** Tokens → `src/theme/tokens.ts`. Strings → `src/i18n/index.ts`. Shared primitives → `src/components/ui.tsx`. One file per domain (`competition.tsx`, `chat.tsx`), never per component. Never change existing keys/exports when splitting a grown file.
-- **Zero hardcoded user-visible strings.** Everything via `t('key')`; every new key added to ALL FIVE locales in the same commit (best-effort translation + `// REVIEW` if unsure). Numbers/dates/relative times only via `fmtNum` / `fmtDate` / `fmtRel` from `@/i18n`.
-- **UGC is never localized** (names of players, clubs, competitions; poll questions; announcements).
-- **RTL:** logical props only (`marginStart/End`, `start`/`end`, `borderStartWidth`); never `left/right`; RN has no `margin:'auto'` (use flex spacers); scoreboards/times stay LTR via `LtrRow` / `writingDirection:'ltr'`.
-- **Design system:** colors/spacing/radii only from tokens (add a token before using a new value). Latin: Archivo + Inter; fa/ar: Vazirmatn via `fontsFor(script)`. ALL numerals (scores, ranks, counts, countdowns, times) in `IBMPlexMono_600SemiBold`. One accent per card; win/loss colors only inside match content; amber = organizer/pending; `ball` chartreuse only for tiny signature marks. Buttons min-height 44, text wraps (German is the length stress test).
-- Locked terminology (i18n doc §7): de *Forderung*/*Verein*; fa چالش/باشگاه/مسابقات.
+1. `npm install` → `npx expo install --fix` (mobile) — never `--force` / `--legacy-peer-deps`.
+2. `npx expo-doctor` and `npm run typecheck` — fix everything before feature work.
+3. Backend: `npm run build` + migrations applied to a working Postgres before feature work.
+4. Commit aligned lockfiles/migrations before touching product code.
 
-## v2 architecture rules (new — read v2 doc §2 before Competition work)
+---
 
-- **Competition Engine primitives:** `Entry` (player|pair|team), `Stage` (bracket|pool|ladder|swiss), `Fixture` (nestable — team tie contains rubbers), `ProgressionRule`, `StandingPolicy`. Model ALL mock data in these shapes from Stage 3 onward (`src/types/engine.ts` — types only, one file).
-- **Sport is configuration, not code.** No `if (sport === 'tennis')` branches anywhere. Sport differences live in a `SportConfig` object (scoring schemas, entry shapes, rating scale, stat catalog). A new sport must cost one config entry.
-- **Format = composition.** New competition formats are stage-graph templates, not new screens. UI renders by stage type via five renderers: BracketView, TableView, LadderView, RoundListView, TieSheetView.
-- **Chat carries flows.** Scheduling proposals and score confirmations are structured chat messages, not separate screens. Auto-provisioning rules per v2 doc §6.2.
-- Competitions tab is **action-first**: Needs-you → Playing → Organizing (role-gated) → Discover strip → History; format taxonomy (Ladders/Tournaments/Leagues/Team/Box) is a filter row, not folders.
+## Global hard conventions (every stage, frontend and backend)
 
-## Quality gates before every commit
+**Workflow**
 
-- `npm run typecheck` clean; app boots with no red screen
-- Switch to fa in Me: layout mirrors, Vazirmatn active, Jalali dates, Persian digits — any failure = the change is wrong
-- Native-code deps only via `npx expo install <pkg>`
+- Frontend-first for anything user-facing; backend stages build against the frontend's already-defined contracts (`FRONTEND-DONE.md`, `AUTH-DONE.md`), not the other way around.
+- **Append, don't scatter.** Tokens → `src/theme/tokens.ts`. Strings → `src/i18n/index.ts`. Shared UI primitives → `src/components/ui.tsx`. One file per _domain_ (`competition.tsx`, `chat.tsx`, `explore.tsx`, `profile.tsx`, `alerts.tsx`), never one file per component. Never change existing keys/exports when a file finally outgrows itself and needs splitting.
+- Prefer complete, structured implementations over partial scaffolds with TODOs. Large stages (backend especially) proceed in checkpointed phases with progress files (`BACKEND-PROGRESS.md`) rather than one uninterrupted pass.
 
-## Roadmap (v2)
+**i18n — zero hardcoded strings, ever**
 
-- **Stage 3:** v2 migration (above) + Competitions tab (Needs-you/Playing/Organizing on mock engine-shaped data) + competition page shell with TableView + LadderView + BracketView (8-draw) + Alerts screen + Me profile. Domain files: `src/types/engine.ts`, `src/components/competition.tsx`, `src/components/alerts.tsx`, `src/components/profile.tsx`. `react-native-svg` via expo install for bracket lines + sparkline.
-- **Stage 4:** Messages — inbox, dm, competition chat, structured schedule/score messages; full challenge→schedule→report→confirm flow through chat; Create (+) menu. Zustand for local state (`npx expo install zustand`). Domain file: `src/components/chat.tsx`.
-- **Stage 5:** Explore — universal search over a local mock index + zero-state shelves + Partner Finder. Domain file: `src/components/explore.tsx`.
-- **Stage 6:** Backend — NestJS + PostgreSQL + Redis/BullMQ (Arvan/Liara-friendly). Engine-shaped schema: `competitions, stages, entries, fixtures (self-referencing), results, standings, progression_rules, conversations, messages`; notifications stored as template-key + params events rendered per recipient locale (i18n doc §8).
-- **Stage 7:** Organizer Desk v1 (registration queue, draw generation, score desk) + club pages.
+- Every user-visible string goes through `t('key')`. Every new key added to **all five locales** (en, fa, ar, tr, de) in the same commit — best-effort translation + `// REVIEW` comment if unsure, never a missing locale (silent fallback masking is a bug).
+- Numbers, dates, relative times: only via `fmtNum` / `fmtDate` / `fmtRel` from `@/i18n`. Never concatenate or hand-template numerals/dates. `Intl` resolves Persian (Jalali) calendar and localized digits automatically from the locale tag; a user's `calendarSystem` override (Stage 6 Settings) feeds the `-u-ca-` extension.
+- **UGC is never localized** — player names, club/competition names, poll questions, announcements, chat message text stay exactly as written.
+- Backend-generated text (notification templates, the charter document) is template **keys + params**, rendered per-recipient locale at delivery — never baked strings in backend code.
+- Locked terminology (i18n doc §7, Coach doc §8): de _Forderung_/_Verein_ (not Herausforderung/Klub); fa چالش/باشگاه/مسابقات/شاگرد؛ «درخواست تمرین با مربی» is the confirmed training-request label.
 
-## Open product questions — ASK, don't assume
+**RTL**
 
-Global per-sport Elo vs internal standings; division modeling; challenge-rule configurability; officials verification (v2 doc §13). If a task depends on one of these, stop and ask Farshid.
+- Logical style props only (`marginStart/End`, `paddingStart/End`, `start`/`end`, `borderStartWidth`); never `left`/`right` or `marginLeft/Right`. React Native has no `margin: 'auto'` — use flex spacers.
+- Scoreboards, clock times, and set scores stay visually LTR inside RTL layouts via the `LtrRow` component or `writingDirection: 'ltr'`.
+- Chat bubbles, list chevrons, and form field order must mirror correctly under fa/ar — test every new screen in فارسی, not just English.
+
+**Design system**
+
+- All colors/spacing/radii/shadows from `src/theme/tokens.ts` — add a token before introducing a new value, never inline a hex color.
+- Fonts: Latin locales → Archivo (display) + Inter (body); fa/ar → **Vazirmatn** for both, via `fontsFor(script)`. Every numeral anywhere (scores, ranks, counts, countdowns, times, prices) renders in `IBMPlexMono_600SemiBold` — no exceptions.
+- One accent color per card; win/loss green/red only inside match content; amber = organizer/pending; `ball` chartreuse reserved for tiny signature marks (active-tab dot, challenge bolt). Buttons min-height 44; text wraps rather than truncates (German is the standing length stress test).
+- Card anatomy is fixed: Head (avatar → name → RoleChip → meta → CtxChip) / Body / ActionBar (like, dislike, comment, share).
+
+**Sport is configuration, never code**
+
+- No `if (sport === 'tennis')` (or any sport/format equivalent) anywhere, frontend or backend. Sport differences (scoring schemas, entry shapes, rating scale, stat catalog) live in `SportConfig` data. A new sport costs one config entry, never a screen or a service change.
+
+**Quality gates before every commit**
+
+- Frontend: `npm run typecheck` clean, app boots with no red screen, and a fa-language pass — mirrored layout, Vazirmatn active, Jalali dates, Persian digits — on whatever screen changed.
+- Backend: `npm run build` clean, migrations apply cleanly, integration tests passing (especially the Ladder engine — it carries the most business logic).
+- Native-code mobile deps only via `npx expo install <pkg>`, never plain `npm i`.
+
+---
+
+## v2 — Competition Engine & Information Architecture
+
+_Full detail: `docs/rally-ux-ui-system-v2.md`_
+
+- **Five primitives, not eighteen formats:** `Entry` (player|pair|team), `Stage` (bracket|pool|ladder|swiss), `Fixture` (nestable — a team tie contains rubber fixtures), `ProgressionRule`, `StandingPolicy`. Every competition format is a composition of these — a new format is a config template, not new code. UI renders by stage type via five renderers: BracketView, TableView, LadderView, RoundListView, TieSheetView.
+- **Navigation:** Home · Alerts · Competitions · Explore · Me. Top bar = Avatar (→ Account sheet: role switch, org/coach desks, settings shortcuts) · wordmark · Messages (with unread badge). No standalone Search screen — Explore's search bar covers it.
+- **Competitions tab is action-first:** Needs-you → Playing → Organizing (role-gated) → Discover strip → History. The format taxonomy (Ladders/Tournaments/Leagues/Team/Box) is a filter row, not folders.
+- **Chat carries flows:** scheduling proposals and score confirmations are structured chat messages (`schedule_proposal`, `score_report`), not separate screens.
+- **Roles:** player | coach | organizer | club_manager | vendor — capabilities on one account, never separate user types. Switching role changes authoring context and dashboard shortcuts, never identity.
+
+---
+
+## Coach & Student — v2.1
+
+_Full detail: `docs/rally-coach-architecture-v2.1.md`_
+
+- Coach is a role, activated from the Account sheet — no coach tab, no coach-specific screen type.
+- Profile = one page, `Player | Coach` facet switcher shown only when the role is held. Reserved fields (`rating`, `availability`, `studentCountPublic`) exist in the schema but render **nothing** in v1.
+- The coach↔student tie is a `Relationship { type: 'coaching', parties: {coach, student}, status: requested|active|ended|declined, requestedBy, visibility per side }`. **Confirmed two-way, mutual consent** — a player cannot unilaterally "declare" a coach; both sides must accept, and public display ("Coach: John Smith") requires **both** sides to have set visibility to public. Default: private.
+- Student request = a structured chat message (Accept/Decline) in a normal dm — reuses the schedule-card pattern, no new chat machinery.
+- **Hard MVP boundary — no lessons, payments, training analytics, attendance, academy dashboards, reviews, or AI coaching. Not even stubs.**
+
+---
+
+## Telegram Integration — v2.2 (Mini-App-first — supersedes any earlier "full parity via bot flows" draft)
+
+_Full detail: `docs/rally-telegram-architecture-v2.2.md`_
+
+**Auth & identity**
+
+- Signup/login fully symmetric across email, mobile, and Telegram — any one to start, link the other two anytime from Settings → Account, any order. No method is primary; never assume every user has Telegram.
+- Default avatar: an account created/linked via Telegram gets that Telegram profile photo once, at link time (stored as Rally's own asset, not hot-linked); user can replace it anytime, never auto-re-synced.
+
+**Community & Membership**
+
+- `Community` is the general entity behind "Club" (no rename of existing screens/roles — `club_manager` **is** the community manager). `Membership { community, user, status: requested→active→left/removed, role: member|manager }`, `joinPolicy: open|request-approval|invite-only`. No new tab — lives on Explore's existing "Clubs" section.
+- Active Membership is what makes a community's competitions/events/news appear for you at all; each competition's **own** `registration` config (open/invite/approval, capacity, waitlist) still gates entry into that _specific_ competition on top — membership gates the community, registration gates each competition inside it.
+- **Telegram group lives on the Community** (one shared group for everything it runs), not per competition. A standalone competition with no parent community may carry its own `telegramIntegration` as a fallback.
+- **Membership bridge:** bot verifies a tapper is currently in a linked group via Telegram's `getChatMember`; if verified, Membership goes `active` immediately, **overriding the community's joinPolicy entirely, including invite-only** (co-membership in the org-controlled group is itself the vetting). One-directional only — Rally cannot silently add someone _to_ the Telegram group; that direction is an ordinary invite-link tap.
+
+**Activity Engine**
+
+- ONE `Activity` record (permanent `EVT-XXXX` id) is the source of truth for mobile feed cards, the notification pipeline, and Telegram fan-out — never implement posting logic three times. `Activity` carries `communityRef` (direct, or inherited from its `competitionRef`'s parent community), which drives **all** group routing.
+- **Privacy is community-scoped, not a per-post check:** any Activity with a `communityRef` posts to that community's group if enabled — joining a community _is_ consent to visibility within it. Activities with no `communityRef` (personal/friendly matches, coach↔student Activities — which never carry one, by construction) never route to any group.
+- Group posts = image + caption, **always both**, rendered in the community's `groupLanguage` (asked explicitly from whoever connects the group at setup — never inferred). Card image = the **same** React card component used in the app, rasterized headlessly (Puppeteer/Playwright) — never a separate template system. Hashtags: ASCII system tags (`#EVT9A73`, `#Rally`) + localized content tags in `groupLanguage`.
+
+**Bot = Mini App first, native chat slimmed (revised design — supersedes the original "full feature parity" draft)**
+
+- Primary access: a persistent **"🎾 Open Rally"** Telegram Web-App button opens Rally's real app inside Telegram (Telegram `initData` auth against the linked identity) — same screens, same code, not a rebuilt bot UI. This is where Explore, Messages, Settings, Partner Finder, and **all** organizer/creation actions live. No "app-only boundary" to police here — it's literally the app.
+- Native bot chat does exactly two things: (1) push notifications as structured messages (challenge, schedule proposal, score report, training request, RSVP, poll — unchanged, catalogued in the doc §13.5), (2) two lookup commands, **My competitions** and **Needs attention**, with a per-ladder state machine (waiting on opponent / need to respond / need to schedule / need to report / free-to-challenge list) that reads the LadderRules fields (v2.3) directly to compute who's challengeable. Anything richer deep-links into the Mini App.
+- **Removed from native bot — do not resurrect as native flows:** Explore/search, Partner Finder, Settings, Messages inbox, activity digest, the old six-item main menu, most slash commands (`/explore /coach /messages /settings`).
+- Bot framework: **grammY** (locked). No natural-language parsing in v1 — structured button/step flows only.
+
+**Charter (اساسنامه)**
+
+- `charterPublished` Activity type: compiles a competition's full config (including its format-specific rules from v2.3/v2.4) into a formatted PDF — rendered on the competition's in-app **Info** tab and as a pinned Telegram document in the community's group, in `groupLanguage`.
+
+**Stage placement:** Telegram-login mock + Settings link row → Stage 6 · Activity Engine schema, Community/Membership/Relationship/Follow tables → Stage 7 · Bot (grammY) + Mini App wiring + card/PDF rendering → Stage 8 · Admin Panel v1 → Stage 9.
+
+---
+
+## Social Graph & Ladder Rules — v2.3
+
+_Full detail: `docs/rally-social-graph-and-ladder-rules-v2.3.md`_
+
+**Connection & Follow**
+
+- `Connection` reuses the generic `Relationship` entity (Coach v2.1) with `type: 'connection'`, `parties: {a, b}` (symmetric, no named roles). Mutual, request→confirm/decline→active. **Not** private-by-default (unlike coaching) — shows plainly on both profiles. This is what backs Stage 6's "connections-only" visibility setting and the "My connections" Home feed chip.
+- `Follow` is a **separate** entity (asymmetric — two one-directional edges): `{ follower, followeeType: user|community, followee, status: pending|active }`. Public target or any community page → instant active. Private profile → pending until owner confirms. "Follow back" is an independent reverse edge, not a response to a request. Following a community page is deliberately lighter than Membership — no participation rights, doesn't touch `joinPolicy`.
+- **Two-tier visibility on a private profile, Connection strictly above Follow:** none → basics only (name, photo, sports, community memberships); approved Follow → + recent activity; active Connection → + full stats/history/achievements. Connection doesn't require also Following. Public profiles show everything to everyone regardless.
+
+**Ladder Rules Engine**
+
+- Match scoring format (tennis/padel/pickleball presets — best-of-3-with-match-tiebreak, golden point, points-to-11, etc.) is **shared across every format**, not ladder-specific, despite being introduced during the ladder discussion.
+- `LadderRules` is a field set on a competition's `format` config, present only when stage type = ladder. Every field maps to an existing engine primitive (Stage/ProgressionRule/StandingPolicy) — no new engine code for any option, including `resultUpdateMode` (**confirmed default: cascade**) and `endOfCycleFormat: topNKnockout` (pure composition: ladder stage → top-N rule → bracket stage).
+- **Confirmed defaults** (all organizer-editable — this is a _standing rule_ for every field in every format, not just these): `challengeResponseWindowHours: 24`, `resultUpdateMode: cascade`, `challengeReachUp: 3 / challengeReachDown: 0`, `leaveDaysPerCycle: 14`, `maxRematchesPerPairPerCycle: 2`, `maxConcurrentChallengesPerPlayer: 1`, `winnerCooldownHours: 0 / loserCooldownHours: 48`, `matchDeadlineDaysAfterAccept: 10` (one combined window covering both agreeing on time/place AND playing — not two separate deadlines), `resultReportingWindowHours: 48`, `noShowPolicy: organizerReview`, `declinePenalty: cooldownPenalty (maxDeclinesBeforePenalty: 3)`, `initialSeeding: randomDraw`, `lateJoinPolicy: appendToBottom`. Ship as the pre-filled "Standard Ladder" preset; organizer edits only what they want to change — never present a wall of blank fields.
+
+---
+
+## Tournament / League / Box / Team Rules — v2.4
+
+_Full detail: `docs/rally-tournament-league-rules-v2.4.md`_
+
+- Shared fields for any format with organizer-scheduled fixtures (i.e. everything except Ladder/Challenge Series, which use `noShowPolicy`/`declinePenalty` instead because their fixtures are player-arranged): `walkoverPolicy` (default `opponentAdvances`), `resultReportingWindowHours` (48h, same field as Ladder's).
+- **Bracket family** (Single/Double Elim, Compass, Consolation, Feed-in) extends ONE base set (`drawSize`, `byePolicy`, `seedingMethod`, `numberOfProtectedSeeds`, `consolationMatch`, `matchDeadlinePerRoundDays`); each variant adds exactly one field: `bracketResetOnFinal` (double-elim), `compassDirections` (compass), `consolationEntryRounds` (consolation), `feedInRounds` (feed-in). Don't duplicate the base set per variant.
+- **Pool family** (Round Robin, Group+Knockout, Swiss) extends Round Robin's base (`legs`, `pointsPerWin/Loss`, `tiebreakerOrder`). Swiss uses its own tiebreaker (Buchholz), not set/game ratio.
+- **League** reuses Round Robin's points/tiebreaker fields + season-scheduling fields. **Box League** reuses them for within-box play + `boxSize`/`numberOfBoxes`/`cycleLengthDays`/promote-relegate counts.
+- **Team Competition:** `rubbers: [{type: singles|doubles, count}]` (default 2 singles + 1 doubles) **is** the SportConfig team-entry shape made concrete per competition — a different sport/format is a different array, never new code.
+- **Mini Tournament and Challenge Series ship with ZERO new fields** — Mini Tournament = Single Elim/Round Robin with different starting values; Challenge Series = Ladder's rules minus `resultUpdateMode` plus `pointsPerWin/pointsPerLoss`. Do not build separate config forms for either.
+- **Custom** has no fixed rules form — the organizer composes the stage graph directly; any field from this doc still attaches per stage type used within a custom composition.
+
+---
+
+## Reference docs in `docs/`
+
+`rally-ux-ui-system.md` (v1 — design language, card anatomy, states, still valid) · `rally-ux-ui-system-v2.md` · `rally-coach-architecture-v2.1.md` · `rally-telegram-architecture-v2.2.md` · `rally-social-graph-and-ladder-rules-v2.3.md` · `rally-tournament-league-rules-v2.4.md` · `rally-i18n-architecture.md`. Visual prototypes (JSX, not part of the codebase): `rally.html`, `rally-v2.jsx`, `rally-competition-formats.jsx`, `rally-telegram-bot.jsx`, `rally-i18n.html`.
+
+## Open product questions
+
+None outstanding as of v2.4 — every question raised across all five docs was resolved and locked during design. If a new one comes up during implementation, **propose a sensible default, state it plainly, and keep moving** unless it's a genuine product-direction call (not just a numeric default) — in that case, stop and ask rather than assume.
