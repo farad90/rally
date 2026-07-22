@@ -138,11 +138,27 @@ See CLAUDE.md for the full brief. Update after every commit.
   start.spec.ts` (5 cases covering the full branch set). `npm test` 67/67
   (api), `npm run test:e2e` 68/68 (api), `npm test` 9/9 (bot), typecheck
   clean on both.
-- **Not yet live-tested against a real bot/group** — this is the point in
-  the plan where the user supplies a BotFather token and a throwaway
-  Telegram group to verify end-to-end (bot added to the group, a real
-  account linking Telegram, tapping the deep link, confirming the
-  Membership flips to `active`). Pending.
+- **Live-tested end to end against a real bot and a real Telegram group**
+  (user-supplied BotFather token, `@My_rally_app_bot`; a throwaway group
+  "Tz test" with the bot added as a member). Bootstrapped two fresh Rally
+  accounts via curl against the real dev server; linked one to the user's
+  real Telegram id via a direct `auth_methods` insert (a manual
+  test-bootstrap step — the real account-linking UX is deliverable 6's
+  Mini App, not built yet). Created an `invite_only` community pointed at
+  the real group id, from a *different* organizer account than the linked
+  test user, so the bridge had to do real work rather than a no-op.
+  Started the real bot process (long polling) and the real backend
+  (worked around the documented stale-`tsconfig.build.tsbuildinfo` build
+  issue — `rm tsconfig.build.tsbuildinfo && npx tsc -p tsconfig.build.json
+  && node dist/main.js`, same fix `WIRING-PROGRESS.md` already
+  documented). The user sent `/start join_<communityId>` to the bot from
+  their real Telegram client; confirmed via `GET /communities/:id/members`
+  that the Membership row flipped to `status: 'active'`, `role: 'member'`,
+  `joinedVia: 'telegram_bridge'` — correctly overriding `invite_only` — and
+  the user confirmed receiving the bot's "You're verified" reply. Test
+  data cleaned up afterward. All three `.env` files (`api/.env`,
+  `bot/.env`, both gitignored) now hold the real bot token for the
+  remainder of this phase's live testing.
 
 ## Deliverable 4 — real TelegramNotifier via BullMQ
 
