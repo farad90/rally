@@ -529,6 +529,47 @@ exactly what `TrainingRequestBubble`/`SystemBubble` render, and exactly
 where the missing-translation bug above was actually caught (the fallback
 would have shown literally as the untranslated key).
 
-## Deliverable 6 — Final verification
+## Deliverable 6 — Final verification — DONE
 
-Status: not started
+- Ran the full backend suite one final time after all 15 commits: `npm
+  test` 58/58, `npm run test:e2e` 57/57, `npx eslint` clean,
+  `npx tsc --noEmit -p tsconfig.build.json` clean. Frontend: `npm run
+  typecheck` clean, `npx expo-doctor` 18/18.
+- **Token refresh survives a forced access-token expiry**: temporarily
+  set `JWT_ACCESS_TTL=5s` in `api/.env` (gitignored, not committed),
+  restarted the server, confirmed the exact sequence `apiFetch`'s
+  interceptor performs — expired-token request → 401 → `POST
+  /auth/refresh` with the still-valid refresh token → new pair → retried
+  request with the new access token succeeds. Restored `15m` and
+  restarted again afterward.
+- **"Coming soon" formats confirmed un-creatable at both layers**: the
+  frontend gate (deliverable 4c) was already belt-and-suspenders — the
+  disabled `team` formatType still 400s at the real backend regardless of
+  whether the frontend gate is bypassed.
+- **i18n/RTL audit** (scripted, in lieu of a live walkthrough — see below):
+  zero `marginLeft/Right`/`paddingLeft/Right`/literal `left`/`right` style
+  keys in any file touched this stage (outside the one pre-existing,
+  already-correct `I18nManager.isRTL` pattern in `ladder.tsx`); zero hex
+  colors outside `tokens.ts`; all five locale blocks carry exactly the
+  same 378 keys (no repeat of Stage 6's German-block-omission bug); every
+  `t()` call site across the entire `app/`+`src/` tree — including
+  dynamic-key patterns — resolves in all five locales, zero misses.
+- **Browser preview re-confirmed still broken**, unchanged from the
+  documented Stage 6 limitation: re-tested at both the start (deliverable
+  1) and the end of this stage — Metro bundles cleanly, `expo-doctor`
+  passes, but the page never paints (`useFonts()` never resolves). Not
+  something this stage introduced or could fix; verified every screen's
+  real data path via live backend curl-testing instead throughout every
+  deliverable above, which is real API-contract verification but not a
+  substitute for an actual on-device visual pass — flagged plainly in
+  `APP-BACKEND-WIRED.md` rather than claimed as done.
+- Wrote `APP-BACKEND-WIRED.md` (repo root) — the closing summary: what's
+  real vs. still mocked, all 10 new deviations/gaps found while wiring,
+  and the full verification record.
+
+This closes Stage 7.5. 15 commits across 6 numbered deliverables (4 and 5
+each split into a/b/c/d sub-parts, each independently tested and
+committed). Every deliverable's real-backend behavior was verified live
+via curl against the actual running dev server, not just typechecked or
+unit-tested — see each deliverable's section above for the specific
+request/response chains exercised.
