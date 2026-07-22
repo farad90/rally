@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, RoleType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionService } from '../auth/session.service';
 import { initialsFor } from '../common/user-derived';
@@ -85,5 +85,36 @@ export class UsersService {
   async deleteMe(userId: string): Promise<void> {
     await this.sessions.revokeAllForUser(userId);
     await this.prisma.user.delete({ where: { id: userId } });
+  }
+
+  /**
+   * Stage 8 deliverable 1 — a minimal user directory, not a general search
+   * feature. Exists so the Mini App can resolve a name to a user id for the
+   * pick-opponent/coach-contact/entries pickers (BOT-PROGRESS.md deliverable
+   * 6), which have had no real data source since Stage 7.5
+   * (APP-BACKEND-WIRED.md finding #2). Name substring match, optional role
+   * filter (`coach`, for the coach-contact picker), capped result count —
+   * same shape as `CommunitiesService.list()`.
+   */
+  async search(q?: string, role?: RoleType) {
+    if (role && !Object.values(RoleType).includes(role)) {
+      throw new BadRequestException(`Unknown role: ${role}`);
+    }
+    return this.prisma.user.findMany({
+      where: {
+        ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
+        ...(role ? { roles: { some: { type: role } } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        initials: true,
+        tone: true,
+        avatarUrl: true,
+        avatarSource: true,
+      },
+      orderBy: { name: 'asc' },
+      take: 20,
+    });
   }
 }

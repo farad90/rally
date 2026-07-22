@@ -9,7 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ChallengeStatus } from '@prisma/client';
+import { ChallengeStatus, RoleType } from '@prisma/client';
 import { UsersService } from './users.service';
 import { MeAggregatesService } from './me-aggregates.service';
 import { OnboardingDto } from './dto/onboarding.dto';
@@ -61,5 +61,10 @@ export class UsersController {
     @Query('status') status?: ChallengeStatus,
   ) {
     return this.meAggregates.getMyChallenges(user.userId, status);
+  }
+
+  @Get('users/search')
+  searchUsers(@Query('q') q?: string, @Query('role') role?: RoleType) {
+    return this.users.search(q, role);
   }
 }

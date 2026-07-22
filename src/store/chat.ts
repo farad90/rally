@@ -26,7 +26,7 @@
 import { create } from 'zustand';
 import { MatchFormat, PartnerRequest, SportId } from '@/types/engine';
 import { apiFetch } from '@/api/client';
-import { VisibleProfile, WireConversation, WireMessage } from '@/api/types';
+import { VenueAvailability, VisibleProfile, WireConversation, WireMessage } from '@/api/types';
 import { useAuthStore } from '@/store/auth';
 
 export interface Opponent {
@@ -112,6 +112,28 @@ export function slotDate(dayOffset: number, hour: number): Date {
   d.setDate(d.getDate() + dayOffset);
   d.setHours(hour, 0, 0, 0);
   return d;
+}
+
+/** YYYY-MM-DD in local time — matches the calendar day slotDate() lands on. */
+function isoDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Stage 8 deliverable 1 — real court/time conflict-check, replacing the
+ * `hasConflict`/`BUSY_SLOTS` mock dropped at Stage 7.5 (no real endpoint
+ * existed then to defer to). Busy slots are keyed by local hour, matching
+ * `slotDate`'s local-time construction.
+ */
+export async function fetchVenueAvailability(
+  venueId: string,
+  dayOffset: number,
+): Promise<VenueAvailability> {
+  const date = isoDate(slotDate(dayOffset, 0));
+  return apiFetch<VenueAvailability>(
+    `/venues/${venueId}/availability?date=${date}`,
+    { auth: false },
+  );
 }
 
 export interface SetScore { you: number; opp: number; }

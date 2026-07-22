@@ -334,3 +334,12 @@ export interface NotificationEvent {
   createdAt: string;
   readAt: string | null;
 }
+
+/* ------------------------------------------------------------------ */
+/* Venues (Stage 8 deliverable 1)                                      */
+/* ------------------------------------------------------------------ */
+export interface VenueAvailability {
+  venueId: string;
+  date: string; // YYYY-MM-DD
+  busy: Array<{ court: string | null; hour: number }>;
+}
