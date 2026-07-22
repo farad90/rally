@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { createHmac } from 'crypto';
@@ -51,21 +51,13 @@ describe('Auth (e2e)', () => {
     method: 'email' | 'mobile',
     identifier: string,
   ): Promise<string> {
-    let captured: string | undefined;
-    const spy = jest
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation((message: unknown) => {
-        const text = String(message);
-        const match = /= (\d{6}) \(dev stub/.exec(text);
-        if (match) captured = match[1];
-      });
-    await request(server())
+    const res = await request(server())
       .post('/auth/otp/request')
       .send({ method, identifier })
-      .expect(204);
-    spy.mockRestore();
+      .expect(200);
+    const captured = (res.body as { devCode?: string }).devCode;
     if (!captured)
-      throw new Error('OTP code was not captured from the dev-stub log');
+      throw new Error('OTP request did not return a devCode (non-production only)');
     return captured;
   }
 

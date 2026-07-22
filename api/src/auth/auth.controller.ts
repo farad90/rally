@@ -25,8 +25,10 @@ import type { RequestUser } from './current-user.decorator';
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  /** 200 + `{ devCode }` outside production (see OtpService.request);
+   *  `devCode` is omitted in production, same shape either way. */
   @Post('otp/request')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   requestOtp(@Body() dto: OtpRequestDto) {
     return this.auth.requestOtp(dto.method, dto.identifier);
   }

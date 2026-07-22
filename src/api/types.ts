@@ -56,6 +56,13 @@ export interface AuthResult {
   tokens: TokenPair;
 }
 
+/** `devCode` is only populated outside production (api/src/auth/otp.service.ts)
+ *  — there's no real SMS/email delivery yet, so this is how a dev/tester
+ *  gets the code without querying Postgres or reading server logs by hand. */
+export interface OtpRequestResult {
+  devCode?: string;
+}
+
 /* ------------------------------------------------------------------ */
 /* Chat                                                                 */
 /* ------------------------------------------------------------------ */

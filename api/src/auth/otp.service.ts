@@ -18,7 +18,14 @@ export class OtpService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async request(method: AuthMethodType, identifier: string): Promise<void> {
+  /** @returns the raw code outside production only, so the dev client can
+   *  surface it directly — there's no real delivery channel yet (see the
+   *  TODO below), and without this a tester has no way to find the code
+   *  short of querying Postgres or reading server logs by hand. */
+  async request(
+    method: AuthMethodType,
+    identifier: string,
+  ): Promise<string | undefined> {
     const code = Array.from({ length: CODE_LENGTH }, () =>
       Math.floor(Math.random() * 10),
     ).join('');
@@ -33,6 +40,8 @@ export class OtpService {
     this.logger.log(
       `OTP for ${method}:${identifier} = ${code} (dev stub — not actually sent)`,
     );
+
+    return process.env.NODE_ENV === 'production' ? undefined : code;
   }
 
   /** @throws UnauthorizedException if the code is wrong, expired, or already used. */

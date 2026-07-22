@@ -598,4 +598,34 @@ const st7 = StyleSheet.create({
   },
   toastError: { backgroundColor: color.loss },
   toastText: { flex: 1, fontSize: 13, color: color.white },
+  devHint: {
+    flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    backgroundColor: color.amberSoft, borderWidth: 1, borderColor: color.amber,
+    borderRadius: radius.card, padding: space.md, marginTop: space.md,
+  },
+  devHintLabel: { fontSize: 12.5, color: color.amber },
+  devHintCode: { fontSize: 15, color: color.amber, letterSpacing: 1 },
 });
+
+/** Dev-only OTP code banner — there's no real SMS/email delivery yet
+ *  (api/src/auth/otp.service.ts logs the code server-side instead), so
+ *  without this a dev/tester has no way to complete signup/login short of
+ *  querying Postgres or reading server logs by hand. `code` comes from the
+ *  `/auth/otp/request` response's `devCode` field, which the backend only
+ *  ever populates outside production — the `__DEV__` check here is a second,
+ *  belt-and-suspenders gate so this can never render in a production build
+ *  even if a caller forgets to check for a missing code first. */
+export function DevOtpHint({ code }: { code?: string }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  if (!__DEV__ || !code) return null;
+  return (
+    <View style={st7.devHint}>
+      <Feather name="terminal" size={14} color={color.amber} />
+      <Text style={[st7.devHintLabel, { fontFamily: f.bodyMed }]}>{t('otp_dev_hint_label')}</Text>
+      <LtrRow>
+        <Text style={[st7.devHintCode, { fontFamily: 'IBMPlexMono_600SemiBold' }]}>{code}</Text>
+      </LtrRow>
+    </View>
+  );
+}

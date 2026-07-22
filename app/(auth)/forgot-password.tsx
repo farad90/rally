@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
-import { Btn, Chip, OTPInput, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
+import { Btn, Chip, DevOtpHint, OTPInput, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
 import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
@@ -26,6 +26,7 @@ export default function ForgotPassword() {
   const [method, setMethod] = useState<'email' | 'mobile'>('email');
   const [identifier, setIdentifier] = useState('');
   const [code, setCode] = useState('');
+  const [devCode, setDevCode] = useState<string | undefined>();
   const [newPassword, setNewPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [resetError, setResetError] = useState<string | undefined>();
@@ -64,7 +65,8 @@ export default function ForgotPassword() {
               if (!identifierValid || submitting) return;
               setSubmitting(true);
               try {
-                await requestOtp(method, identifier.trim());
+                const { devCode: code } = await requestOtp(method, identifier.trim());
+                setDevCode(code);
                 setStep('code');
               } catch {
                 // network errors are already toasted by the api client
@@ -81,6 +83,7 @@ export default function ForgotPassword() {
           <Text style={[s.hint, { fontFamily: f.body }]}>{t('otp_sent_to', { identifier })}</Text>
           <View style={{ marginVertical: space.xl }}>
             <OTPInput value={code} onChange={setCode} />
+            <DevOtpHint code={devCode} />
           </View>
           <Btn label={t('otp_verify')} kind={code.length === 6 ? 'court' : 'ghost'} onPress={() => code.length === 6 && setStep('new-password')} />
         </>

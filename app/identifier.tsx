@@ -34,8 +34,8 @@ export default function Identifier() {
     const identifier = value.trim();
     setSubmitting(true);
     try {
-      await requestOtp(method, identifier);
-      router.push({ pathname: '/otp', params: { mode, method, identifier } });
+      const { devCode } = await requestOtp(method, identifier);
+      router.push({ pathname: '/otp', params: { mode, method, identifier, devCode: devCode ?? '' } });
     } catch {
       // network errors are already toasted by the api client; a validation
       // rejection (malformed identifier) can't happen given the checks above

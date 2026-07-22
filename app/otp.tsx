@@ -20,7 +20,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Btn, OTPInput, Screen, StepHeader, useFonts2 } from '@/components/ui';
+import { Btn, DevOtpHint, OTPInput, Screen, StepHeader, useFonts2 } from '@/components/ui';
 import { fmtNum } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { ApiError } from '@/api/errors';
@@ -34,8 +34,11 @@ export default function Otp() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { mode, method, identifier } = useLocalSearchParams<{ mode: Mode; method: Method; identifier: string }>();
+  const { mode, method, identifier, devCode: initialDevCode } = useLocalSearchParams<{
+    mode: Mode; method: Method; identifier: string; devCode?: string;
+  }>();
   const [code, setCode] = useState('');
+  const [devCode, setDevCode] = useState(initialDevCode);
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -83,6 +86,7 @@ export default function Otp() {
 
       <View style={{ marginVertical: space.xl }}>
         <OTPInput value={code} onChange={setCode} />
+        <DevOtpHint code={devCode} />
         {error ? <Text style={[s.errorText, { fontFamily: f.body }]}>{error}</Text> : null}
         {notFound ? (
           <View style={s.notFoundWrap}>
@@ -100,7 +104,10 @@ export default function Otp() {
       <Btn label={verifying ? '…' : t('otp_verify')} kind={ready ? 'court' : 'ghost'} onPress={onVerify} />
 
       <Pressable
-        onPress={seconds === 0 ? () => { requestOtp(method, identifier).catch(() => {}); setSeconds(RESEND_SECONDS); } : undefined}
+        onPress={seconds === 0 ? () => {
+          requestOtp(method, identifier).then((r) => setDevCode(r.devCode)).catch(() => {});
+          setSeconds(RESEND_SECONDS);
+        } : undefined}
         style={s.resend}
         hitSlop={10}
       >

@@ -196,6 +196,7 @@ const resources = {
     otp_resend: 'Resend code',
     otp_resend_in: 'Resend in {n}s',
     otp_verify: 'Verify',
+    otp_dev_hint_label: 'Dev mode — code:',
     /* ---- auth: profile setup + terms (stage 6) ---- */
     profile_setup_title: 'Tell us your name',
     name_label: 'Full name',
@@ -484,6 +485,7 @@ const resources = {
     otp_resend: 'ارسال دوباره کد',
     otp_resend_in: 'ارسال دوباره تا {n} ثانیه دیگر',
     otp_verify: 'تأیید',
+    otp_dev_hint_label: 'حالت توسعه — کد:',
     /* ---- auth: profile setup + terms (stage 6) ---- */
     profile_setup_title: 'اسمت رو بهمون بگو',
     name_label: 'نام کامل',
@@ -772,6 +774,7 @@ const resources = {
     otp_resend: 'إعادة إرسال الرمز',
     otp_resend_in: 'إعادة الإرسال خلال {n} ثانية',
     otp_verify: 'تأكيد',
+    otp_dev_hint_label: 'وضع التطوير — الرمز:',
     /* ---- auth: profile setup + terms (stage 6) ---- */
     profile_setup_title: 'أخبرنا باسمك',
     name_label: 'الاسم الكامل',
@@ -1059,6 +1062,7 @@ const resources = {
     otp_resend: 'Kodu yeniden gönder',
     otp_resend_in: '{n} sn içinde yeniden gönder',
     otp_verify: 'Doğrula',
+    otp_dev_hint_label: 'Geliştirici modu — kod:',
     /* ---- auth: profile setup + terms (stage 6) ---- */
     profile_setup_title: 'Adını bize söyle',
     name_label: 'Ad soyad',
@@ -1346,6 +1350,7 @@ const resources = {
     otp_resend: 'Code erneut senden',
     otp_resend_in: 'Erneut senden in {n} s',
     otp_verify: 'Bestätigen',
+    otp_dev_hint_label: 'Entwicklermodus — Code:',
     /* ---- auth: profile setup + terms (stage 6) ---- */
     profile_setup_title: 'Sag uns deinen Namen',
     name_label: 'Vollständiger Name',

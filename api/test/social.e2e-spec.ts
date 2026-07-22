@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
@@ -52,19 +52,12 @@ describe('Social graph (e2e)', () => {
   }
 
   async function requestOtpAndCapture(identifier: string): Promise<string> {
-    let captured: string | undefined;
-    const spy = jest
-      .spyOn(Logger.prototype, 'log')
-      .mockImplementation((message: unknown) => {
-        const match = /= (\d{6}) \(dev stub/.exec(String(message));
-        if (match) captured = match[1];
-      });
-    await request(server())
+    const res = await request(server())
       .post('/auth/otp/request')
       .send({ method: 'email', identifier })
-      .expect(204);
-    spy.mockRestore();
-    if (!captured) throw new Error('OTP code was not captured');
+      .expect(200);
+    const captured = (res.body as { devCode?: string }).devCode;
+    if (!captured) throw new Error('OTP request did not return a devCode (non-production only)');
     return captured;
   }
 

@@ -27,7 +27,7 @@ import {
 } from '@/api/client';
 import type {
   AuthMethodType, AuthResult, CalendarSystem, ChallengePolicy,
-  NotificationCategory, SessionUserDto, SportId, Visibility,
+  NotificationCategory, OtpRequestResult, SessionUserDto, SportId, Visibility,
 } from '@/api/types';
 
 export type { AuthMethodType, CalendarSystem, ChallengePolicy, NotificationCategory, Visibility };
@@ -83,7 +83,7 @@ interface AuthState {
   markLanguageScreenSeen: () => void;
   beginAuthenticating: () => void;
 
-  requestOtp: (method: 'email' | 'mobile', identifier: string) => Promise<void>;
+  requestOtp: (method: 'email' | 'mobile', identifier: string) => Promise<OtpRequestResult>;
   signupEmail: (email: string, name: string, password: string, code: string) => Promise<void>;
   signupMobile: (mobile: string, name: string, code: string) => Promise<void>;
   login: (method: 'email' | 'mobile', identifier: string, code: string) => Promise<void>;
@@ -168,7 +168,7 @@ export const useAuthStore = create<AuthState>()(
       beginAuthenticating: () => set({ status: 'authenticating' }),
 
       requestOtp: async (method, identifier) => {
-        await apiFetch<void>('/auth/otp/request', { method: 'POST', body: { method, identifier }, auth: false });
+        return apiFetch<OtpRequestResult>('/auth/otp/request', { method: 'POST', body: { method, identifier }, auth: false });
       },
 
       signupEmail: async (email, name, password, code) => {

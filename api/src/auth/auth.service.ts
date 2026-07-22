@@ -69,8 +69,9 @@ export class AuthService {
   async requestOtp(
     method: 'email' | 'mobile',
     identifier: string,
-  ): Promise<void> {
-    await this.otp.request(method, identifier);
+  ): Promise<{ devCode?: string }> {
+    const devCode = await this.otp.request(method, identifier);
+    return { devCode };
   }
 
   async signup(dto: SignupDto): Promise<AuthResult> {
