@@ -39,18 +39,32 @@ export class NotificationsService {
     const prefs = user.notifications as Record<string, boolean>;
     if (prefs[category] === false) return null;
 
+    // Telegram doc §1: "the notification pipeline... +Telegram DM as a
+    // channel" — a linked Telegram account is an always-on extra channel,
+    // not something each of the ~6 call sites across the codebase has to
+    // remember to opt into per notification type. `channels` stores what
+    // was ACTUALLY attempted, not just what the caller declared.
+    const hasLinkedTelegram =
+      !channels.includes('telegram') &&
+      (await this.prisma.authMethod.findFirst({
+        where: { userId, type: 'telegram' },
+      })) !== null;
+    const effectiveChannels = hasLinkedTelegram
+      ? [...channels, 'telegram' as const]
+      : channels;
+
     const event = await this.prisma.notificationEvent.create({
       data: {
         userId,
         templateKey,
         params: params as unknown as Prisma.InputJsonValue,
-        channels: channels,
+        channels: effectiveChannels,
       },
     });
 
-    if (channels.includes('push'))
+    if (effectiveChannels.includes('push'))
       await this.push.send(userId, templateKey, params);
-    if (channels.includes('telegram'))
+    if (effectiveChannels.includes('telegram'))
       await this.telegram.send(userId, templateKey, params);
 
     return event;

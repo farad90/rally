@@ -82,3 +82,78 @@ export function resolveLocaleFallback(telegramLanguageCode?: string): SupportedL
     ? (code as SupportedLocale)
     : 'en';
 }
+
+/**
+ * Stage 8 deliverable 4 — notification-delivery templates. Keyed by the
+ * exact `templateKey` strings the backend's `NotificationsService.notify()`
+ * call sites already emit (grepped across `api/src`, not guessed): the
+ * message stays generic rather than trying to interpolate the raw ids
+ * those calls pass as `params` (`challengeId`, `fixtureId`, ...) — this
+ * deliverable makes delivery real, not a redesign of the notification
+ * payload shape. Deep-linking specific content into the reply is future
+ * scope, same boundary the backend's own `notify()` already draws.
+ */
+const NOTIFICATION_TEMPLATES: Record<string, Record<SupportedLocale, string>> = {
+  notif_challenge_received: {
+    en: 'You have a new ladder challenge — open Rally to respond.',
+    fa: 'یک چالش جدید در لدر برای شما ثبت شد — رالی را باز کنید تا پاسخ دهید.',
+    ar: 'لديك تحدٍ جديد في السلم — افتح رالي للرد عليه.',
+    tr: "Yeni bir lig meydan okumanız var — yanıtlamak için Rally'yi açın.",
+    de: 'Du hast eine neue Ladder-Forderung — öffne Rally, um zu antworten.',
+  },
+  notif_challenge_accepted: {
+    en: 'Your challenge was accepted — open Rally to schedule the match.',
+    fa: 'چالش شما پذیرفته شد — رالی را باز کنید تا زمان بازی را تنظیم کنید.',
+    ar: 'تم قبول تحديك — افتح رالي لتحديد موعد المباراة.',
+    tr: "Meydan okumanız kabul edildi — maçı planlamak için Rally'yi açın.",
+    de: 'Deine Forderung wurde angenommen — öffne Rally, um das Match zu planen.',
+  },
+  notif_match_result_confirmed: {
+    en: 'Your match result has been confirmed.',
+    fa: 'نتیجه بازی شما تأیید شد.',
+    ar: 'تم تأكيد نتيجة مباراتك.',
+    tr: 'Maç sonucunuz onaylandı.',
+    de: 'Dein Spielergebnis wurde bestätigt.',
+  },
+  notif_connection_request: {
+    en: 'You have a new connection request on Rally.',
+    fa: 'یک درخواست ارتباط جدید در رالی دارید.',
+    ar: 'لديك طلب اتصال جديد على رالي.',
+    tr: "Rally'de yeni bir bağlantı isteğiniz var.",
+    de: 'Du hast eine neue Kontaktanfrage bei Rally.',
+  },
+  notif_training_request: {
+    en: 'You have a new training request on Rally.',
+    fa: 'یک درخواست تمرین با مربی جدید در رالی دارید.',
+    ar: 'لديك طلب تدريب جديد على رالي.',
+    tr: "Rally'de yeni bir antrenman talebiniz var.",
+    de: 'Du hast eine neue Trainingsanfrage bei Rally.',
+  },
+  notif_membership_approved: {
+    en: 'Your community membership request was approved.',
+    fa: 'درخواست عضویت شما در باشگاه تأیید شد.',
+    ar: 'تمت الموافقة على طلب عضويتك في النادي.',
+    tr: 'Kulüp üyelik talebiniz onaylandı.',
+    de: 'Deine Vereins-Mitgliedschaftsanfrage wurde genehmigt.',
+  },
+};
+
+const GENERIC_FALLBACK: Record<SupportedLocale, string> = {
+  en: 'You have a new update on Rally — open the app to see it.',
+  fa: 'یک به‌روزرسانی جدید در رالی دارید — اپ را باز کنید.',
+  ar: 'لديك تحديث جديد على رالي — افتح التطبيق لرؤيته.',
+  tr: "Rally'de yeni bir güncelleme var — görmek için uygulamayı açın.",
+  de: 'Du hast ein neues Update bei Rally — öffne die App, um es zu sehen.',
+};
+
+/** Renders a backend notification templateKey for Telegram DM delivery.
+ *  An unrecognized key (a future notify() call site this table hasn't
+ *  caught up with yet) falls back to a generic line rather than leaking
+ *  the raw key to the user or throwing and losing the notification. */
+export function renderNotification(templateKey: string, locale: string): string {
+  const resolvedLocale = (SUPPORTED_LOCALES as readonly string[]).includes(locale)
+    ? (locale as SupportedLocale)
+    : 'en';
+  const template = NOTIFICATION_TEMPLATES[templateKey];
+  return template ? template[resolvedLocale] : GENERIC_FALLBACK[resolvedLocale];
+}

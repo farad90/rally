@@ -162,7 +162,77 @@ See CLAUDE.md for the full brief. Update after every commit.
 
 ## Deliverable 4 — real TelegramNotifier via BullMQ
 
-Not started.
+- `api/src/notifications/real-telegram-notifier.ts`: `RealTelegramNotifier
+  .send()` looks up the target user's linked Telegram `AuthMethod` (a
+  no-op, not an error, if none exists — nowhere to deliver to) and
+  enqueues a job on a new `telegram-notifications` BullMQ queue (reusing
+  the existing Redis/BullMQ setup `DeadlinesService` already uses, not a
+  second queue system), carrying `{telegramUserId, templateKey, params,
+  locale}`. Swapped into `NotificationsModule`'s `TelegramNotifier`
+  binding.
+- **Real gap found while wiring, closed rather than left silently
+  inert**: grepped every `notifications.notify(` call site in `api/src`
+  (6 total) and found **none of them ever requested the `telegram`
+  channel** — every call site defaults to `channels: ['in_app']` only.
+  Swapping the stub for a real notifier would have changed nothing
+  observable without also fixing this. Rather than editing all 6 call
+  sites (scattering the same decision 6 times), centralized it in
+  `NotificationsService.notify()`: a linked-and-verified Telegram account
+  is now an always-on extra channel (Telegram doc §1: "the notification
+  pipeline... +Telegram DM as a channel"), added automatically unless the
+  caller already requested it explicitly. The stored `NotificationEvent
+  .channels` reflects what was actually attempted, not just what the
+  caller declared — no misleading-success gap.
+- `bot/src/notification-worker.ts`: a BullMQ `Worker` draining the same
+  queue, calling `bot.api.sendMessage`. Split into a pure
+  `processNotificationJob()` + a thin `startNotificationWorker()` wrapper,
+  same testability pattern as `handlers/start.ts`. Extended `bot/src/i18n
+  .ts` with `renderNotification(templateKey, locale)` covering the 6 real
+  backend templateKeys in all five locales — deliberately generic content
+  (not interpolating the raw ids `params` carries, e.g. `challengeId`)
+  since this deliverable makes delivery real, not a redesign of the
+  notification payload shape; an unrecognized future templateKey falls
+  back to a generic line rather than leaking the raw key or dropping the
+  notification.
+- Tests: `real-telegram-notifier.spec.ts` (2 cases), `notifications
+  .service.spec.ts` (4 cases covering the auto-channel logic, including
+  "doesn't duplicate telegram if already explicitly requested" and "still
+  a true no-op when the category is Settings-disabled"),
+  `test/telegram-notification.e2e-spec.ts` (2 cases against the real
+  Redis queue — no job for an unlinked recipient, a real job with the
+  right payload for a linked one, plus the stored NotificationEvent's
+  `channels` field), `bot/src/notification-worker.spec.ts` (2 cases),
+  `bot/src/i18n.spec.ts` extended (every templateKey × every locale
+  renders, unrecognized-key fallback). 73/73 api unit, 70/70 api e2e,
+  14/14 bot unit, typecheck clean everywhere.
+- **Live-tested end to end against the real bot and a real linked
+  Telegram account**: bootstrapped two fresh Rally accounts, linked one to
+  the same real Telegram user id used in deliverable 3's test (a direct
+  `auth_methods` insert, same manual test-bootstrap caveat), created a
+  real ladder, issued a real challenge from the correctly-ranked entry
+  (ladder reach is directional — the challenger must be reaching up, not
+  down, matching `me-aggregates.e2e-spec.ts`'s established pattern) — the
+  user confirmed receiving the real "You have a new ladder challenge —
+  open Rally to respond" DM.
+- **First attempt silently failed for an environment reason, not a code
+  bug — found and fixed**: the running dev backend was a static `node
+  dist/main.js` snapshot built before this deliverable's code existed, so
+  the notify() call ran against the old stub with no queue at all.
+  Rebuilt (`rm tsconfig.build.tsbuildinfo && npx tsc -p
+  tsconfig.build.json`) and restarted before retrying — worked on the
+  second attempt.
+- **Real test-isolation gap found and fixed, not worked around**: running
+  the e2e suite with the live bot dev process still running caused 2
+  failures — the bot's real BullMQ worker was concurrently consuming the
+  e2e suite's own test jobs off the same real Redis queue (correctly
+  trying and failing to `sendMessage` to fake `e2e-tg-*` ids, landing
+  them in `failed` rather than `waiting`/`completed`). Fixed the test's
+  cleanup from `queue.drain()` (only clears waiting/delayed jobs) to
+  `queue.obliterate({force: true})` in both `beforeAll`/`afterAll`, and
+  documented in the test file to run this suite with the bot's dev worker
+  stopped. Not a product bug — a real consequence of automated tests and
+  live manual testing sharing the same real infrastructure, same category
+  as this project's other documented environment quirks.
 
 ## Deliverable 5 — native bot menu
 
