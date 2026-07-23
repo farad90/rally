@@ -23,6 +23,9 @@ export default function LangConfirm() {
   const [showPicker, setShowPicker] = useState(false);
   const detected = LOCALES[detectInitialLocale()];
 
+  // app/_layout.tsx's own effect re-resolves the active screen whenever the
+  // active Stack.Protected group changes (see its comment for the full
+  // story) — this screen only needs to flip the flag.
   const pick = async (id: LocaleId) => {
     const needsReload = await setLocale(id);
     if (needsReload) {

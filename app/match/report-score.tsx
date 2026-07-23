@@ -10,7 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Btn, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
-import { findOpponent, useChatStore } from '@/store/chat';
+import { Contact, resolveContact, useChatStore } from '@/store/chat';
 
 type Side = 'you' | 'opp';
 interface SetInput { you: string; opp: string; }
@@ -27,7 +27,18 @@ export default function ReportScore() {
   const postScore = useChatStore((s) => s.postScore);
   const reportAdHocMatch = useChatStore((s) => s.reportAdHocMatch);
   const resolvedOpponentId = conversation?.opponentId ?? opponentId;
-  const opponent = resolvedOpponentId ? findOpponent(resolvedOpponentId) : undefined;
+  const [opponent, setOpponent] = useState<Contact | undefined>(undefined);
+
+  // Stage 8 deliverable 6 — resolvedOpponentId now comes from a real
+  // GET /users/search pick (app/challenge/pick-opponent.tsx), not just
+  // the mock OPPONENTS array, so resolving it needs the real
+  // GET /users/:id/profile fallback resolveContact() already provides.
+  React.useEffect(() => {
+    if (!resolvedOpponentId) return;
+    let cancelled = false;
+    resolveContact(resolvedOpponentId).then((c) => { if (!cancelled) setOpponent(c); });
+    return () => { cancelled = true; };
+  }, [resolvedOpponentId]);
 
   const [sets, setSets] = useState<SetInput[]>([{ you: '', opp: '' }]);
   const [active, setActive] = useState<{ i: number; side: Side }>({ i: 0, side: 'you' });

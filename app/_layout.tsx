@@ -11,7 +11,7 @@
  * active group's screens are ever part of the navigator.
  */
 import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -26,6 +26,8 @@ import {
 import '@/i18n'; // side-effect: initializes i18next before first render
 import { useAuthStore } from '@/store/auth';
 import { ToastHost } from '@/components/ui';
+import { useToastStore } from '@/store/toast';
+import { getInitData, initTelegramWebApp, isTelegramWebApp } from '@/telegram/webapp';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -40,19 +42,64 @@ export default function RootLayout() {
   const hasSeenLanguageScreen = useAuthStore((s) => s.hasSeenLanguageScreen);
   const status = useAuthStore((s) => s.status);
   const onboarded = useAuthStore((s) => s.user?.onboarded ?? false);
+  const loginWithTelegramWebApp = useAuthStore((s) => s.loginWithTelegramWebApp);
 
-  const ready = fontsLoaded && hydrated;
+  // Stage 8 deliverable 6 — inside Telegram's Mini App webview, auto-log-in
+  // with the real, HMAC-signed initData before ever showing the guest auth
+  // screens. Everywhere else (native, a plain browser tab) isTelegramWebApp()
+  // is false and this is a no-op — same screens, same code, no parallel
+  // auth path (per CLAUDE.md's Telegram doc §4 symmetric-auth rule).
+  const [miniAppAuthPending, setMiniAppAuthPending] = React.useState(isTelegramWebApp());
+  const router = useRouter();
+  useEffect(() => {
+    if (!isTelegramWebApp()) return;
+    initTelegramWebApp();
+    const initData = getInitData();
+    if (!initData) {
+      setMiniAppAuthPending(false);
+      return;
+    }
+    loginWithTelegramWebApp(initData)
+      .catch(() => useToastStore.getState().show('toast_network_error', 'error'))
+      .finally(() => setMiniAppAuthPending(false));
+  }, [loginWithTelegramWebApp]);
+
+  const ready = fontsLoaded && hydrated && !miniAppAuthPending;
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return null;
-
   const showLanguageGate = !hasSeenLanguageScreen;
   const showAuth = !showLanguageGate && status !== 'authed';
   const showOnboarding = !showLanguageGate && status === 'authed' && !onboarded;
   const showApp = !showLanguageGate && status === 'authed' && onboarded;
+  const activeGroup = showLanguageGate ? 'lang' : showAuth ? 'auth' : showOnboarding ? 'onboarding' : 'app';
+
+  useEffect(() => {
+    if (!ready || activeGroup === 'lang') return;
+    // Stage 8 deliverable 6 — a real, reproducible React Navigation bug
+    // found while debugging the Mini App's auth flow (confirmed via a
+    // headless puppeteer harness, not guesswork): whenever a
+    // Stack.Protected group's guard flips while one of its screens is
+    // active, react-navigation doesn't reliably re-resolve the bare "/" to
+    // the newly active group's screen — "/" is statically ambiguous here
+    // (every group's own entry screen — "(auth)/index", "(tabs)/index" —
+    // maps to the same "/", since route-group parens are stripped from the
+    // URL) and it falls back to "identifier" (the first unconditional,
+    // never-Protected screen in app/_layout.tsx), permanently stranding
+    // the session there. Replacing with the GROUP-QUALIFIED path (parens
+    // included) instead of bare "/" disambiguates correctly — confirmed via
+    // direct testing: replace('/') -> stuck on "identifier"; replace('/(tabs)')
+    // -> correctly lands on the real Home feed. "(onboarding)" has no
+    // index.tsx of its own (its real entry is sports.tsx, the first step),
+    // so "/(onboarding)" alone is an unmatched route — target the concrete
+    // first step instead.
+    const target = activeGroup === 'auth' ? '/(auth)' : activeGroup === 'onboarding' ? '/sports' : '/(tabs)';
+    router.replace(target);
+  }, [activeGroup, ready, router]);
+
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>

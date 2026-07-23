@@ -80,7 +80,7 @@ export function findPerson(id: string): Contact | undefined {
 }
 
 const contactFetches = new Map<string, Promise<Contact>>();
-async function resolveContact(userId: string): Promise<Contact> {
+export async function resolveContact(userId: string): Promise<Contact> {
   const known = findPerson(userId);
   if (known) return known;
   let pending = contactFetches.get(userId);

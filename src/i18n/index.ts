@@ -7,7 +7,7 @@
 import i18n from 'i18next';
 import ICU from 'i18next-icu';
 import { initReactI18next } from 'react-i18next';
-import { I18nManager } from 'react-native';
+import { I18nManager, Platform } from 'react-native';
 import * as Localization from 'expo-localization';
 import type { Script } from '@/theme/tokens';
 
@@ -114,6 +114,9 @@ const resources = {
     create_event: 'Create an event', create_event_sub: 'Organize a social or club session',
     create_poll: 'Create a poll', create_poll_sub: 'Ask your ladder or club a question',
     pick_opponent_title: 'Choose an opponent',
+    user_search_placeholder: 'Search by name',
+    user_search_empty: 'No one found — try a different name',
+    user_search_hint: 'Type at least 2 characters to search',
     confirm_challenge_title: 'Confirm your challenge',
     send_challenge: 'Send challenge',
     schedule_title: 'Schedule vs {name}',
@@ -403,6 +406,9 @@ const resources = {
     create_event: 'ایجاد رویداد', create_event_sub: 'یک نشست اجتماعی یا باشگاهی برگزار کن',
     create_poll: 'ایجاد نظرسنجی', create_poll_sub: 'از اعضای نردبان یا باشگاهت سؤال بپرس',
     pick_opponent_title: 'انتخاب حریف',
+    user_search_placeholder: 'جستجو بر اساس نام',
+    user_search_empty: 'کسی پیدا نشد — نام دیگری را امتحان کنید',
+    user_search_hint: 'برای جستجو حداقل ۲ حرف تایپ کنید',
     confirm_challenge_title: 'تأیید چالش شما',
     send_challenge: 'ارسال چالش',
     schedule_title: 'زمان‌بندی مقابل {name}',
@@ -692,6 +698,9 @@ const resources = {
     create_event: 'إنشاء فعالية', create_event_sub: 'نظّم لقاءً اجتماعيًا أو ناديًا',
     create_poll: 'إنشاء استطلاع', create_poll_sub: 'اطرح سؤالًا على سلمك أو ناديك',
     pick_opponent_title: 'اختر الخصم',
+    user_search_placeholder: 'ابحث بالاسم',
+    user_search_empty: 'لم يُعثر على أحد — جرّب اسمًا آخر',
+    user_search_hint: 'اكتب حرفين على الأقل للبحث',
     confirm_challenge_title: 'تأكيد التحدي',
     send_challenge: 'إرسال التحدي',
     schedule_title: 'جدولة مباراة ضد {name}',
@@ -980,6 +989,9 @@ const resources = {
     create_event: 'Etkinlik oluştur', create_event_sub: 'Sosyal veya kulüp buluşması düzenle',
     create_poll: 'Anket oluştur', create_poll_sub: 'Merdivenine veya kulübüne bir soru sor',
     pick_opponent_title: 'Rakip seç',
+    user_search_placeholder: 'İsme göre ara',
+    user_search_empty: 'Kimse bulunamadı — başka bir isim deneyin',
+    user_search_hint: 'Aramak için en az 2 karakter yazın',
     confirm_challenge_title: 'Meydan okumanı onayla',
     send_challenge: 'Meydan okumayı gönder',
     schedule_title: '{name} ile planla',
@@ -1268,6 +1280,9 @@ const resources = {
     create_event: 'Event erstellen', create_event_sub: 'Ein soziales Treffen oder Vereinsevent organisieren',
     create_poll: 'Umfrage erstellen', create_poll_sub: 'Deiner Rangliste oder deinem Verein eine Frage stellen',
     pick_opponent_title: 'Gegner auswählen',
+    user_search_placeholder: 'Nach Namen suchen',
+    user_search_empty: 'Niemand gefunden — versuche einen anderen Namen',
+    user_search_hint: 'Mindestens 2 Zeichen eingeben, um zu suchen',
     confirm_challenge_title: 'Deine Forderung bestätigen',
     send_challenge: 'Forderung senden',
     schedule_title: 'Termin gegen {name}',
@@ -1519,16 +1534,31 @@ export const fmtRel = (value: number, unit: Intl.RelativeTimeFormatUnit) =>
  * Switch language. If writing direction changes, RN needs forceRTL + reload;
  * caller shows t('restart_needed') and triggers Updates.reloadAsync().
  * Returns true when a reload is required.
+ *
+ * Stage 8 deliverable 6 — a real bug found getting the Mini App's web
+ * build to actually work: react-native-web's `I18nManager.isRTL` is
+ * `undefined`, not `false`, until something explicitly sets it. The old
+ * `(next.dir === 'rtl') !== I18nManager.isRTL` comparison then reads
+ * `false !== undefined` → `true` for EVERY locale on web, including
+ * plain English — every single "Continue in English" tap silently
+ * launched the native-only restart-required flow (an Alert.alert +
+ * DevSettings.reload(), neither of which does anything useful on web),
+ * so `markSeen()` never ran and the language-confirm screen never
+ * advanced. `?? false` fixes the comparison; web also never actually
+ * needs the hard-reload flow at all (there's no bundle to reload the way
+ * native does), so it's skipped there unconditionally rather than firing
+ * a confirmation dialog that wouldn't accomplish anything if accepted.
  */
 export async function setLocale(id: LocaleId): Promise<boolean> {
   const next = LOCALES[id];
   await i18n.changeLanguage(id);
-  const needsFlip = (next.dir === 'rtl') !== I18nManager.isRTL;
+  const currentlyRTL = I18nManager.isRTL ?? false;
+  const needsFlip = (next.dir === 'rtl') !== currentlyRTL;
   if (needsFlip) {
     I18nManager.allowRTL(next.dir === 'rtl');
     I18nManager.forceRTL(next.dir === 'rtl');
   }
-  return needsFlip;
+  return needsFlip && Platform.OS !== 'web';
 }
 
 i18n

@@ -312,7 +312,269 @@ See CLAUDE.md for the full brief. Update after every commit.
 
 ## Deliverable 6 — Mini App
 
-Not started.
+`npx expo export --platform web` succeeds cleanly (react-native-web +
+react-dom were already installed from an earlier stage's browser-preview
+attempt) — the export itself was never the hard part. Getting the
+resulting bundle to actually **render** was: three real, independent,
+compounding bugs, none of them introduced by this stage, all pre-existing
+and undiscovered because no prior stage had gotten far enough into a real
+web build to hit them. Found by methodically bisecting (`npx expo start
+--web` for real dev-mode error overlays instead of the silent production
+export, a minimal from-scratch `_layout.tsx` to rule out app code, and
+directly `eval()`-ing the fetched bundle in a browser to surface a parse
+error the browser's own console never reported for an externally-loaded
+`<script src>`).
+
+### Bug 1 — Metro's `resolver.platforms` never included `web`
+
+`expo/metro-config`'s `getDefaultConfig()` returns `resolver.platforms:
+['ios', 'android']` — `app.json` has no `"web"` section (never added,
+since no prior stage needed one), and apparently nothing else in this
+project's setup added `'web'` either. Without it, Metro's `.ios.*/
+.android.*/.native.*` platform-file resolution doesn't treat "web" as its
+own bucket, so `@expo/metro-runtime`'s `install.native.ts` (meant only for
+ios/android) got bundled into the web build too, transitively pulling in
+`react-native/Libraries/Core/InitializeCore.js` → `setUpReactDevTools.js`,
+which `require()`s `ReactDevToolsSettingsManager` — a file that only
+exists as `.android.js`/`.ios.js`/`.js.flow` (no generic/web variant).
+Confirmed via `npx expo start --web`'s real bundler error: `Unable to
+resolve "../../src/private/devsupport/rndevtools/
+ReactDevToolsSettingsManager"`. Fixed in the new `metro.config.js`:
+`config.resolver.platforms = [...config.resolver.platforms, 'web']`.
+
+### Bug 2 — zustand's `exports` map resolving to its ESM build on web
+
+With bug 1 fixed, the bundle built successfully but the page still
+rendered nothing, with **zero console output at all** — not even an
+explicit `console.log` placed at the very top of `RootLayout`. Confirmed
+the browser's console-capture mechanism itself was fine (a trivial
+sanity-check HTML page's `console.log` showed up normally); the
+difference was a genuine parse-time `SyntaxError` in the externally-loaded
+`<script src>`, which browsers do NOT surface to the console the way they
+do runtime errors. Found by fetching the bundle and `eval()`-ing it
+directly: `SyntaxError: Cannot use 'import.meta' outside a module`. Traced
+to zustand's `./middleware` export: its `package.json` exports map has
+`"react-native"`/`"import"`/`"default"` conditions but no `"browser"`
+one; Metro's `unstable_conditionsByPlatform.web` is `['browser']`, and
+rather than falling through to `"default"` (the plain CJS build, no
+`import.meta`), Metro's resolution landed on `"import"` → zustand's ESM
+build (`esm/middleware.mjs`), which contains a real, untransformed
+`import.meta.env` check (a Vite-only dev-mode convenience Metro doesn't
+support). Fixed with a targeted `resolver.resolveRequest` override in
+`metro.config.js` that forces every `zustand`/`zustand/*` import to
+resolve via Node's own `require.resolve()` (which correctly picks the CJS
+build, confirmed directly) — sidesteps the exports-condition mismatch
+entirely rather than fighting Metro's condition-resolution order, and
+matches what `"react-native"`'s own condition already resolved to for
+native, so iOS/Android behavior is unchanged.
+
+### Bug 3 — `expo-secure-store` has no web implementation at all
+
+With bugs 1–2 fixed, the bundle now executed and **console logs finally
+appeared** (`Running application "main"...`), and `#root` gained a real
+(but empty) wrapper `<View>` — `RootLayout` was mounting but permanently
+returning `null` (`ready = fontsLoaded && hydrated` never became true).
+Diagnostic logging showed `fontsLoaded: true` (the original
+font-loading-hang theory from Stage 6/7.5 was **wrong** — always a build
+issue, never fonts) but `hydrated: false` forever, despite zustand's own
+`persist.hasHydrated()` correctly reporting `true`. Root cause:
+`bootstrapSession()` (`src/store/auth.ts`) calls `getRefreshToken()`
+unconditionally, which calls `expo-secure-store`'s `getItemAsync`. Its
+native binding module resolves to a **literal empty object `{}`** on web
+(`node_modules/expo-secure-store/src/ExpoSecureStore.web.ts` — Expo's own
+deliberate placeholder, by design, not a bug in that package), so every
+method call throws `TypeError: ... is not a function`, and since nothing
+caught it, `bootstrapSession()`'s promise rejected before ever reaching
+its `set({hydrated: true})` calls. Fixed in `src/api/client.ts`: a
+`Platform.OS === 'web'` branch routes `setRefreshToken`/`getRefreshToken`/
+the delete path through `window.localStorage` instead of SecureStore on
+web — the standard, pragmatic trade-off most web SPAs make for this exact
+situation (native keeps the real secure-storage behavior, unchanged).
+
+### Bug 4 — `I18nManager.isRTL` is `undefined` on web, not `false`
+
+With bugs 1–3 fixed, the app rendered its real first screen
+(lang-confirm: "Rally / English / Continue in English") — but tapping
+"Continue in English" did nothing. Traced with the same
+console-log-after-click technique: `pick()` fired, `setLocale('en')`
+resolved, but `needsReload` came back `true` for **plain English**, so the
+screen went into its native-only "restart required" `Alert.alert` +
+`DevSettings.reload()` path instead of calling `markSeen()` — and
+`Alert.alert` doesn't do anything visible on react-native-web, so the
+button appeared to do nothing. Root cause in `src/i18n/index.ts`'s
+`setLocale()`: `(next.dir === 'rtl') !== I18nManager.isRTL` — react-native-
+web's `I18nManager.isRTL` is `undefined`, not `false`, so `false !==
+undefined` evaluates to `true` for every single locale on web. Fixed with
+`I18nManager.isRTL ?? false` for the comparison, and — since web has no
+"reload the native bundle" concept the way `DevSettings.reload()` does,
+and react-native-web doesn't reliably apply RTL flips at runtime either —
+`setLocale()` now returns `false` (no restart needed) unconditionally on
+web (`Platform.OS !== 'web'` gate), rather than firing a confirmation
+dialog that wouldn't accomplish anything if accepted.
+
+### Bug 5 — Stack.Protected doesn't reliably re-resolve the focused route when a guard closes
+
+With bugs 1–4 fixed, the Mini App genuinely rendered and the language step
+advanced correctly — but every attempt to complete the auth flow (email/
+mobile/Telegram, mocked or real) landed back on the `identifier` screen
+("Mobile number") instead of the real destination, no matter what `status`
+became. Confirmed via diagnostic `window.alert()` instrumentation on the
+real device across several rounds: `initData` was genuinely present,
+`loginWithTelegramWebApp` genuinely succeeded, `status` genuinely became
+`'authed'` and **stayed** `'authed'` — yet the visible screen never
+changed, even after an explicit `router.replace('/')` right after the
+state settled.
+
+Root-caused (not guessed) via a **headless puppeteer harness** built for
+this specifically (`puppeteer` installed ad hoc for self-testing, not a
+project dependency) — self-testing directly against the deployed build
+instead of every hypothesis needing a live-device round trip. Confirmed
+two independent, compounding causes:
+
+1. `app/lang-confirm.tsx`'s `pick()` only called `markLanguageScreenSeen()`
+   and let `Stack.Protected`'s guard flip mount whatever comes next.
+   `identifier`/`otp`/`telegram-connect` (`app/_layout.tsx`) are declared
+   right after the language-gate block and are **never** inside any
+   `Stack.Protected` group (shared with Settings → Account → Link,
+   reachable post-auth too) — when a guard closes while its own screen is
+   focused, React Navigation doesn't reliably re-resolve the focused route
+   against the current URL; it falls through to the first unconditional,
+   never-guarded screen in declaration order instead — `identifier`, every
+   time, regardless of which transition (language→auth, auth→app,
+   auth→onboarding) actually fired.
+2. Even with an explicit `router.replace('/')` called after the state
+   settles, `"/"` itself is **statically ambiguous**: `(auth)/index`,
+   `(onboarding)`, and `(tabs)/index` all map to the exact same `"/"` once
+   route-group parens are stripped from the URL, and React Navigation's
+   path-to-state resolution doesn't consistently pick the group that's
+   *currently* active — confirmed directly: `replace('/')` → stuck on
+   `identifier`; `replace('/(tabs)')` (the group-qualified path, parens
+   included) → correctly lands on the real Home feed. `(onboarding)` has no
+   `index.tsx` of its own (its real entry is `sports.tsx`, the first step)
+   so `replace('/(onboarding)')` alone is itself an "Unmatched Route" —
+   needed the concrete `/sports` instead.
+
+Fixed with one centralized `useEffect` in `app/_layout.tsx` that computes
+`activeGroup` (`'lang' | 'auth' | 'onboarding' | 'app'`) from the same
+gate variables the `Stack.Protected` guards already use, and — every time
+it changes, after the render committing the new guard configuration (an
+effect fires after commit; calling `replace()` synchronously in the same
+tick as the state change races the render and resolves against the stale
+screen list) — calls `router.replace()` with the **group-qualified,
+concrete** target: `/(auth)` · `/sports` · `/(tabs)`. `lang-confirm.tsx`
+and every individual store action (`applySession`, `logout`,
+`deleteAccount`, `completeOnboarding`, the 401 handler) that previously
+had their own ad hoc `router.replace('/')` calls (added and then found
+ineffective during live debugging) were reverted back to plain state
+setters — this one effect is now the sole place that ever navigates in
+response to an auth-state transition.
+
+Verified with the headless harness across all four transitions on fresh
+browser contexts (guest→auth, auth→onboarding, auth→app,
+onboarding→app) before ever asking for another live-device round trip,
+then confirmed live end-to-end via the real bot menu button on a real
+phone.
+
+### The real Mini App integration (once the above were fixed)
+
+- `src/telegram/webapp.ts` — reads `window.Telegram.WebApp` (injected
+  automatically by Telegram, no script tag to add), calls
+  `.ready()`/`.expand()`, exposes the raw `initData` string. A no-op
+  everywhere `window.Telegram` doesn't exist (native, a plain browser tab).
+- `src/store/auth.ts`'s new `loginWithTelegramWebApp(initData)` — the
+  real counterpart to the existing `mockLoginTelegram`/`mockSignupTelegram`
+  (which stay exactly as documented, for native "Continue with Telegram"
+  outside an actual Telegram client). Login-then-signup-fallback, same
+  shape as the existing identifier→otp pattern: `POST /auth/login
+  {method:'telegram', initData}`, and on a 404 ("no account linked to this
+  Telegram identity") falls back to `POST /auth/signup` with the same
+  `initData`. The Stage 7 backend's real HMAC verification
+  (`api/src/auth/telegram-auth.service.ts`) already worked — this is the
+  first real caller of it from an actual Telegram client.
+- `app/_layout.tsx` — on mount, if `isTelegramWebApp()`, calls
+  `initTelegramWebApp()` then `loginWithTelegramWebApp()` and holds the
+  splash gate (`miniAppAuthPending`) until it resolves, so the guest auth
+  screens never flash before the real auto-login attempt completes.
+- `bot/src/menu-button.ts` + `bot.ts` — `setChatMenuButton` (no `chat_id`,
+  so it's the default for every chat) to a `web_app` button pointing at
+  `MINI_APP_URL`, called once at bot startup. Skipped (not fatal) when
+  `MINI_APP_URL` isn't configured.
+- `bot/README.md` — the exact local-dev tunnel commands (a static export +
+  `npx serve` + a tunnel), since Telegram requires HTTPS to load a Mini
+  App even in dev. **Real gap found while writing this**: `localtunnel`
+  shows a first-visit "friendly reminder" interstitial page to real
+  browser traffic (confirmed live — the user hit it on the very first
+  test) that a Mini App user can't meaningfully click through inside
+  Telegram's webview. Switched to Cloudflare's free "quick tunnel"
+  (`cloudflared tunnel --url`, no account/signup needed) instead, which
+  has no such interstitial — documented as the recommended option, with
+  `localtunnel` no longer mentioned. (Also found: this sandbox's network
+  blocks QUIC/UDP, causing `cloudflared`'s default protocol to fail
+  outright — `--protocol http2` is required here specifically; noted as a
+  sandbox quirk, not something every dev environment needs.)
+
+### Pick-opponent / coach-contact / entries pickers (deliverable 1's search endpoint, wired here)
+
+- **`src/components/ui.tsx`'s new `UserSearchPicker`** — a shared,
+  debounced (300ms, 2-char minimum) search box + result list backed by
+  `GET /users/search` (`src/store/social.ts`'s new `searchUsers()`),
+  reusable across every picker that needed one.
+- **`app/challenge/pick-opponent.tsx`** — replaced the mock `OPPONENTS`
+  FlatList outright with `UserSearchPicker`. Real gap found and fixed in
+  the same pass: `app/match/report-score.tsx` resolved the picked
+  opponent via `findOpponent()`, which ONLY checks the mock `OPPONENTS`
+  array — a real picked user id would have resolved to `undefined` and
+  silently rendered nothing. Exported `resolveContact()` from
+  `src/store/chat.ts` (previously module-private) and switched
+  report-score.tsx to it — the same real `GET /users/:id/profile`
+  fallback `fetchConversations` already uses elsewhere.
+- **`app/competition/new.tsx`** — entries step now uses
+  `UserSearchPicker` instead of a raw-user-id-paste `TextField`; picked
+  entries carry a real `name` (passed through to `POST /competitions`,
+  which already accepted an optional per-entry `name` — confirmed against
+  `CreateCompetitionDto`) instead of showing a bare id in the review list.
+- **`app/coach/[id].tsx` — NOT restructured, a real gap documented rather
+  than faked**: this screen's entire rich detail view (bio,
+  `sportsCoached`, `experienceYears`, `languages`, `venues`,
+  `certificationOnFile`) has no real backend field to source from at
+  all — Coach doc §2's own scope explicitly marks these `CoachProfile`
+  columns "Reserved... never rendered in v1", and no
+  coach-detail/directory endpoint was ever built (BACKEND-DONE.md
+  confirms this). Deliverable 1's `role=coach` search filter exists
+  specifically for this picker, but there's no tractable way to make
+  *this* screen real without a new backend endpoint outside deliverable
+  1's stated minimal scope — restructuring it would mean inventing a
+  coach-profile-detail API this phase never asked for. Left exactly as
+  Stage 7.5 documented it (mock `COACHES` array, real `POST
+  /relationships/coaching`/`openOrCreateDm` calls that 404 against it) —
+  flagging this plainly for BOT-DONE.md rather than silently building a
+  parallel “real” coach flow that doesn't match what the rich screen
+  displays.
+
+### Verification
+
+- `npm run typecheck` clean throughout (checked after every one of the
+  five bug fixes and every picker change), `tsconfig.json` gained `bot/**`
+  and `dist/**` exclusions (same class of fix `WIRING-PROGRESS.md` already
+  made for `api/**` — the root typecheck was sweeping up `bot/`'s own
+  `@types/jest` globals once `bot/` existed).
+- `api`: 73/73 unit + 73/73 e2e passing (one e2e test flakes when the real
+  bot worker is running concurrently against the same Redis queue and
+  races the test's own job off the `waiting`/`completed` lists —
+  confirmed by stopping the bot and re-running in isolation: passes
+  clean; not a regression, same class of issue documented in deliverable
+  4). `bot`: 33/33 unit passing.
+- **Live-tested end to end** against the real bot and a real Telegram
+  client on a real phone, tunneling both the web build and the backend
+  (two separate Cloudflare quick tunnels — the Mini App bundle bakes in
+  `EXPO_PUBLIC_API_URL` at build time, so it must point at a URL the phone
+  can actually reach, not `localhost`; both needed at least one
+  mid-session restart when their quick-tunnel connections went stale after
+  several hours). Confirmed via the real "🎾 Open Rally" menu button:
+  the app renders, the language step advances, and — after fixing bug 5
+  above — a fresh Telegram identity's `initData` completes the full
+  `initData` → real JWT → authenticated session round-trip and lands
+  directly on the real Home feed, no manual steps or reload needed.
 
 ## Deliverable 7 — BOT-DONE.md + final verification
 

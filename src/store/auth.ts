@@ -25,6 +25,8 @@ import {
   apiFetch, clearTokens, getAccessToken, getRefreshToken, refreshSession,
   registerAuthFailureHandler, setTokens,
 } from '@/api/client';
+import { ApiError } from '@/api/errors';
+import { isTelegramWebApp } from '@/telegram/webapp';
 import type {
   AuthMethodType, AuthResult, CalendarSystem, ChallengePolicy,
   NotificationCategory, OtpRequestResult, SessionUserDto, SportId, Visibility,
@@ -87,6 +89,9 @@ interface AuthState {
   signupEmail: (email: string, name: string, password: string, code: string) => Promise<void>;
   signupMobile: (mobile: string, name: string, code: string) => Promise<void>;
   login: (method: 'email' | 'mobile', identifier: string, code: string) => Promise<void>;
+  /** Stage 8 — real Telegram Mini App login/signup via HMAC-verified
+   *  initData. See loginWithTelegramWebApp's implementation comment. */
+  loginWithTelegramWebApp: (initData: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (identifier: string, code: string, newPassword: string) => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -119,6 +124,8 @@ async function applySession(set: (partial: Partial<AuthState>) => void, result: 
   await setTokens(result.tokens);
   set({ status: 'authed', user: result.user });
   setCalendarSystem(result.user.calendarSystem);
+  // app/_layout.tsx's own effect re-resolves the active screen whenever the
+  // active Stack.Protected group changes — no explicit navigation needed here.
 }
 
 /** Every real (non-Telegram) profile-field change funnels through PATCH
@@ -193,6 +200,37 @@ export const useAuthStore = create<AuthState>()(
           body: { method, identifier, code },
         });
         await applySession(set, result);
+      },
+
+      /**
+       * Stage 8 deliverable 6 — the real counterpart to
+       * mockLoginTelegram/mockSignupTelegram below, used only inside the
+       * Mini App (src/telegram/webapp.ts detects `window.Telegram.WebApp`
+       * and calls this with the real, HMAC-signed `initData`). The Stage 7
+       * backend's real verification (api/src/auth/telegram-auth.service.ts)
+       * already works — this is the first real caller. Login-then-signup-
+       * fallback mirrors the existing identifier→otp pattern: /auth/login
+       * 404s "no account linked to this Telegram identity" for a
+       * first-time Mini App visitor, which is exactly when to sign up.
+       */
+      loginWithTelegramWebApp: async (initData) => {
+        try {
+          const result = await apiFetch<AuthResult>('/auth/login', {
+            method: 'POST', auth: false,
+            body: { method: 'telegram', initData },
+          });
+          await applySession(set, result);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            const result = await apiFetch<AuthResult>('/auth/signup', {
+              method: 'POST', auth: false,
+              body: { method: 'telegram', initData },
+            });
+            await applySession(set, result);
+            return;
+          }
+          throw err;
+        }
       },
 
       logout: async () => {
@@ -365,6 +403,23 @@ async function bootstrapSession() {
   if (state.user) {
     setCalendarSystem(state.user.calendarSystem);
     i18n.changeLanguage(state.user.locale);
+  }
+
+  if (isTelegramWebApp()) {
+    // Stage 8 deliverable 6 — inside the Mini App, app/_layout.tsx's
+    // loginWithTelegramWebApp call is the sole source of truth on every
+    // single open: it re-verifies Telegram's initData and issues a fresh
+    // session from scratch every time. Racing that against this pass's own
+    // stale-refresh-token reconciliation (below) is a real bug that shipped
+    // once: if a refresh token persisted from an earlier Mini App session
+    // fails to refresh (e.g. already rotated by a prior open that got torn
+    // down mid-flight), this pass's own failure branch sets
+    // `status: 'guest'` — and if that resolves AFTER the Telegram login
+    // already succeeded, it silently stomps the authed session back to
+    // guest, leaving the user stuck on the identifier screen despite a
+    // genuinely successful login. Defer entirely to the Mini App flow.
+    useAuthStore.setState({ hydrated: true });
+    return;
   }
 
   const hasRefreshToken = await getRefreshToken();

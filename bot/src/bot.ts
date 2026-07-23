@@ -5,6 +5,7 @@ import { registerHelpHandler } from './handlers/help';
 import { registerCompetitionsHandler } from './handlers/competitions';
 import { registerNeedsHandler } from './handlers/needs';
 import { registerActionHandlers } from './handlers/actions';
+import { syncMenuButton } from './menu-button';
 
 /**
  * Stage 8 deliverable 2 — bot service skeleton. Long-polling for local dev
@@ -44,6 +45,7 @@ registerActionHandlers(bot);
 export async function startBot(): Promise<void> {
   await bot.init();
   console.log(`Rally bot @${bot.botInfo.username} starting (long polling)…`);
+  await syncMenuButton(bot);
   await bot.start({
     onStart: () => console.log('Rally bot is polling for updates.'),
   });

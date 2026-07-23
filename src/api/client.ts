@@ -3,20 +3,56 @@
  * EXPO_PUBLIC_API_URL, attaches the in-memory access token, and on a 401
  * attempts exactly one refresh + one retry before forcing a logout. The
  * access token lives only in memory (this module's closure) — it is never
- * persisted. The refresh token lives only in expo-secure-store, never in
- * AsyncStorage-persisted Zustand state (these are credentials, not app
+ * persisted. The refresh token lives in expo-secure-store on native, never
+ * in AsyncStorage-persisted Zustand state (these are credentials, not app
  * state).
+ *
+ * Stage 8 deliverable 6 — a real gap found while getting the Mini App's
+ * web build to actually boot: expo-secure-store has NO web implementation
+ * at all (its own native binding module resolves to a literal `{}` on web,
+ * by Expo's own design — see node_modules/expo-secure-store/src/
+ * ExpoSecureStore.web.ts), so every SecureStore call throws on web. Since
+ * this module's `getRefreshToken()` runs unconditionally during session
+ * bootstrap, that exception permanently blocked `hydrated` from ever
+ * becoming true on web — the app never got past its splash gate.
+ * `localStorage` is the pragmatic, standard web fallback for this exact
+ * situation (same trade-off most web SPAs make); still same-origin-scoped,
+ * never sent anywhere but this domain's own `fetch` calls.
  *
  * No import of src/store/auth.ts here on purpose — auth.ts imports this
  * module, so the reverse would be circular. Auth.ts registers itself via
  * `registerAuthFailureHandler` at module load instead.
  */
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useToastStore } from '@/store/toast';
 import { ApiError, networkError, parseErrorResponse } from './errors';
 import { TokenPair } from './types';
 
 const REFRESH_TOKEN_KEY = 'rally.refreshToken';
+
+async function setSecureItem(key: string, value: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    window.localStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+async function deleteSecureItem(key: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    window.localStorage.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
+
+async function getSecureItem(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return window.localStorage.getItem(key);
+  }
+  return SecureStore.getItemAsync(key);
+}
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
@@ -36,14 +72,14 @@ export function getAccessToken(): string | null {
 
 export async function setRefreshToken(token: string | null): Promise<void> {
   if (token) {
-    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
+    await setSecureItem(REFRESH_TOKEN_KEY, token);
   } else {
-    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    await deleteSecureItem(REFRESH_TOKEN_KEY);
   }
 }
 
 export async function getRefreshToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  return getSecureItem(REFRESH_TOKEN_KEY);
 }
 
 export async function setTokens(tokens: TokenPair): Promise<void> {

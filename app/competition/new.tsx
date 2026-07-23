@@ -8,25 +8,24 @@
  * rules-editing UI this stage (a distinct, large feature of its own; see
  * WIRING-PROGRESS.md for the scope call).
  *
- * Entries has a real, documented gap: there is no user-directory/search
- * endpoint anywhere in the backend (the same gap already flagged for
- * Explore, chat's OPPONENTS picker, and coach Contact), and competition
- * entries are fixed at creation time — no join-after flow exists. Absent
- * a directory, the organizer is always entry #1; additional real players
- * can only be added by pasting their user id directly. Not a polished
- * flow, but an honest one — it doesn't pretend a directory exists.
+ * Stage 8 deliverable 6 — entries now use the real GET /users/search
+ * (deliverable 1) via the shared UserSearchPicker, closing the "paste a
+ * raw user id" gap WIRING-PROGRESS.md/APP-BACKEND-WIRED.md flagged.
+ * Competition entries are still fixed at creation time — no join-after
+ * flow exists on the backend — so the organizer is always entry #1 and
+ * every additional entry is picked by name here, not added later.
  */
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Btn, Chip, ChipRow, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
+import { Btn, Chip, ChipRow, Screen, StepHeader, TextField, UserSearchPicker, useFonts2 } from '@/components/ui';
 import { SPORT_CONFIGS } from '@/components/explore';
 import { useAuthStore } from '@/store/auth';
 import { useCompetitionsStore } from '@/store/competitions';
 import { ApiError } from '@/api/errors';
-import { FormatType, SportId } from '@/api/types';
+import { FormatType, SportId, UserSearchResult } from '@/api/types';
 import { color, radius, shadow, space } from '@/theme/tokens';
 
 /* ------------------------------------------------------------------ */
@@ -73,8 +72,8 @@ export default function NewCompetition() {
   const target = selectedTile?.target ?? null;
   const [name, setName] = useState('');
   const [sportId, setSportId] = useState<SportId>('tennis');
-  const [extraEntryIds, setExtraEntryIds] = useState<string[]>([]);
-  const [newEntryId, setNewEntryId] = useState('');
+  const [extraEntries, setExtraEntries] = useState<UserSearchResult[]>([]);
+  const [showPicker, setShowPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
@@ -84,11 +83,10 @@ export default function NewCompetition() {
     setStep('details');
   };
 
-  const onAddEntry = () => {
-    const id = newEntryId.trim();
-    if (!id || extraEntryIds.includes(id)) return;
-    setExtraEntryIds((ids) => [...ids, id]);
-    setNewEntryId('');
+  const onAddEntry = (picked: UserSearchResult) => {
+    if (picked.id === user?.id || extraEntries.some((e) => e.id === picked.id)) return;
+    setExtraEntries((entries) => [...entries, picked]);
+    setShowPicker(false);
   };
 
   const onCreate = async () => {
@@ -98,7 +96,7 @@ export default function NewCompetition() {
     try {
       const entries = [
         { type: 'player' as const, memberUserIds: [user.id], name: user.name },
-        ...extraEntryIds.map((id) => ({ type: 'player' as const, memberUserIds: [id] })),
+        ...extraEntries.map((u) => ({ type: 'player' as const, memberUserIds: [u.id], name: u.name })),
       ];
       await createCompetition({
         sportId,
@@ -163,24 +161,22 @@ export default function NewCompetition() {
         <Text style={[st.entryName, { fontFamily: f.bodyMed }]}>{user?.name}</Text>
         <Text style={st.entryYouTag}>{t('you_tag')}</Text>
       </View>
-      {extraEntryIds.map((id) => (
-        <View key={id} style={st.entryRow}>
-          <Text numberOfLines={1} style={[st.entryName, { fontFamily: f.body }]}>{id}</Text>
-          <Pressable onPress={() => setExtraEntryIds((ids) => ids.filter((x) => x !== id))} hitSlop={8}>
+      {extraEntries.map((entry) => (
+        <View key={entry.id} style={st.entryRow}>
+          <Text numberOfLines={1} style={[st.entryName, { fontFamily: f.body }]}>{entry.name}</Text>
+          <Pressable onPress={() => setExtraEntries((entries) => entries.filter((e) => e.id !== entry.id))} hitSlop={8}>
             <Feather name="x" size={16} color={color.ink3} />
           </Pressable>
         </View>
       ))}
-      <ScrollView horizontal={false} style={{ marginTop: space.sm }}>
-        <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-end' }}>
-          <View style={{ flex: 1 }}>
-            <TextField value={newEntryId} onChangeText={setNewEntryId} placeholder={t('entries_add_placeholder')} autoCapitalize="none" />
-          </View>
-          <Pressable style={st.addEntryBtn} onPress={onAddEntry} hitSlop={8}>
-            <Feather name="plus" size={16} color={color.court} />
-          </Pressable>
-        </View>
-      </ScrollView>
+      {showPicker ? (
+        <UserSearchPicker onPick={onAddEntry} />
+      ) : (
+        <Pressable style={st.addEntryBtn} onPress={() => setShowPicker(true)} hitSlop={8}>
+          <Feather name="plus" size={16} color={color.court} />
+          <Text style={[st.addEntryText, { fontFamily: f.bodyMed }]}>{t('entries_add_placeholder')}</Text>
+        </Pressable>
+      )}
 
       {error ? <Text style={st.errorText}>{error}</Text> : null}
 
@@ -189,7 +185,7 @@ export default function NewCompetition() {
           label={submitting ? '…' : t('create_competition_btn')}
           kind={name.trim() && !submitting ? 'court' : 'ghost'}
           onPress={() => {
-            if (extraEntryIds.length === 0) {
+            if (extraEntries.length === 0) {
               Alert.alert(t('entries_solo_confirm_title'), t('entries_solo_confirm_body'), [
                 { text: t('danger_cancel'), style: 'cancel' },
                 { text: t('create_competition_btn'), onPress: onCreate },
@@ -229,8 +225,10 @@ const st = StyleSheet.create({
   entryName: { fontSize: 13.5, color: color.ink, flex: 1 },
   entryYouTag: { fontSize: 10.5, color: color.court, textTransform: 'uppercase', letterSpacing: 0.4 },
   addEntryBtn: {
-    width: 44, height: 44, borderRadius: radius.btn, borderWidth: 1, borderColor: color.line,
-    alignItems: 'center', justifyContent: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
+    minHeight: 44, borderRadius: radius.btn, borderWidth: 1, borderColor: color.line,
+    paddingHorizontal: space.md, marginTop: space.sm,
   },
+  addEntryText: { fontSize: 13.5, color: color.court },
   errorText: { fontSize: 12.5, color: color.loss, marginTop: space.md },
 });

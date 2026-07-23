@@ -15,7 +15,21 @@
  */
 import { create } from 'zustand';
 import { apiFetch } from '@/api/client';
-import { Follow, Relationship, VisibleProfile } from '@/api/types';
+import { Follow, Relationship, UserSearchResult, VisibleProfile } from '@/api/types';
+
+/**
+ * Stage 8 deliverable 6 — resolves deliverable 1's `GET /users/search`
+ * gap: the pick-opponent/coach-contact/entries pickers had no real
+ * directory to search (APP-BACKEND-WIRED.md finding #2). A plain function,
+ * not store state — every caller owns its own query/results as local
+ * component state, there's nothing here worth sharing/subscribing to.
+ */
+export async function searchUsers(q: string, role?: 'coach'): Promise<UserSearchResult[]> {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (role) params.set('role', role);
+  return apiFetch<UserSearchResult[]>(`/users/search?${params.toString()}`);
+}
 
 interface SocialState {
   profiles: Record<string, VisibleProfile>;

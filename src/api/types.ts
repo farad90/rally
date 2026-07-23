@@ -343,3 +343,15 @@ export interface VenueAvailability {
   date: string; // YYYY-MM-DD
   busy: Array<{ court: string | null; hour: number }>;
 }
+
+/* ------------------------------------------------------------------ */
+/* User search (Stage 8 deliverable 1, wired in deliverable 6)          */
+/* ------------------------------------------------------------------ */
+export interface UserSearchResult {
+  id: string;
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  avatarSource: 'telegram' | 'upload' | 'initials';
+}

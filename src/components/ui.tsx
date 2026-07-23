@@ -12,6 +12,8 @@ import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
 import { currentLocale } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useToastStore } from '@/store/toast';
+import { searchUsers } from '@/store/social';
+import { UserSearchResult } from '@/api/types';
 
 export const useFonts2 = () => fontsFor(currentLocale().script);
 
@@ -430,6 +432,58 @@ export function TextField({ label, value, onChangeText, placeholder, error, secu
   );
 }
 
+/**
+ * Stage 8 deliverable 6 — a real user-directory picker backed by
+ * `GET /users/search` (deliverable 1), replacing the pick-opponent/
+ * coach-contact/entries pickers' mock arrays and pasted-raw-id workarounds
+ * (APP-BACKEND-WIRED.md finding #2). Debounced, minimum 2 characters
+ * (matches the backend's "not a general search feature" scope — this
+ * resolves a name to a user id, nothing more).
+ */
+export function UserSearchPicker({ role, onPick }: {
+  role?: 'coach'; onPick: (user: UserSearchResult) => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [query, setQuery] = React.useState('');
+  const [results, setResults] = React.useState<UserSearchResult[]>([]);
+  const [searched, setSearched] = React.useState(false);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setResults([]);
+      setSearched(false);
+      return;
+    }
+    let cancelled = false;
+    const handle = setTimeout(() => {
+      searchUsers(trimmed, role)
+        .then((r) => { if (!cancelled) { setResults(r); setSearched(true); } })
+        .catch(() => { if (!cancelled) { setResults([]); setSearched(true); } });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(handle); };
+  }, [query, role]);
+
+  return (
+    <View>
+      <TextField value={query} onChangeText={setQuery} placeholder={t('user_search_placeholder')} autoCapitalize="none" />
+      {query.trim().length < 2 ? (
+        <Text style={[st6.searchHint, { fontFamily: f.body }]}>{t('user_search_hint')}</Text>
+      ) : searched && results.length === 0 ? (
+        <Text style={[st6.searchHint, { fontFamily: f.body }]}>{t('user_search_empty')}</Text>
+      ) : (
+        results.map((u) => (
+          <Pressable key={u.id} style={[st6.searchRow, shadow.card]} onPress={() => onPick(u)}>
+            <Avatar initials={u.initials} tone={u.tone} size={36} />
+            <Text style={[st6.searchName, { fontFamily: f.bodyMed }]}>{u.name}</Text>
+          </Pressable>
+        ))
+      )}
+    </View>
+  );
+}
+
 /** 6-digit OTP entry — individual boxes with auto-advance, kept as an
  *  LTR island (i18n doc §4: codes stay LTR even inside RTL layouts). */
 export function OTPInput({ length = 6, value, onChange }: { length?: number; value: string; onChange: (v: string) => void }) {
@@ -531,6 +585,13 @@ const st6 = StyleSheet.create({
   fieldMultiline: { minHeight: 88, textAlignVertical: 'top', paddingTop: 12 },
   fieldErrorBorder: { borderColor: color.loss },
   fieldErrorText: { fontSize: 11.5, color: color.loss, marginTop: 6 },
+
+  searchHint: { fontSize: 12.5, color: color.ink3, marginTop: space.sm },
+  searchRow: {
+    flexDirection: 'row', alignItems: 'center', gap: space.md,
+    backgroundColor: color.card, borderRadius: radius.card, padding: space.md, marginTop: space.sm,
+  },
+  searchName: { fontSize: 14, color: color.ink },
 
   otpRow: { gap: space.sm, justifyContent: 'center' },
   otpBox: {

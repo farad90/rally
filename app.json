@@ -20,6 +20,9 @@
       "softwareKeyboardLayoutMode": "pan",
       "edgeToEdgeEnabled": true
     },
+    "web": {
+      "output": "static"
+    },
     "plugins": [
       "expo-router",
       "expo-localization",
