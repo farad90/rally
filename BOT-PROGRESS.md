@@ -578,4 +578,10 @@ phone.
 
 ## Deliverable 7 — BOT-DONE.md + final verification
 
-Not started.
+`BOT-DONE.md` written — what shipped across all 6 deliverables, every real
+gap found and left honest (coach detail screen, schedule/score notification
+buttons, ending a leave early, manual test-bootstrap account-linking for
+deliverables 3–5), and what's explicitly out of scope for this phase (card
+rasterization, charter PDF, Admin Panel). `CLAUDE.md`'s build-state table
+row for Stage 8 updated to reflect Phase A's actual completion instead of
+"Designed — not built".
