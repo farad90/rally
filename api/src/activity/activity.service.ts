@@ -38,6 +38,7 @@ export interface ActivityCardData {
   createdAt: string;
   competitionName: string | null;
   communityName: string | null;
+  sportId: string | null;
   winner?: ActivityCardParticipant;
   loser?: ActivityCardParticipant;
   sets?: Array<{ a: number; b: number }>;
@@ -178,6 +179,7 @@ export class ActivityService {
       createdAt: activity.createdAt.toISOString(),
       competitionName: activity.competition?.name ?? null,
       communityName: activity.community?.name ?? null,
+      sportId: activity.competition?.sportId ?? null,
     };
     const payload = activity.payload as Record<string, unknown>;
 

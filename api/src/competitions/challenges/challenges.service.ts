@@ -12,6 +12,7 @@ import { LadderRules } from '../format-rules/resolve';
 import { DeadlinesService } from '../deadlines/deadlines.service';
 import { ActivityService } from '../../activity/activity.service';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { TelegramCardPosterService } from '../../notifications/telegram-card-poster';
 import { ConversationsService } from '../../chat/conversations.service';
 import { MessagesService } from '../../chat/messages.service';
 
@@ -31,6 +32,7 @@ export class ChallengesService {
     private readonly notifications: NotificationsService,
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
+    private readonly cardPoster: TelegramCardPosterService,
   ) {}
 
   private async loadStageAndRules(stageId: string) {
@@ -221,7 +223,7 @@ export class ChallengesService {
     const stage = await this.prisma.stage.findUniqueOrThrow({
       where: { id: stageId },
     });
-    await this.activity.create({
+    const challengeIssuedActivity = await this.activity.create({
       type: 'challengeIssued',
       payload: {
         challengeId: challenge.id,
@@ -230,6 +232,7 @@ export class ChallengesService {
       },
       competitionId: stage.competitionId,
     });
+    await this.cardPoster.enqueueIfEligible(challengeIssuedActivity.id);
     const challenged = await this.prisma.entry.findUniqueOrThrow({
       where: { id: challengedEntryId },
     });
@@ -300,7 +303,7 @@ export class ChallengesService {
     const stage = await this.prisma.stage.findUniqueOrThrow({
       where: { id: challenge.stageId },
     });
-    await this.activity.create({
+    const challengeAcceptedActivity = await this.activity.create({
       type: 'challengeAccepted',
       payload: {
         challengeId,
@@ -310,6 +313,7 @@ export class ChallengesService {
       },
       competitionId: stage.competitionId,
     });
+    await this.cardPoster.enqueueIfEligible(challengeAcceptedActivity.id);
     const challenger = await this.prisma.entry.findUniqueOrThrow({
       where: { id: challenge.challengerEntryId },
     });

@@ -18,6 +18,7 @@ import { ScoringFormatConfig } from '../format-rules/scoring-format';
 import { LadderRules, PoolRules } from '../format-rules/resolve';
 import { ActivityService } from '../../activity/activity.service';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { TelegramCardPosterService } from '../../notifications/telegram-card-poster';
 
 @Injectable()
 export class ResultsService {
@@ -27,6 +28,7 @@ export class ResultsService {
     private readonly progression: ProgressionService,
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
+    private readonly cardPoster: TelegramCardPosterService,
   ) {}
 
   private async loadFixtureContext(fixtureId: string) {
@@ -151,7 +153,7 @@ export class ResultsService {
       );
     }
 
-    await this.activity.create({
+    const matchResultActivity = await this.activity.create({
       type: 'matchResult',
       payload: {
         fixtureId,
@@ -161,6 +163,7 @@ export class ResultsService {
       },
       competitionId: stage.competitionId,
     });
+    await this.cardPoster.enqueueIfEligible(matchResultActivity.id);
     // rankingChanged is specifically ladder's rank-movement narrative
     // (v2 §2.1's StandingPolicy) — pool/bracket standings also change on
     // every result, but don't carry the same "you climbed the ladder" beat.

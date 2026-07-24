@@ -374,6 +374,7 @@ export interface ActivityCardData {
   createdAt: string;
   competitionName: string | null;
   communityName: string | null;
+  sportId: string | null;
   winner?: ActivityCardParticipant;
   loser?: ActivityCardParticipant;
   sets?: Array<{ a: number; b: number }>;

@@ -8,6 +8,10 @@ import {
   RealTelegramNotifier,
   TELEGRAM_NOTIFICATIONS_QUEUE,
 } from './real-telegram-notifier';
+import {
+  TelegramCardPosterService,
+  TELEGRAM_CARD_QUEUE,
+} from './telegram-card-poster';
 
 // Global for the same reason as ActivityModule — notification triggers
 // live inside otherwise-unrelated services (challenges, relationships,
@@ -15,13 +19,17 @@ import {
 // cross-cutting concern explicit per-module imports would tangle badly.
 @Global()
 @Module({
-  imports: [BullModule.registerQueue({ name: TELEGRAM_NOTIFICATIONS_QUEUE })],
+  imports: [
+    BullModule.registerQueue({ name: TELEGRAM_NOTIFICATIONS_QUEUE }),
+    BullModule.registerQueue({ name: TELEGRAM_CARD_QUEUE }),
+  ],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
     { provide: PushNotifier, useClass: StubPushNotifier },
     { provide: TelegramNotifier, useClass: RealTelegramNotifier },
+    TelegramCardPosterService,
   ],
-  exports: [NotificationsService],
+  exports: [NotificationsService, TelegramCardPosterService],
 })
 export class NotificationsModule {}
