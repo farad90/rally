@@ -585,3 +585,71 @@ deliverables 3–5), and what's explicitly out of scope for this phase (card
 rasterization, charter PDF, Admin Panel). `CLAUDE.md`'s build-state table
 row for Stage 8 updated to reflect Phase A's actual completion instead of
 "Designed — not built".
+
+## Post-Phase-A regression: "shows fake/placeholder data, practically nothing works"
+
+Reported after Phase A shipped. Investigated as its own pass before
+starting Phase B, per CLAUDE.md's rule that a severe reported regression
+blocks new feature work until root-caused.
+
+**First hypothesis (wrong, but worth recording so it isn't re-litigated):**
+deliverable 6's `app/_layout.tsx` guard-transition effect (Bug 5 above) is
+the only unconditional, non-`Platform.OS`-gated change to shared
+navigation code in the whole stage — a plausible "leaked web fix broke
+native" candidate. Tried a version that skipped firing the redirect on the
+component's first render (to stop it from clobbering whatever screen a
+cold start/relaunch would otherwise land on), reasoning that a fresh mount
+only ever has one `Stack.Protected` group's screens in the tree so "/"
+shouldn't be ambiguous the way Bug 5 describes. **Empirically wrong**:
+tested live (real signup → onboarding → Home, then a real full page
+reload while authenticated) and the modified version reproduced Bug 5's
+exact original symptom — stuck on the "Mobile number" screen after
+reload. The unconditional replace-on-every-`ready`-render turns out to be
+necessary even on a cold mount, not just on live transitions; reverted to
+the original Stage 8 code (`git checkout -- app/_layout.tsx`), confirmed
+the revert lands correctly on Home after a real reload. This file ships
+unchanged from deliverable 6.
+
+**Actual root cause, confirmed live**: the repo-root `.env` (gitignored,
+never committed — `.env.example` was correct throughout and never
+changed) had `EXPO_PUBLIC_API_URL` still pointed at the Cloudflare quick
+tunnel URL used for deliverable 6's Mini App testing
+(`https://cheaper-civil-insert-download.trycloudflare.com`), left over
+from that session and never reverted to `http://localhost:3000`. Every
+`apiFetch` call — native and web both, same inlined env var — was
+silently failing against a dead host. Confirmed the exact mechanism live:
+with the stale URL, submitting the signup email screen never even
+produced an outbound network request (no error surfaced either — the
+`fetch` to a resolved-but-dead host just hangs); with `.env` corrected to
+`http://localhost:3000` and the API brought up locally (`docker compose
+up -d` for Postgres/Redis, `rm tsconfig.build.tsbuildinfo` for the
+known-stale-incremental-cache issue BACKEND-PROGRESS.md already
+documents, then `npm run start:dev`), a full live pass worked end to end:
+signup → OTP (dev code) → profile → terms → onboarding (sports/city/
+photo/bio) → real Home render → Competitions tab's real (empty, correctly
+so for a fresh test account) Needs-you/History state → a real page reload
+while authenticated landing back on Home, not stuck.
+
+This explains the reported symptom precisely: Home feed and Partner
+Finder are intentionally still Stage-2 mock (APP-BACKEND-WIRED.md) and
+need no network call, so they kept rendering fine; every real,
+backend-wired screen (Competitions, Alerts, chat, social graph, coach
+flows) depends on `apiFetch` and would silently stall or error against
+the dead tunnel — "shows fake data, nothing else works" is exactly what
+that looks like from the outside.
+
+**Not a code regression** — nothing in the committed diff caused this,
+and there is nothing to commit for the fix itself (`.env` is gitignored).
+Native and web share the exact same `EXPO_PUBLIC_API_URL`, so this
+explains — and this fix resolves — both identically; a live native
+device/emulator walkthrough wasn't possible in this environment (no
+`adb`/emulator present), but the mechanism is platform-independent by
+construction (one inlined env var, read identically by both), so the web
+walkthrough above stands in for both per CLAUDE.md's "if you can't test
+it, say so" rule.
+
+**Worth a cheap follow-up, not done here** (scope creep beyond a
+regression fix): nothing today warns a dev when `EXPO_PUBLIC_API_URL`
+looks like a temporary tunnel host rather than `localhost`/a LAN IP — a
+one-line dev-only console warning on boot would have caught this in
+seconds instead of shipping a full "everything's broken" report.
