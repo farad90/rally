@@ -77,6 +77,18 @@ export default function RootLayout() {
   const showApp = !showLanguageGate && status === 'authed' && onboarded;
   const activeGroup = showLanguageGate ? 'lang' : showAuth ? 'auth' : showOnboarding ? 'onboarding' : 'app';
 
+  // Stage 8 Phase C — tracks which activeGroup this effect has already
+  // resolved the bare-"/" ambiguity for. Without it, the effect (which
+  // must stay keyed on `pathname` too — see the card-render/identifier
+  // bailout below) re-fires the replace on EVERY in-group navigation, not
+  // just on the group transition it exists to handle: a guest moving
+  // /identifier -> /otp -> /profile-setup -> /terms never changes
+  // activeGroup (still 'auth' throughout), but each of those pathname
+  // changes used to re-trigger `router.replace('/(auth)')`, bouncing the
+  // whole signup flow straight back to the landing screen after every
+  // step — confirmed live: profile-setup was unreachable before this fix.
+  const lastResolvedGroup = React.useRef<typeof activeGroup | null>(null);
+
   useEffect(() => {
     // Stage 8 Phase B — app/card-render/[activityId].tsx is a headless,
     // unauthenticated "kiosk" route Puppeteer navigates to directly (no
@@ -85,6 +97,28 @@ export default function RootLayout() {
     // fresh). It's declared unconditionally below, same as identifier/otp
     // — this guard-transition redirect has no business ever firing there.
     if (!ready || activeGroup === 'lang' || pathname?.startsWith('/card-render')) return;
+
+    const alreadyResolved = lastResolvedGroup.current === activeGroup;
+    // Stage 8 Phase C — identifier/otp/telegram-connect are ALSO declared
+    // unconditionally (see the Stack below — shared across pre-auth signup/
+    // login AND post-auth Settings -> Account -> Link), so a guest tapping
+    // "Continue with Email" and landing on /identifier is a legitimate,
+    // intentional navigation, not a stale screen to snap away from — but
+    // ONLY once this effect has already resolved the current activeGroup
+    // once (`alreadyResolved`). On a genuine transition (including the
+    // very first cold-load resolution), landing on /identifier is usually
+    // NOT deliberate — it's react-navigation's own fallback for an
+    // unresolved route (deliverable 6's original bug, see below), and
+    // MUST still be corrected. Bailing unconditionally here (an earlier
+    // version of this fix) suppressed that correction entirely: signup
+    // completing (activeGroup auth -> onboarding while sitting on
+    // /terms) landed on /identifier's fallback and stayed stuck there
+    // forever, since every future re-render also matched this bailout —
+    // confirmed live before this ordering fix.
+    if (alreadyResolved && (
+      pathname?.startsWith('/identifier') || pathname?.startsWith('/otp') || pathname?.startsWith('/telegram-connect')
+    )) return;
+    if (alreadyResolved) return; // already resolved — this is in-group navigation, not a transition
     // Stage 8 deliverable 6 — a real, reproducible React Navigation bug
     // found while debugging the Mini App's auth flow (confirmed via a
     // headless puppeteer harness, not guesswork): whenever a
@@ -103,7 +137,34 @@ export default function RootLayout() {
     // so "/(onboarding)" alone is an unmatched route — target the concrete
     // first step instead.
     const target = activeGroup === 'auth' ? '/(auth)' : activeGroup === 'onboarding' ? '/sports' : '/(tabs)';
-    router.replace(target);
+    // Stage 8 Phase C — on a real cold web load, the very first transition
+    // out of "lang" fires this effect in the same commit that mounts the
+    // Stack navigator itself, before react-navigation's navigationRef has
+    // attached, so a synchronous router.replace() here throws "Attempted to
+    // navigate before mounting the Root Layout component" (expo-router's
+    // assertIsReady() guard) — a race native/Mini App testing never hit,
+    // since those transitions happen well after the navigator's already
+    // been interacted with. Deferring to a macrotask pushes past the
+    // current synchronous commit + passive-effect flush (including the
+    // navigator's own mount effects further down the tree), which is
+    // reliably enough — confirmed live: without the defer, every cold web
+    // load crashed here; with it, none did.
+    //
+    // lastResolvedGroup is set INSIDE the deferred callback, not
+    // synchronously here — React's dev-mode double-invoke of effects
+    // (mount -> cleanup -> mount, same commit) would otherwise mark the
+    // group "resolved" on the first invocation, whose cleanup then cancels
+    // that invocation's timeout, so the second (real) invocation sees
+    // `alreadyResolved` already true and skips scheduling its own —
+    // net result: the replace() never actually ran, permanently stranding
+    // the session on whatever react-navigation's fallback resolved to.
+    // Confirmed live: every transition landed on /identifier and stayed
+    // there until this reorder.
+    const id = setTimeout(() => {
+      lastResolvedGroup.current = activeGroup;
+      router.replace(target);
+    }, 0);
+    return () => clearTimeout(id);
   }, [activeGroup, ready, router, pathname]);
 
   if (!ready) return null;
