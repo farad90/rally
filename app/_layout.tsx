@@ -11,7 +11,7 @@
  * active group's screens are ever part of the navigator.
  */
 import React, { useEffect } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -51,6 +51,7 @@ export default function RootLayout() {
   // auth path (per CLAUDE.md's Telegram doc §4 symmetric-auth rule).
   const [miniAppAuthPending, setMiniAppAuthPending] = React.useState(isTelegramWebApp());
   const router = useRouter();
+  const pathname = usePathname();
   useEffect(() => {
     if (!isTelegramWebApp()) return;
     initTelegramWebApp();
@@ -77,7 +78,13 @@ export default function RootLayout() {
   const activeGroup = showLanguageGate ? 'lang' : showAuth ? 'auth' : showOnboarding ? 'onboarding' : 'app';
 
   useEffect(() => {
-    if (!ready || activeGroup === 'lang') return;
+    // Stage 8 Phase B — app/card-render/[activityId].tsx is a headless,
+    // unauthenticated "kiosk" route Puppeteer navigates to directly (no
+    // Rally session, and possibly a REUSED browser profile across
+    // renders, so hasSeenLanguageScreen/status can't be relied on to stay
+    // fresh). It's declared unconditionally below, same as identifier/otp
+    // — this guard-transition redirect has no business ever firing there.
+    if (!ready || activeGroup === 'lang' || pathname?.startsWith('/card-render')) return;
     // Stage 8 deliverable 6 — a real, reproducible React Navigation bug
     // found while debugging the Mini App's auth flow (confirmed via a
     // headless puppeteer harness, not guesswork): whenever a
@@ -97,7 +104,7 @@ export default function RootLayout() {
     // first step instead.
     const target = activeGroup === 'auth' ? '/(auth)' : activeGroup === 'onboarding' ? '/sports' : '/(tabs)';
     router.replace(target);
-  }, [activeGroup, ready, router]);
+  }, [activeGroup, ready, router, pathname]);
 
   if (!ready) return null;
 
@@ -117,6 +124,13 @@ export default function RootLayout() {
         <Stack.Screen name="identifier" />
         <Stack.Screen name="otp" />
         <Stack.Screen name="telegram-connect" />
+
+        {/* Stage 8 Phase B — headless card screenshot target for the bot's
+            Puppeteer render step (bot/'s render worker navigates here
+            directly, no Rally session). Unconditional and un-gated for the
+            same reason identifier/otp are: it must render no matter what
+            auth state a stale/reused browser profile happens to carry. */}
+        <Stack.Screen name="card-render/[activityId]" />
 
         {/* app/(auth)/ has no _layout.tsx of its own on purpose: a route
             group with its own nested Stack is a SEPARATE navigator from

@@ -355,3 +355,29 @@ export interface UserSearchResult {
   avatarUrl: string | null;
   avatarSource: 'telegram' | 'upload' | 'initials';
 }
+
+/* ------------------------------------------------------------------ */
+/* Activity card render data (Stage 8 Phase B deliverable 1)            */
+/* GET /activities/:id/card — api/src/activity/activity.service.ts's    */
+/* ActivityCardData, field-for-field.                                   */
+/* ------------------------------------------------------------------ */
+export interface ActivityCardParticipant {
+  name: string;
+  initials: string;
+  tone: string;
+  rank?: number;
+}
+
+export interface ActivityCardData {
+  id: string;
+  type: string;
+  createdAt: string;
+  competitionName: string | null;
+  communityName: string | null;
+  winner?: ActivityCardParticipant;
+  loser?: ActivityCardParticipant;
+  sets?: Array<{ a: number; b: number }>;
+  challenger?: ActivityCardParticipant;
+  challenged?: ActivityCardParticipant;
+  respondBy?: string;
+}

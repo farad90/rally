@@ -70,6 +70,17 @@ function Head({ initials, tone, title, meta, ctx, role }: {
   );
 }
 
+/** Same unit-picking as src/components/alerts.tsx's relFromEpoch — real
+ *  Activity.createdAt timestamps can be hours/days old, unlike the mock
+ *  cards' hardcoded small deltas, so a single 'minute' unit reads absurd
+ *  ("3313 min. ago"). */
+function relFromIso(iso: string): string {
+  const minutesAgo = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (minutesAgo < 60) return fmtRel(-minutesAgo, 'minute');
+  if (minutesAgo < 60 * 24) return fmtRel(-Math.round(minutesAgo / 60), 'hour');
+  return fmtRel(-Math.round(minutesAgo / (60 * 24)), 'day');
+}
+
 function useCountdown(minutesFromNow: number) {
   const { t } = useTranslation();
   const [end] = useState(() => Date.now() + minutesFromNow * 60000);
@@ -87,19 +98,45 @@ function useCountdown(minutesFromNow: number) {
 /* ------------------------------------------------------------------ */
 /* 1 · Match result                                                    */
 /* ------------------------------------------------------------------ */
-function MatchResultCard() {
+/** A resolved competitor — UGC name, never localized. Shared by
+ *  MatchResultCard/ChallengeCard/AcceptedCard's real-data path
+ *  (api/src/activity/activity.service.ts's ActivityCardParticipant). */
+export interface CardParticipant { name: string; initials: string; tone: string; rank?: number; }
+
+/**
+ * Stage 8 Phase B — real data replaces the Stage 2 mock literals below when
+ * `data` is passed (the headless card-render route always passes it; the
+ * Home feed mock never does — same component, two callers, per CLAUDE.md's
+ * "reuse the real card component" rule). The decorative photo strip and
+ * rank-move line have no real counterpart yet (no photo uploads, no
+ * rank-history tracking — APP-BACKEND-WIRED.md finding #7) so they're
+ * mock-only, not faked for real Activities.
+ */
+export interface MatchResultCardData {
+  winner: CardParticipant; loser: CardParticipant;
+  sets: Array<{ a: number; b: number }>;
+  competitionName?: string | null; createdAt?: string;
+}
+
+export function MatchResultCard({ data }: { data?: MatchResultCardData } = {}) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const sets: Array<[number, number]> = [[6, 4], [3, 6], [7, 5]];
+  const winner = data?.winner ?? { name: 'Lena Kovač', initials: 'LK', tone: 'a2' };
+  const loser = data?.loser ?? { name: 'Marco Ruiz', initials: 'MR', tone: 'a3' };
+  const sets = data ? data.sets : [{ a: 6, b: 4 }, { a: 3, b: 6 }, { a: 7, b: 5 }];
+  const ctxName = data ? (data.competitionName ?? undefined) : COMPETITION.name;
+  const meta = data
+    ? [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+        .filter(Boolean).join(' · ')
+    : `${fmtRel(-2, 'hour')} · Riverside Racket Club`;
   return (
     <Card>
-      <Head initials="LK" tone="a2" title="Lena Kovač" role="player"
-        meta={`${fmtRel(-2, 'hour')} · Riverside Racket Club`} ctx={COMPETITION.name} />
+      <Head initials={winner.initials} tone={winner.tone} title={winner.name} role="player" meta={meta} ctx={ctxName} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={[st.side, st.sideWin]}>
-            <Avatar initials="LK" tone="a2" ring="win" />
-            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Lena Kovač</Text>
+            <Avatar initials={winner.initials} tone={winner.tone} ring="win" />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{winner.name}</Text>
             <View style={[st.tag, { backgroundColor: color.win }]}>
               <Text style={[st.tagText, { color: color.white, fontFamily: f.bodyBold }]}>{t('winner')}</Text>
             </View>
@@ -108,8 +145,8 @@ function MatchResultCard() {
             <Text style={[st.vs, { fontFamily: f.display }]}>{t('vs')}</Text>
           </View>
           <View style={[st.side, st.sideLose]}>
-            <Avatar initials="MR" tone="a3" />
-            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Marco Ruiz</Text>
+            <Avatar initials={loser.initials} tone={loser.tone} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{loser.name}</Text>
             <View style={[st.tag, { backgroundColor: color.lossSoft }]}>
               <Text style={[st.tagText, { color: color.loss, fontFamily: f.bodyBold }]}>{t('defeated')}</Text>
             </View>
@@ -118,31 +155,35 @@ function MatchResultCard() {
 
         {/* Scoreline — LTR island (scoreboard convention) */}
         <LtrRow style={{ justifyContent: 'center', gap: 6, marginTop: 12 }}>
-          {sets.map(([a, b], i) => (
+          {sets.map((s, i) => (
             <View key={i} style={st.set}>
-              <Text style={[st.setNum, { color: a > b ? color.win : color.ink }]}>{fmtNum(a)}</Text>
-              <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(b)}</Text>
+              <Text style={[st.setNum, { color: s.a > s.b ? color.win : color.ink }]}>{fmtNum(s.a)}</Text>
+              <Text style={[st.setNum, { color: color.ink3 }]}>{fmtNum(s.b)}</Text>
             </View>
           ))}
         </LtrRow>
 
-        <View style={st.rankMove}>
-          <Feather name="arrow-up" size={14} color={color.win} />
-          <Text style={[st.rankMoveText, { fontFamily: f.bodyMed }]}>
-            {t('rank_move', { name: 'Lena', n: fmtNum(3), rank: fmtNum(4) })}
-          </Text>
-        </View>
+        {!data ? (
+          <>
+            <View style={st.rankMove}>
+              <Feather name="arrow-up" size={14} color={color.win} />
+              <Text style={[st.rankMoveText, { fontFamily: f.bodyMed }]}>
+                {t('rank_move', { name: 'Lena', n: fmtNum(3), rank: fmtNum(4) })}
+              </Text>
+            </View>
 
-        {/* Photo strip (mock tiles) */}
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
-          <View style={[st.photo, { backgroundColor: '#17755C' }]} />
-          <View style={[st.photo, { backgroundColor: '#B4652A' }]} />
-          <View style={[st.photo, { backgroundColor: '#27536B', alignItems: 'center', justifyContent: 'center' }]}>
-            <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: 15 }}>+{fmtNum(3)}</Text>
-          </View>
-        </View>
+            {/* Photo strip (mock tiles) */}
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
+              <View style={[st.photo, { backgroundColor: '#17755C' }]} />
+              <View style={[st.photo, { backgroundColor: '#B4652A' }]} />
+              <View style={[st.photo, { backgroundColor: '#27536B', alignItems: 'center', justifyContent: 'center' }]}>
+                <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: 15 }}>+{fmtNum(3)}</Text>
+              </View>
+            </View>
+          </>
+        ) : null}
       </View>
-      <ActionBar likes={128} comments={24} />
+      <ActionBar likes={data ? 0 : 128} comments={data ? 0 : 24} />
     </Card>
   );
 }
@@ -150,51 +191,67 @@ function MatchResultCard() {
 /* ------------------------------------------------------------------ */
 /* 2 · Challenge request                                               */
 /* ------------------------------------------------------------------ */
-function ChallengeCard() {
+export interface ChallengeCardData {
+  challenger: CardParticipant; challenged: CardParticipant;
+  competitionName?: string | null; createdAt?: string; respondBy?: string;
+}
+
+export function ChallengeCard({ data }: { data?: ChallengeCardData } = {}) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const cd = useCountdown(17 * 60 + 42);
+  const cd = useCountdown(17 * 60 + 42); // mock-only — see below
   const [state, setState] = useState<'open' | 'accepted' | 'declined'>('open');
+  const challenger = data?.challenger ?? { name: 'Aisha Rahman', initials: 'AR', tone: 'a5', rank: 9 };
+  const challenged = data?.challenged ?? { name: 'Sam Ortiz', initials: 'SO', tone: 'a1', rank: 7 };
+  const meta = data
+    ? [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+        .filter(Boolean).join(' · ')
+    : `${fmtRel(-38, 'minute')} · ${COMPETITION.name}`;
   return (
     <Card>
       <Kicker icon="zap" label={t('kicker_challenge')} />
-      <Head title={t('challenge_line', { a: 'Aisha Rahman', b: 'Sam Ortiz' })}
-        meta={`${fmtRel(-38, 'minute')} · ${COMPETITION.name}`} />
+      <Head title={t('challenge_line', { a: challenger.name, b: challenged.name })} meta={meta} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
           <View style={st.duelP}>
-            <Avatar initials="AR" tone="a5" size={54} />
-            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Aisha Rahman</Text>
-            <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(9) })}</Text>
+            <Avatar initials={challenger.initials} tone={challenger.tone} size={54} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{challenger.name}</Text>
+            {challenger.rank != null ? <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(challenger.rank) })}</Text> : null}
           </View>
           <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
           <View style={st.duelP}>
-            <Avatar initials="SO" tone="a1" size={54} />
-            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>Sam Ortiz</Text>
-            <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(7) })}</Text>
+            <Avatar initials={challenged.initials} tone={challenged.tone} size={54} />
+            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{challenged.name}</Text>
+            {challenged.rank != null ? <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(challenged.rank) })}</Text> : null}
           </View>
         </View>
 
+        {/* A static screenshot can't tick — real data shows the fixed
+            deadline instead of the mock's live countdown. */}
         <View style={st.countdown}>
           <Feather name="clock" size={14} color={color.amber} />
-          <Text style={[st.countdownText, { fontFamily: f.bodyMed }]}>{t('remaining', { t: cd })}</Text>
+          <Text style={[st.countdownText, { fontFamily: f.bodyMed }]}>
+            {data
+              ? (data.respondBy ? t('respond_by', { date: fmtDate(new Date(data.respondBy), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) }) : '')
+              : t('remaining', { t: cd })}
+          </Text>
         </View>
 
-        {state === 'open' ? (
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <Btn label={t('accept')} kind="court" onPress={() => setState('accepted')} />
-            <Btn label={t('decline')} kind="ghost" onPress={() => setState('declined')} />
-          </View>
-        ) : (
+        {!data && state !== 'open' ? (
           <View style={[st.strip, { marginTop: 12 }]}>
             <View style={[st.pulse, { backgroundColor: state === 'accepted' ? color.win : color.loss }]} />
             <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
               {state === 'accepted' ? t('challenge_accepted_strip') : t('decline')}
             </Text>
           </View>
-        )}
+        ) : !data ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            <Btn label={t('accept')} kind="court" onPress={() => setState('accepted')} />
+            <Btn label={t('decline')} kind="ghost" onPress={() => setState('declined')} />
+          </View>
+        ) : null}
       </View>
-      <ActionBar likes={17} comments={5} />
+      <ActionBar likes={data ? 0 : 17} comments={data ? 0 : 5} />
     </Card>
   );
 }
@@ -202,21 +259,32 @@ function ChallengeCard() {
 /* ------------------------------------------------------------------ */
 /* 3 · Accepted challenge                                              */
 /* ------------------------------------------------------------------ */
-function AcceptedCard() {
+export interface AcceptedCardData {
+  challenger: CardParticipant; challenged: CardParticipant;
+  competitionName?: string | null; createdAt?: string;
+}
+
+export function AcceptedCard({ data }: { data?: AcceptedCardData } = {}) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const a = data?.challenger ?? { name: 'Nadia Petrova', initials: 'NP', tone: 'a6' };
+  const b = data?.challenged ?? { name: 'Jon Beck', initials: 'JB', tone: 'a4' };
+  const meta = data
+    ? [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+        .filter(Boolean).join(' · ')
+    : `${fmtRel(-1, 'hour')} · Bayview Padel Ladder`;
   return (
     <Card>
-      <Head initials="NP" tone="a6" role="player"
-        title={t('accepted_line', { a: 'Nadia Petrova', b: 'Jon Beck' })}
-        meta={`${fmtRel(-1, 'hour')} · Bayview Padel Ladder`} />
+      <Head initials={a.initials} tone={a.tone} role="player"
+        title={t('accepted_line', { a: a.name, b: b.name })}
+        meta={meta} />
       <View style={st.body}>
         <View style={st.strip}>
           <View style={[st.pulse, { backgroundColor: color.amber }]} />
           <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>{t('waiting_schedule')}</Text>
         </View>
       </View>
-      <ActionBar likes={9} />
+      <ActionBar likes={data ? 0 : 9} />
     </Card>
   );
 }

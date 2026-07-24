@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ActivityType, Prisma, Visibility } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -8,6 +12,38 @@ export interface CreateActivityInput {
   competitionId?: string;
   communityId?: string;
   visibility?: Visibility;
+}
+
+export interface ActivityCardParticipant {
+  name: string; // UGC — never localized
+  initials: string;
+  tone: string;
+  rank?: number;
+}
+
+/**
+ * Stage 8 Phase B deliverable 1 — resolved, render-ready data for
+ * `app/card-render/[activityId].tsx`'s headless screenshot. Deliberately a
+ * flat DTO of already-resolved names/initials/tones/ranks, not raw entry
+ * ids — the render route just feeds this into the real card component
+ * (src/components/feed.tsx), it doesn't re-join anything. Only the
+ * activity types with a real create() call site AND a clean existing card
+ * component to reuse are supported (matchResult/challengeIssued/
+ * challengeAccepted) — see getCardData()'s doc comment for the scope call
+ * on rankingChanged/membershipJoined.
+ */
+export interface ActivityCardData {
+  id: string;
+  type: ActivityType;
+  createdAt: string;
+  competitionName: string | null;
+  communityName: string | null;
+  winner?: ActivityCardParticipant;
+  loser?: ActivityCardParticipant;
+  sets?: Array<{ a: number; b: number }>;
+  challenger?: ActivityCardParticipant;
+  challenged?: ActivityCardParticipant;
+  respondBy?: string;
 }
 
 function randomEventCode(): string {
@@ -79,5 +115,105 @@ export class ActivityService {
     });
     if (!activity?.communityId || !activity.community) return false;
     return Boolean(activity.community.telegramGroupId);
+  }
+
+  private async resolveParticipant(
+    entryId: string,
+  ): Promise<ActivityCardParticipant> {
+    // findUnique, not findUniqueOrThrow: a Competition's cascade-delete
+    // removes its Stages/Entries but Activity.competitionId is only
+    // SetNull, so an old Activity can genuinely outlive the Entry it
+    // references — that's a 404 on this one card, not a 500.
+    const entry = await this.prisma.entry.findUnique({
+      where: { id: entryId },
+      include: { standingEntry: true },
+    });
+    if (!entry) {
+      throw new NotFoundException(
+        `Entry ${entryId} no longer exists — its competition was likely deleted`,
+      );
+    }
+    const memberUserIds = entry.memberUserIds as string[];
+    // Singles player entries (the only kind matchResult/Challenge cards
+    // exist for today) resolve name/initials/tone from the one real User —
+    // Entry.name (UGC, set for pair/team entries — v2.4) wins if present.
+    const user =
+      memberUserIds.length === 1
+        ? await this.prisma.user.findUnique({
+            where: { id: memberUserIds[0] },
+            select: { name: true, initials: true, tone: true },
+          })
+        : null;
+    const name = entry.name ?? user?.name ?? 'Unknown';
+    return {
+      name,
+      initials: user?.initials ?? name.slice(0, 2).toUpperCase(),
+      tone: user?.tone ?? 'a1',
+      rank: entry.standingEntry?.rank,
+    };
+  }
+
+  /**
+   * Only `matchResult`/`challengeIssued`/`challengeAccepted` are supported
+   * here — the three activity types with both a real `create()` call site
+   * (results.service.ts, challenges.service.ts) AND a clean 1:1 existing
+   * card component (MatchResultCard/ChallengeCard/AcceptedCard in
+   * src/components/feed.tsx) to reuse. Deliberately NOT `rankingChanged`
+   * (its payload is a near-duplicate of the matchResult created alongside
+   * it for the same fixture — posting both would double-post the same
+   * match) or `membershipJoined` (no existing card visual, and a
+   * per-member-join group post is more noise than signal) — a scope call,
+   * not an oversight; revisit if a future stage wants either.
+   */
+  async getCardData(activityId: string): Promise<ActivityCardData> {
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      include: { competition: true, community: true },
+    });
+    if (!activity) throw new NotFoundException('Activity not found');
+
+    const base = {
+      id: activity.id,
+      type: activity.type,
+      createdAt: activity.createdAt.toISOString(),
+      competitionName: activity.competition?.name ?? null,
+      communityName: activity.community?.name ?? null,
+    };
+    const payload = activity.payload as Record<string, unknown>;
+
+    if (activity.type === 'matchResult') {
+      const [winner, loser] = await Promise.all([
+        this.resolveParticipant(payload.winnerEntryId as string),
+        this.resolveParticipant(payload.loserEntryId as string),
+      ]);
+      const sets =
+        (payload.scoreJson as { sets?: Array<{ a: number; b: number }> })
+          ?.sets ?? [];
+      return { ...base, winner, loser, sets };
+    }
+
+    if (
+      activity.type === 'challengeIssued' ||
+      activity.type === 'challengeAccepted'
+    ) {
+      const [challenger, challenged, challenge] = await Promise.all([
+        this.resolveParticipant(payload.challengerEntryId as string),
+        this.resolveParticipant(payload.challengedEntryId as string),
+        this.prisma.challenge.findUnique({
+          where: { id: payload.challengeId as string },
+          select: { respondBy: true },
+        }),
+      ]);
+      return {
+        ...base,
+        challenger,
+        challenged,
+        respondBy: challenge?.respondBy.toISOString(),
+      };
+    }
+
+    throw new BadRequestException(
+      `Card rendering isn't supported for activity type "${activity.type}"`,
+    );
   }
 }
