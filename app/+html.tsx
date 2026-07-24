@@ -14,9 +14,35 @@
  * Mini App rendered and the language-confirm fix worked, but tapping
  * through always landed on the normal guest sign-up screen instead of
  * auto-authenticating, even though we're genuinely inside Telegram.
+ *
+ * Stage 8 Phase C deliverable 3 — the second addition: a width cap on
+ * `#root` (react-native-web's mount point) for standalone-web viewers on a
+ * real desktop browser. NOT a desktop redesign (explicitly out of scope) —
+ * every screen still renders at its existing mobile layout; this just
+ * stops that layout from stretching edge-to-edge on a wide window. 400px
+ * matches the phone-frame width already used throughout every JSX mockup
+ * in docs/prototypes/ (e.g. rally-v2.jsx's `maxWidth: 400` frame). Narrower
+ * viewports (real phones, the Telegram Mini App webview) are always
+ * <= 400px already, so `max-width` is a no-op there — nothing changes for
+ * the Mini App or native. ToastHost (src/components/ui.tsx) is the only
+ * app-level absolutely-positioned overlay, and it's a plain `position:
+ * absolute` inside the normal render tree (not a portal to `document.body`
+ * the way RN's `Modal` would be), so it's naturally contained by `#root`
+ * and gets clipped to the same column with no extra work.
  */
 import React from 'react';
 import { ScrollViewStyleReset } from 'expo-router/html';
+import { color } from '@/theme/tokens';
+
+const responsiveStyle = `
+html, body { background-color: #DCDDD7; }
+#root {
+  max-width: 400px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background-color: ${color.paper};
+}
+`;
 
 export default function Root({ children }: { children: React.ReactNode }) {
   return (
@@ -26,6 +52,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <ScrollViewStyleReset />
+        <style dangerouslySetInnerHTML={{ __html: responsiveStyle }} />
         <script src="https://telegram.org/js/telegram-web-app.js" />
       </head>
       <body>{children}</body>
