@@ -128,6 +128,97 @@ async function seedDevTestAccount() {
   console.log(`Seeded dev test account: ${DEV_TEST_EMAIL} / ${DEV_TEST_PASSWORD}`);
 }
 
+// Role-coverage test accounts for manual QA — one account per role plus a
+// combined account, all sharing a fixed password. Never seeded in
+// production. Roles are capabilities on one account (CLAUDE.md), so each
+// entry just grants a different Role set on top of the same User shape.
+const ROLE_TEST_PASSWORD = 'test1234';
+const ROLE_TEST_ACCOUNTS: { name: string; email: string; roles: string[] }[] = [
+  { name: 'Rally Player', email: 'qa.player@rally.dev', roles: ['player'] },
+  { name: 'Rally Coach', email: 'qa.coach@rally.dev', roles: ['player', 'coach'] },
+  { name: 'Rally Organizer', email: 'qa.organizer@rally.dev', roles: ['player', 'organizer'] },
+  { name: 'Rally Club Manager', email: 'qa.clubmanager@rally.dev', roles: ['player', 'club_manager'] },
+  { name: 'Rally Vendor', email: 'qa.vendor@rally.dev', roles: ['player', 'vendor'] },
+  {
+    name: 'Rally All Roles',
+    email: 'qa.allroles@rally.dev',
+    roles: ['player', 'coach', 'organizer', 'club_manager', 'vendor'],
+  },
+];
+
+async function seedRoleTestAccounts() {
+  if (process.env.NODE_ENV === 'production') return;
+
+  const passwordHash = await bcrypt.hash(ROLE_TEST_PASSWORD, 10);
+
+  for (const account of ROLE_TEST_ACCOUNTS) {
+    const existingAuth = await prisma.authMethod.findUnique({
+      where: { type_identifier: { type: 'email', identifier: account.email } },
+    });
+
+    const userId = existingAuth
+      ? existingAuth.userId
+      : (
+          await prisma.user.create({
+            data: {
+              name: account.name,
+              initials: initialsFor(account.name),
+              tone: toneFor(account.email),
+              avatarSource: 'initials',
+              locale: 'en',
+              calendarSystem: 'gregorian',
+              onboarded: true,
+              notifications: {
+                challenges: true,
+                messages: true,
+                competitions: true,
+                community: true,
+              },
+              authMethods: {
+                create: {
+                  type: 'email',
+                  identifier: account.email,
+                  verifiedAt: new Date(),
+                  passwordHash,
+                },
+              },
+            },
+          })
+        ).id;
+
+    if (existingAuth) {
+      await prisma.authMethod.update({ where: { id: existingAuth.id }, data: { passwordHash } });
+    }
+
+    for (const role of account.roles) {
+      await prisma.role.upsert({
+        where: { userId_type: { userId, type: role as never } },
+        update: {},
+        create: { userId, type: role as never },
+      });
+    }
+
+    if (account.roles.includes('coach')) {
+      await prisma.coachProfile.upsert({
+        where: { userId },
+        update: {},
+        create: { userId },
+      });
+    }
+
+    await prisma.playerProfile.upsert({
+      where: { userId },
+      update: {},
+      create: { userId },
+    });
+  }
+
+  console.log(`Seeded ${ROLE_TEST_ACCOUNTS.length} role-coverage test accounts (password: ${ROLE_TEST_PASSWORD}):`);
+  for (const account of ROLE_TEST_ACCOUNTS) {
+    console.log(`  ${account.email} — roles: ${account.roles.join(', ')}`);
+  }
+}
+
 async function main() {
   for (const sport of SPORT_CONFIGS) {
     await prisma.sportConfig.upsert({
@@ -139,6 +230,7 @@ async function main() {
   console.log(`Seeded ${SPORT_CONFIGS.length} SportConfig rows.`);
 
   await seedDevTestAccount();
+  await seedRoleTestAccounts();
 }
 
 main()
