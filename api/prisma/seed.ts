@@ -39,7 +39,14 @@ const SPORT_CONFIGS = [
       noAd: { available: true, description: 'deuce becomes sudden-death (next point wins)' },
       default: 'bestOf3MatchTiebreak',
     },
-    entryShapes: { singles: { size: 1 }, doubles: { size: 2 } },
+    entryShapes: {
+      singles: { size: 1 },
+      doubles: { size: 2 },
+      team: {
+        teamSize: 4,
+        rubbers: [{ type: 'singles', count: 2 }, { type: 'doubles', count: 1 }],
+      },
+    },
     ratingScale: { min: 1, max: 7, step: 0.5 },
     statCatalog: ['aces', 'doubleFaults', 'winners', 'unforcedErrors', 'breakPointsWon'],
   },
@@ -58,7 +65,10 @@ const SPORT_CONFIGS = [
       goldenPoint: { available: true, default: true, description: 'sudden-death at deuce' },
       default: 'bestOf3',
     },
-    entryShapes: { doubles: { size: 2 } },
+    entryShapes: {
+      doubles: { size: 2 },
+      team: { teamSize: 6, rubbers: [{ type: 'doubles', count: 3 }] },
+    },
     ratingScale: { min: 1, max: 7, step: 0.5 },
     statCatalog: ['winners', 'unforcedErrors', 'smashesWon', 'lobsWon'],
   },
@@ -73,7 +83,14 @@ const SPORT_CONFIGS = [
       pointsToWinOptions: [11, 15, 21],
       default: 'competitive',
     },
-    entryShapes: { singles: { size: 1 }, doubles: { size: 2 } },
+    entryShapes: {
+      singles: { size: 1 },
+      doubles: { size: 2 },
+      team: {
+        teamSize: 4,
+        rubbers: [{ type: 'singles', count: 2 }, { type: 'doubles', count: 1 }],
+      },
+    },
     ratingScale: { min: 1, max: 6, step: 0.5 },
     statCatalog: ['winners', 'unforcedErrors', 'dinksWon'],
   },

@@ -406,4 +406,167 @@ describe('Competitions (e2e)', () => {
       ]);
     });
   });
+
+  describe('Stage 8.7 — new format families', () => {
+    it('League seeds one pool Stage with season fields on its config', async () => {
+      const players = await makePlayers(4, 'Lg');
+      const competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E League',
+        formatType: 'league',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+      });
+      expect(competition.stages).toHaveLength(1);
+      expect(competition.stages[0].type).toBe('pool');
+      expect(competition.stages[0].fixtures).toHaveLength(6); // C(4,2)
+      expect(competition.stages[0].config.seasonStartDate).toBeDefined();
+      expect(competition.stages[0].config.autoGenerateSchedule).toBe(true);
+    });
+
+    it('Box League splits entries into multiple pool Stages (one per box)', async () => {
+      const players = await makePlayers(6, 'Box');
+      const competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Box League',
+        formatType: 'box',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: { boxSize: 3 },
+      });
+      expect(competition.stages).toHaveLength(2); // 6 entries / boxSize 3
+      for (const stage of competition.stages) {
+        expect(stage.type).toBe('pool');
+        expect(stage.entries).toHaveLength(3);
+      }
+    });
+
+    it('Team seeds a bracket of ties, each with nested rubber fixtures matching the configured rubbers', async () => {
+      const players = await makePlayers(4, 'Tm');
+      const competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Team',
+        formatType: 'team',
+        entries: players.map((p) => ({
+          type: 'team',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+      });
+      const stage = competition.stages[0];
+      expect(stage.type).toBe('bracket');
+      const ties = stage.fixtures.filter(
+        (f: { parentFixtureId: string | null }) => !f.parentFixtureId,
+      );
+      const rubbers = stage.fixtures.filter(
+        (f: { parentFixtureId: string | null }) => f.parentFixtureId,
+      );
+      // 4 entries -> 2 real round-1 ties, each with 2 singles + 1 doubles = 3 rubbers.
+      const realTies = ties.filter(
+        (f: { entryAId: string | null; entryBId: string | null }) =>
+          f.entryAId && f.entryBId,
+      );
+      expect(realTies).toHaveLength(2);
+      expect(rubbers).toHaveLength(6);
+      for (const tie of realTies) {
+        const tieRubbers = rubbers.filter(
+          (r: { parentFixtureId: string }) => r.parentFixtureId === tie.id,
+        );
+        expect(tieRubbers).toHaveLength(3);
+      }
+    });
+
+    it('Challenge Series (ladder variant) applies a cumulative points StandingPolicy instead of position-swap', async () => {
+      const players = await makePlayers(3, 'Cs');
+      const competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Challenge Series',
+        formatType: 'ladder',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: { variant: 'challengeSeries' },
+      });
+      expect(competition.stages[0].config.variant).toBe('challengeSeries');
+      const stageId = competition.stages[0].id;
+
+      const stage = competition.stages[0];
+      const challenge = await request(server())
+        .post(`/stages/${stageId}/challenges`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .send({
+          challengerEntryId: entryFor(stage, 'Cs2'),
+          challengedEntryId: entryFor(stage, 'Cs1'),
+        })
+        .expect(201);
+      const accepted = await request(server())
+        .post(`/challenges/${challenge.body.id}/respond`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .send({ accept: true })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${accepted.body.fixtureId}/result`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${accepted.body.fixtureId}/result/confirm`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .expect(201);
+
+      const after = await request(server())
+        .get(`/competitions/${competition.id}`)
+        .expect(200);
+      const entryNames = Object.fromEntries(
+        after.body.stages[0].entries.map((e: { id: string; name: string }) => [
+          e.id,
+          e.name,
+        ]),
+      );
+      const standings = after.body.stages[0].standingEntries.sort(
+        (a: { rank: number }, b: { rank: number }) => a.rank - b.rank,
+      );
+      // Cumulative points (default 3/0), not position-swap — Cs2 (winner) leads on points.
+      expect(entryNames[standings[0].entryId]).toBe('Cs2');
+      expect(standings[0].points).toBe(3);
+    });
+
+    it('Custom seeds only stages[0] for real; later stages are placeholders linked by a ProgressionRule', async () => {
+      const players = await makePlayers(4, 'Cu');
+      const competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Custom',
+        formatType: 'custom',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        stages: [
+          { type: 'pool', config: { variant: 'roundRobin' } },
+          {
+            type: 'bracket',
+            config: {},
+            fromCondition: { type: 'top-n-exit', n: 2 },
+          },
+        ],
+      });
+      expect(competition.stages).toHaveLength(2);
+      const [pool, bracket] = competition.stages;
+      expect(pool.type).toBe('pool');
+      expect(pool.entries).toHaveLength(4);
+      expect(pool.fixtures.length).toBeGreaterThan(0);
+      expect(bracket.type).toBe('bracket');
+      expect(bracket.entries).toHaveLength(0);
+      expect(bracket.fixtures).toHaveLength(0);
+    });
+  });
 });

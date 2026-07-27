@@ -88,6 +88,15 @@ export class MeAggregatesService {
     ];
   }
 
+  /** Communities where `userId` holds an active `manager` Membership — Stage 8.7's creation-flow role gate. */
+  async getMyManagedCommunities(userId: string) {
+    const memberships = await this.prisma.membership.findMany({
+      where: { userId, status: 'active', role: 'manager' },
+      include: { community: true },
+    });
+    return memberships.map((m) => m.community);
+  }
+
   async getMyChallenges(userId: string, status?: ChallengeStatus) {
     const entries = await this.prisma.entry.findMany({
       select: { id: true, memberUserIds: true },

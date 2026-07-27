@@ -112,6 +112,9 @@ enum FormatType {
   pool
   swiss
   team
+  league
+  box
+  custom
 }
 
 enum StageType {

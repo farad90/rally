@@ -138,12 +138,26 @@ export class ResultsService {
     const stage = fixture.stage;
 
     if (stage.type === 'ladder') {
-      await this.standings.applyLadderMatchResult(
-        stage.id,
-        winnerEntryId,
-        loserEntryId,
-        stage.config as unknown as LadderRules,
-      );
+      const ladderRules = stage.config as unknown as LadderRules;
+      if (ladderRules.variant === 'challengeSeries') {
+        // v2.4 §6 — Challenge Series swaps Ladder's position-swap
+        // StandingPolicy for a cumulative points table. That's exactly
+        // what recomputePoolStandings already computes (it's stage-type-
+        // agnostic — reads Fixture/StandingEntry by stageId, not by
+        // StageType), so no new engine code, just a different call.
+        await this.standings.recomputePoolStandings(stage.id, {
+          pointsPerWin: ladderRules.pointsPerWin ?? 3,
+          pointsPerLoss: ladderRules.pointsPerLoss ?? 0,
+          tiebreakerOrder: ['headToHead', 'setRatio', 'gameRatio', 'random'],
+        });
+      } else {
+        await this.standings.applyLadderMatchResult(
+          stage.id,
+          winnerEntryId,
+          loserEntryId,
+          ladderRules,
+        );
+      }
     } else if (stage.type === 'bracket') {
       await this.progression.advanceBracketWinner(fixtureId, winnerEntryId);
     } else if (stage.type === 'pool') {

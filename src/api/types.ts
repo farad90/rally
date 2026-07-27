@@ -112,7 +112,7 @@ export interface WireMessage {
 /* Competition Engine                                                   */
 /* ------------------------------------------------------------------ */
 export type EntryType = 'player' | 'pair' | 'team';
-export type FormatType = 'ladder' | 'bracket' | 'pool' | 'swiss' | 'team';
+export type FormatType = 'ladder' | 'bracket' | 'pool' | 'swiss' | 'team' | 'league' | 'box' | 'custom';
 export type StageType = 'bracket' | 'pool' | 'ladder' | 'swiss';
 export type FixtureStatus = 'pending' | 'scheduled' | 'reported' | 'confirmed' | 'disputed' | 'voided';
 

@@ -63,6 +63,12 @@ export class UsersController {
     return this.meAggregates.getMyChallenges(user.userId, status);
   }
 
+  /** Communities where the caller is an active manager — gates the competition-creation entry point (Stage 8.7: org-scoped, club_manager-only). */
+  @Get('me/communities-managed')
+  getMyManagedCommunities(@CurrentUser() user: RequestUser) {
+    return this.meAggregates.getMyManagedCommunities(user.userId);
+  }
+
   @Get('users/search')
   searchUsers(@Query('q') q?: string, @Query('role') role?: RoleType) {
     return this.users.search(q, role);
