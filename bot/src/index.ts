@@ -1,6 +1,8 @@
+import puppeteer from 'puppeteer';
 import { startBot, stopBot } from './bot';
 import { startNotificationWorker } from './notification-worker';
 import { startCardPostWorker } from './card-post-worker-runtime';
+import { startCharterPostWorker } from './charter-post-worker-runtime';
 
 async function main() {
   startBot().catch((err) => {
@@ -13,14 +15,20 @@ async function main() {
     console.error(`Telegram notification job ${job?.id} failed:`, err);
   });
 
-  // Launches its own headless Chromium — see card-post-worker.ts's header
-  // comment for the resource-footprint note. Started alongside the other
-  // workers, not gated behind MINI_APP_URL being set: without it, jobs
-  // fail individually (visible via 'failed', same as any other bad job)
-  // rather than silently never running.
-  const cardPostWorkerHandle = await startCardPostWorker();
+  // ONE headless Chromium instance shared by both the card and charter
+  // render workers — see card-post-worker-runtime.ts's header comment for
+  // why a second instance isn't launched per worker. Started alongside
+  // the other workers, not gated behind MINI_APP_URL being set: without
+  // it, jobs fail individually (visible via 'failed', same as any other
+  // bad job) rather than silently never running.
+  const browser = await puppeteer.launch({ headless: true });
+  const cardPostWorkerHandle = startCardPostWorker(browser);
   cardPostWorkerHandle.worker.on('failed', (job, err) => {
     console.error(`Telegram card-post job ${job?.id} failed:`, err);
+  });
+  const charterPostWorkerHandle = startCharterPostWorker(browser);
+  charterPostWorkerHandle.worker.on('failed', (job, err) => {
+    console.error(`Telegram charter-post job ${job?.id} failed:`, err);
   });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -30,7 +38,9 @@ async function main() {
         stopBot(),
         notificationWorker.close(),
         cardPostWorkerHandle.stop(),
-      ]).finally(() => process.exit(0));
+        charterPostWorkerHandle.stop(),
+      ]).then(() => browser.close())
+        .finally(() => process.exit(0));
     });
   }
 }

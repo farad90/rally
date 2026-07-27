@@ -1,5 +1,5 @@
 import { Worker } from 'bullmq';
-import puppeteer from 'puppeteer';
+import type { Browser } from 'puppeteer';
 import { config } from './config';
 import {
   processCardJob,
@@ -8,24 +8,24 @@ import {
 } from './card-post-worker';
 
 /**
- * The real puppeteer.launch() + BullMQ Worker wiring — split from
+ * The real BullMQ Worker wiring for card jobs — split from
  * card-post-worker.ts so that file (and its tests) never import the real
  * `puppeteer` package. See that file's header comment for why.
  *
- * Puppeteer is a genuinely heavy new dependency: a full bundled Chromium
- * (~700MB on disk once downloaded — confirmed on this machine's cache) and
- * a real child process per screenshot, not a library call. One `Browser`
- * is launched here at worker startup and reused across every job (each
- * job opens/closes its own page) rather than paying Chromium's ~1-2s
- * launch cost per card.
+ * Takes an already-launched `Browser` rather than launching its own —
+ * index.ts launches ONE shared Puppeteer instance and passes it to both
+ * this and charter-post-worker-runtime.ts. Puppeteer is a genuinely heavy
+ * dependency (a full bundled Chromium, ~700MB on disk once downloaded —
+ * confirmed on this machine's cache, and a real child process, not a
+ * library call), so a second render worker reusing the first one's
+ * browser instead of launching its own avoids paying that cost twice.
  */
 export interface CardPostWorkerHandle {
   worker: Worker<TelegramCardJob>;
   stop: () => Promise<void>;
 }
 
-export async function startCardPostWorker(): Promise<CardPostWorkerHandle> {
-  const browser = await puppeteer.launch({ headless: true });
+export function startCardPostWorker(browser: Browser): CardPostWorkerHandle {
   const worker = new Worker<TelegramCardJob>(
     TELEGRAM_CARD_QUEUE,
     (job) => processCardJob(job.data, browser),
@@ -35,7 +35,6 @@ export async function startCardPostWorker(): Promise<CardPostWorkerHandle> {
     worker,
     stop: async () => {
       await worker.close();
-      await browser.close();
     },
   };
 }
