@@ -211,6 +211,7 @@ export default function RootLayout() {
         <Stack.Protected guard={showAuth}>
           <Stack.Screen name="(auth)/index" />
           <Stack.Screen name="(auth)/login" />
+          <Stack.Screen name="(auth)/login-password" />
           <Stack.Screen name="(auth)/forgot-password" />
           <Stack.Screen name="(auth)/profile-setup" />
           <Stack.Screen name="(auth)/terms" />
