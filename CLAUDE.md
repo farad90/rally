@@ -19,7 +19,7 @@ Rally is a global social + competitive platform for racket sports (tennis, padel
 | 5            | Explore (universal search + zero-state shelves + Partner Finder)                                   | Done                                                                                   |
 | 6            | Auth, Onboarding, Settings                                                                         | Prompt delivered — **verify actual completion against the repo before building on it** |
 | 7            | NestJS backend (schema, auth, Competition Engine, social graph, Activity Engine, chat)             | Done — all 6 phases; see `BACKEND-DONE.md`                                             |
-| 8            | Telegram: Mini App wiring, slimmed native bot (grammY), card rasterization, PDF charter generation | Phase A done (bot service, membership bridge, notifications, native menu, Mini App) — see `BOT-DONE.md`. Card rasterization + charter PDF (Phase B/C) not built |
+| 8            | Telegram: Mini App wiring, slimmed native bot (grammY), card rasterization, PDF charter generation | Done — Phase A (bot service, membership bridge, notifications, native menu, Mini App; see `BOT-DONE.md`), Phase B (card rasterization + render/post pipeline), Phase C (web hardening) and the charter PDF (v2.3 §3: charter.service.ts, TelegramCharterPosterService, bot charter-post worker, charter-render page + in-app Info tab) all built |
 | 9            | Admin Web Panel v1                                                                                 | Scoped only (Telegram doc §9) — not built                                              |
 
 If this table conflicts with the actual repo state, **trust the repo** and update this table accordingly before proceeding.
