@@ -30,25 +30,63 @@ export type ScoringFormatConfig =
   | ({ sport: 'padel' } & PadelScoringFormat)
   | ({ sport: 'pickleball' } & PickleballScoringFormat);
 
+// One entry per sport, per CLAUDE.md's "a new sport costs one config entry,
+// never a service change" rule — a plain data table, not an if/switch on
+// `sport`, so adding sport #4 means adding a key here, nothing else.
+const DEFAULT_SCORING_FORMAT: { [S in SportId]: () => ScoringFormatConfig } = {
+  tennis: () => ({ sport: 'tennis', preset: 'bestOf3MatchTiebreak', noAd: false }),
+  padel: () => ({ sport: 'padel', goldenPoint: true }),
+  pickleball: () => ({ sport: 'pickleball', pointsToWin: 11, winBy2: true, gamesToWin: 2 }),
+};
+
 export function defaultScoringFormat(sport: SportId): ScoringFormatConfig {
-  switch (sport) {
-    case 'tennis':
-      return { sport: 'tennis', preset: 'bestOf3MatchTiebreak', noAd: false };
-    case 'padel':
-      return { sport: 'padel', goldenPoint: true };
-    case 'pickleball':
-      return {
-        sport: 'pickleball',
-        pointsToWin: 11,
-        winBy2: true,
-        gamesToWin: 2,
-      };
-  }
+  return DEFAULT_SCORING_FORMAT[sport]();
+}
+
+/**
+ * Generic (sport-agnostic) validation parameters, resolved from a
+ * ScoringFormatConfig ONCE here via the data table below — score-validation.ts
+ * and any other consumer read only these fields, never `config.sport`
+ * (CLAUDE.md: "no if (sport === ...) anywhere" — that includes consumption
+ * code re-deriving sport-specific behavior, not just this resolution step).
+ */
+export type ScoringModel = 'sets' | 'points';
+
+export interface ResolvedScoringRules {
+  model: ScoringModel;
+  unitsToWin: number; // sets needed (sets model) or games needed (points model)
+  isProSet: boolean; // sets model only: first-to-8/10 win-by-2, no standard tiebreak
+  matchTiebreakDecider: boolean; // sets model only: 10-pt breaker replaces the deciding set
+  pointsToWin: number; // points model only
+  winBy2: boolean; // points model only
+}
+
+const RESOLVE_SCORING_RULES: { [S in SportId]: (config: Extract<ScoringFormatConfig, { sport: S }>) => ResolvedScoringRules } = {
+  tennis: (config) => ({
+    model: 'sets',
+    unitsToWin: config.preset === 'proSet' ? 1 : 2,
+    isProSet: config.preset === 'proSet',
+    matchTiebreakDecider: config.preset === 'bestOf3MatchTiebreak',
+    pointsToWin: 0,
+    winBy2: true,
+  }),
+  padel: () => ({
+    model: 'sets', unitsToWin: 2, isProSet: false, matchTiebreakDecider: false, pointsToWin: 0, winBy2: true,
+  }),
+  pickleball: (config) => ({
+    model: 'points', unitsToWin: config.gamesToWin, isProSet: false, matchTiebreakDecider: false,
+    pointsToWin: config.pointsToWin, winBy2: config.winBy2,
+  }),
+};
+
+export function resolveScoringRules(config: ScoringFormatConfig): ResolvedScoringRules {
+  const resolve = RESOLVE_SCORING_RULES[config.sport] as (
+    config: ScoringFormatConfig,
+  ) => ResolvedScoringRules;
+  return resolve(config);
 }
 
 /** How many sets/games a winner needs — used by ResultsService to validate a submitted score. */
 export function setsToWin(config: ScoringFormatConfig): number {
-  if (config.sport === 'tennis') return config.preset === 'proSet' ? 1 : 2;
-  if (config.sport === 'padel') return 2;
-  return config.gamesToWin;
+  return resolveScoringRules(config).unitsToWin;
 }

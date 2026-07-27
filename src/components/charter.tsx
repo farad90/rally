@@ -209,27 +209,36 @@ function PoolCharter({ rules }: { rules: PoolRules }) {
   );
 }
 
+type ScoringFieldsCtx = { t: (key: string, opts?: Record<string, unknown>) => string; yesNo: (b: boolean) => string };
+
+// One entry per sport, per CLAUDE.md's "a new sport costs one config entry,
+// never a service change" rule — a plain data table, not an if/else on
+// `config.sport`, so a fourth sport means adding a key here, nothing else.
+const SCORING_FIELDS: { [S in ScoringFormatConfig['sport']]: (
+  config: Extract<ScoringFormatConfig, { sport: S }>, ctx: ScoringFieldsCtx,
+) => Field[] } = {
+  tennis: (config, { t, yesNo }) => [
+    { key: 'preset', label: t('charter_field_scoring_preset'), value: t(`charter_val_tennis_preset_${config.preset}`) },
+    { key: 'noAd', label: t('charter_field_no_ad'), value: yesNo(config.noAd) },
+  ],
+  padel: (config, { t, yesNo }) => [
+    { key: 'goldenPoint', label: t('charter_field_golden_point'), value: yesNo(config.goldenPoint) },
+  ],
+  pickleball: (config, { t, yesNo }) => [
+    { key: 'pointsToWin', label: t('charter_field_points_to_win'), value: fmtNum(config.pointsToWin) },
+    { key: 'winBy2', label: t('charter_field_win_by_2'), value: yesNo(config.winBy2) },
+    { key: 'gamesToWin', label: t('charter_field_games_to_win'), value: fmtNum(config.gamesToWin) },
+  ],
+};
+
 function ScoringSection({ config }: { config: ScoringFormatConfig }) {
   const { t } = useTranslation();
   const yesNo = (b: boolean) => t(b ? 'charter_val_yes' : 'charter_val_no');
 
-  let fields: Field[];
-  if (config.sport === 'tennis') {
-    fields = [
-      { key: 'preset', label: t('charter_field_scoring_preset'), value: t(`charter_val_tennis_preset_${config.preset}`) },
-      { key: 'noAd', label: t('charter_field_no_ad'), value: yesNo(config.noAd) },
-    ];
-  } else if (config.sport === 'padel') {
-    fields = [
-      { key: 'goldenPoint', label: t('charter_field_golden_point'), value: yesNo(config.goldenPoint) },
-    ];
-  } else {
-    fields = [
-      { key: 'pointsToWin', label: t('charter_field_points_to_win'), value: fmtNum(config.pointsToWin) },
-      { key: 'winBy2', label: t('charter_field_win_by_2'), value: yesNo(config.winBy2) },
-      { key: 'gamesToWin', label: t('charter_field_games_to_win'), value: fmtNum(config.gamesToWin) },
-    ];
-  }
+  const buildFields = SCORING_FIELDS[config.sport] as (
+    config: ScoringFormatConfig, ctx: ScoringFieldsCtx,
+  ) => Field[];
+  const fields = buildFields(config, { t, yesNo });
 
   return <Section title={t('charter_section_scoring_format')}><Fields fields={fields} /></Section>;
 }
