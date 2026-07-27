@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFonts2 } from '@/components/ui';
+import { LanguageSwitcher, useFonts2 } from '@/components/ui';
 import { AuthMethodButtons, AuthWordmark } from '@/components/auth';
 import { color, space } from '@/theme/tokens';
 
@@ -19,6 +19,9 @@ export default function AuthLanding() {
 
   return (
     <View style={[s.wrap, { paddingTop: insets.top + space.xxl, paddingBottom: insets.bottom + space.xl }]}>
+      <View style={[s.langCorner, { top: insets.top + space.sm }]}>
+        <LanguageSwitcher />
+      </View>
       <View style={{ flex: 1 }} />
       <AuthWordmark />
       <Text style={[s.tagline, { fontFamily: f.body }]}>{t('auth_tagline')}</Text>
@@ -38,6 +41,7 @@ export default function AuthLanding() {
 
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.xl },
+  langCorner: { position: 'absolute', end: space.xl, zIndex: 1 },
   tagline: { fontSize: 14, color: color.ink2, textAlign: 'center', marginTop: space.sm },
   footer: { alignSelf: 'center', marginTop: space.lg, padding: space.sm },
   footerText: { fontSize: 13.5, color: color.ink2 },

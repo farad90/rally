@@ -5,7 +5,7 @@
  * setCalendarSystemPref() — not just a display toggle.
  */
 import React, { useState } from 'react';
-import { Alert, DevSettings, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -28,9 +28,7 @@ export default function SettingsLanguage() {
     setUserLocale(id);
     force((n) => n + 1);
     if (needsReload) {
-      Alert.alert('Rally', t('restart_needed'), [
-        { text: 'OK', onPress: () => { try { DevSettings.reload(); } catch {} } },
-      ]);
+      Alert.alert('Rally', t('restart_needed'));
     }
   };
 

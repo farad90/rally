@@ -24,13 +24,13 @@
  * — no client-side reimplementation of that logic.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Card, initialsFromName, LtrRow, SegmentedControl, StagePlaceholder, toneFromSeed, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
-import { fmtDate, fmtNum } from '@/i18n';
+import { fmtDate, fmtNum, useIsRTL } from '@/i18n';
 import { Entry, Fixture, StandingEntry } from '@/api/types';
 import { useAuthStore } from '@/store/auth';
 import { useCompetitionsStore } from '@/store/competitions';
@@ -117,12 +117,15 @@ function LadderHero({ name, sportId, entryCount, you }: {
 function RankingsHeader() {
   const { t } = useTranslation();
   const f = useFonts2();
+  const rtl = useIsRTL();
   return (
     <View style={st.colHead}>
       <Text style={[st.colHeadText, st.colRank, { fontFamily: f.bodyMed }]}>#</Text>
       <Text style={[st.colHeadText, { flex: 1, fontFamily: f.bodyMed }]}>{t('col_player')}</Text>
       <Text style={[st.colHeadText, st.colForm, { fontFamily: f.bodyMed }]}>{t('col_form')}</Text>
-      <Text style={[st.colHeadText, st.colPts, { fontFamily: f.bodyMed }]}>{t('col_pts')}</Text>
+      <Text style={[st.colHeadText, st.colPts, { fontFamily: f.bodyMed, textAlign: rtl ? 'left' : 'right' }]}>
+        {t('col_pts')}
+      </Text>
     </View>
   );
 }
@@ -132,6 +135,7 @@ function RankRowItem({ standing, entry, isYou, challengeable, onChallenge }: {
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const rtl = useIsRTL();
   const router = useRouter();
   const name = entry.name ?? '—';
   const initials = initialsFromName(name);
@@ -176,7 +180,7 @@ function RankRowItem({ standing, entry, isYou, challengeable, onChallenge }: {
               <View key={i} style={[st.formDot, { backgroundColor: r === 'W' ? color.win : color.loss }]} />
             ))}
           </View>
-          <Text style={[st.pts, st.colPts]}>{fmtNum(standing.points)}</Text>
+          <Text style={[st.pts, st.colPts, { textAlign: rtl ? 'left' : 'right' }]}>{fmtNum(standing.points)}</Text>
         </>
       )}
     </View>
@@ -368,7 +372,7 @@ const st = StyleSheet.create({
   colHeadText: { fontSize: 10.5, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.5 },
   colRank: { width: 30, alignItems: 'center', gap: 2 },
   colForm: { width: 56, justifyContent: 'center' },
-  colPts: { width: 52, textAlign: I18nManager.isRTL ? 'left' : 'right' },
+  colPts: { width: 52 },
 
   row: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9, borderRadius: radius.module },
   rowYou: { backgroundColor: color.courtSoft, marginHorizontal: -8, paddingHorizontal: 8 },

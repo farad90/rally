@@ -6,7 +6,7 @@
  */
 import i18n from 'i18next';
 import ICU from 'i18next-icu';
-import { initReactI18next } from 'react-i18next';
+import { initReactI18next, useTranslation } from 'react-i18next';
 import { I18nManager, Platform } from 'react-native';
 import * as Localization from 'expo-localization';
 import type { Script } from '@/theme/tokens';
@@ -43,7 +43,7 @@ const resources = {
     coming_soon: 'Coming soon',
     stage_placeholder: 'This screen ships in the next build stage.',
     language: 'Language',
-    restart_needed: 'Layout direction changed — Rally will reload.',
+    restart_needed: 'Layout direction changed — close Rally completely and reopen it to apply this.',
     me_settings: 'Settings',
     /* ---- feed (stage 2) ---- */
     role_player: 'Player', role_org: 'Organizer', role_club: 'Club manager', role_coach: 'Coach',
@@ -177,7 +177,6 @@ const resources = {
     accept_btn: 'Accept', sim_applicant_btn: 'Simulate: someone applies',
     /* ---- auth: language confirm (stage 6) ---- */
     lang_confirm_continue: 'Continue in {language}',
-    lang_confirm_other: 'Choose a different language',
     /* ---- auth: landing / login (stage 6) ---- */
     auth_tagline: 'Your global home for racket sports',
     continue_with_email: 'Continue with Email',
@@ -340,7 +339,7 @@ const resources = {
     coming_soon: 'به‌زودی',
     stage_placeholder: 'این صفحه در مرحله بعدی ساخته می‌شود.',
     language: 'زبان',
-    restart_needed: 'جهت چیدمان تغییر کرد — Rally دوباره بارگذاری می‌شود.',
+    restart_needed: 'جهت چیدمان تغییر کرد — Rally را کامل ببند و دوباره باز کن تا اعمال شود.',
     me_settings: 'تنظیمات',
     /* ---- feed (stage 2) ---- */
     role_player: 'بازیکن', role_org: 'برگزارکننده', role_club: 'مدیر باشگاه', role_coach: 'مربی',
@@ -474,7 +473,6 @@ const resources = {
     accept_btn: 'پذیرفتن', sim_applicant_btn: 'شبیه‌سازی: یکی درخواست داد',
     /* ---- auth: language confirm (stage 6) ---- */
     lang_confirm_continue: 'ادامه به {language}',
-    lang_confirm_other: 'زبان دیگری انتخاب کن',
     /* ---- auth: landing / login (stage 6) ---- */
     auth_tagline: 'خانه جهانی تو برای ورزش‌های راکتی',
     continue_with_email: 'ادامه با ایمیل',
@@ -637,7 +635,7 @@ const resources = {
     coming_soon: 'قريبًا',
     stage_placeholder: 'تُبنى هذه الشاشة في المرحلة التالية.',
     language: 'اللغة',
-    restart_needed: 'تغيّر اتجاه التخطيط — سيُعاد تحميل Rally.',
+    restart_needed: 'تغيّر اتجاه التخطيط — أغلق Rally تمامًا وأعد فتحه لتطبيق ذلك.',
     me_settings: 'الإعدادات',
     /* ---- feed (stage 2) ---- */
     role_player: 'لاعب', role_org: 'منظِّم', role_club: 'مدير النادي', role_coach: 'مدرب',
@@ -771,7 +769,6 @@ const resources = {
     accept_btn: 'قبول', sim_applicant_btn: 'محاكاة: شخص ما تقدّم بطلب',
     /* ---- auth: language confirm (stage 6) ---- */
     lang_confirm_continue: 'المتابعة بـ {language}',
-    lang_confirm_other: 'اختر لغة أخرى',
     /* ---- auth: landing / login (stage 6) ---- */
     auth_tagline: 'وطنك العالمي لرياضات المضرب',
     continue_with_email: 'المتابعة بالبريد الإلكتروني',
@@ -933,7 +930,7 @@ const resources = {
     coming_soon: 'Çok yakında',
     stage_placeholder: 'Bu ekran bir sonraki aşamada geliyor.',
     language: 'Dil',
-    restart_needed: 'Düzen yönü değişti — Rally yeniden yüklenecek.',
+    restart_needed: 'Düzen yönü değişti — uygulamak için Rally\'yi tamamen kapatıp yeniden aç.',
     me_settings: 'Ayarlar',
     /* ---- feed (stage 2) ---- */
     role_player: 'Oyuncu', role_org: 'Organizatör', role_club: 'Kulüp yöneticisi', role_coach: 'Antrenör',
@@ -1067,7 +1064,6 @@ const resources = {
     accept_btn: 'Kabul et', sim_applicant_btn: 'Simülasyon: biri başvurdu',
     /* ---- auth: language confirm (stage 6) ---- */
     lang_confirm_continue: '{language} ile devam et',
-    lang_confirm_other: 'Farklı bir dil seç',
     /* ---- auth: landing / login (stage 6) ---- */
     auth_tagline: 'Raket sporları için küresel evin',
     continue_with_email: 'E-posta ile devam et',
@@ -1229,7 +1225,7 @@ const resources = {
     coming_soon: 'Bald verfügbar',
     stage_placeholder: 'Dieser Bildschirm kommt in der nächsten Stufe.',
     language: 'Sprache',
-    restart_needed: 'Layoutrichtung geändert — Rally wird neu geladen.',
+    restart_needed: 'Layoutrichtung geändert — schließe Rally vollständig und öffne es erneut, um das zu übernehmen.',
     me_settings: 'Einstellungen',
     /* ---- feed (stage 2) ---- */
     role_player: 'Spieler', role_org: 'Veranstalter', role_club: 'Vereinsleitung', role_coach: 'Trainer',
@@ -1363,7 +1359,6 @@ const resources = {
     accept_btn: 'Annehmen', sim_applicant_btn: 'Simulation: jemand bewirbt sich',
     /* ---- auth: language confirm (stage 6) ---- */
     lang_confirm_continue: 'Weiter auf {language}',
-    lang_confirm_other: 'Andere Sprache wählen',
     /* ---- auth: landing / login (stage 6) ---- */
     auth_tagline: 'Dein globales Zuhause für Schlägersportarten',
     continue_with_email: 'Weiter mit E-Mail',
@@ -1556,34 +1551,83 @@ export const fmtRel = (value: number, unit: Intl.RelativeTimeFormatUnit) =>
   new Intl.RelativeTimeFormat(currentLocale().tag, { numeric: 'auto', style: 'short' }).format(value, unit);
 
 /**
- * Switch language. If writing direction changes, RN needs forceRTL + reload;
- * caller shows t('restart_needed') and triggers Updates.reloadAsync().
- * Returns true when a reload is required.
+ * Applies a locale's writing direction to the actual rendering platform.
  *
- * Stage 8 deliverable 6 — a real bug found getting the Mini App's web
- * build to actually work: react-native-web's `I18nManager.isRTL` is
- * `undefined`, not `false`, until something explicitly sets it. The old
- * `(next.dir === 'rtl') !== I18nManager.isRTL` comparison then reads
- * `false !== undefined` → `true` for EVERY locale on web, including
- * plain English — every single "Continue in English" tap silently
- * launched the native-only restart-required flow (an Alert.alert +
- * DevSettings.reload(), neither of which does anything useful on web),
- * so `markSeen()` never ran and the language-confirm screen never
- * advanced. `?? false` fixes the comparison; web also never actually
- * needs the hard-reload flow at all (there's no bundle to reload the way
- * native does), so it's skipped there unconditionally rather than firing
- * a confirmation dialog that wouldn't accomplish anything if accepted.
+ * Two real, independently-confirmed bugs made RTL a no-op in practice
+ * before this existed:
+ *
+ * 1. Web: react-native-web's `I18nManager` is a hardcoded stub —
+ *    `isRTL` is permanently `false` and `allowRTL`/`forceRTL` are no-ops
+ *    (node_modules/react-native-web/src/exports/I18nManager). Nothing in
+ *    RN-web reads that flag for actual layout mirroring anyway; the DOM's
+ *    own `dir` attribute on `<html>` is what drives CSS logical-property
+ *    mirroring (margin/padding *-inline-start/end, flex 'row' direction)
+ *    in a browser. `app/+html.tsx` only renders once at static-export
+ *    time with a hardcoded `lang="en"` and no `dir` at all — nothing ever
+ *    updated it client-side, so fa/ar rendered fully LTR on web
+ *    regardless of anything I18nManager-related.
+ * 2. Boot time: the only call site that ever invoked `forceRTL`/`allowRTL`
+ *    was this file's own `setLocale`, fired exclusively from a user
+ *    tapping a language row. `src/store/auth.ts`'s `bootstrapSession()`
+ *    calls `i18n.changeLanguage(user.locale)` on cold boot (persisted
+ *    fa/ar account) but never applied the direction — and a device
+ *    already set to fa/ar meant `lang-confirm`'s own "Continue" button
+ *    (which doesn't re-tap the pre-selected row) never ran `setLocale`
+ *    either. Native `I18nManager.isRTL` was left wherever the process
+ *    happened to start, completely disconnected from the actual locale.
+ */
+export function applyLocaleDirection(id: LocaleId) {
+  const dir = LOCALES[id].dir;
+  if (Platform.OS === 'web') {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dir = dir;
+      document.documentElement.lang = LOCALES[id].tag;
+    }
+    return;
+  }
+  const rtl = dir === 'rtl';
+  if ((I18nManager.isRTL ?? false) !== rtl) {
+    I18nManager.allowRTL(rtl);
+    I18nManager.forceRTL(rtl);
+  }
+}
+
+/** Cross-platform, reactive "is the active locale RTL" check — use this
+ *  instead of raw `I18nManager.isRTL` anywhere a component makes its own
+ *  mirroring decision (LtrRow, back-chevron direction, numeric-column
+ *  alignment). `I18nManager.isRTL` is native-only truth (see above); on
+ *  web the locale's own `dir` is authoritative instead. Subscribes via
+ *  `useTranslation` so the component re-renders on language change —
+ *  web needs this (direction applies instantly, no reload), native's
+ *  visual flip still requires a real app restart regardless (below). */
+export function useIsRTL(): boolean {
+  const { i18n: instance } = useTranslation();
+  if (Platform.OS === 'web') {
+    const id = instance.language as LocaleId;
+    return (LOCALES[id] ?? LOCALES.en).dir === 'rtl';
+  }
+  return I18nManager.isRTL ?? false;
+}
+
+/**
+ * Switch language and apply its direction. On native, a genuine writing-
+ * direction flip only takes visual effect after a real app restart —
+ * `I18nManager.forceRTL()` sets a flag consumed at native root-view
+ * creation, not on a JS-only reload, and Expo Go's shared binary process
+ * specifically cannot be restarted from JS at all (DevSettings.reload()
+ * just re-executes the bundle inside the same still-running process).
+ * Callers must be honest about this — see t('restart_needed') — rather
+ * than silently reloading and leaving the layout half-flipped. Web has
+ * no such requirement: `applyLocaleDirection` above updates the DOM's
+ * `dir` immediately and CSS remirrors on the spot, so this always
+ * returns false there.
  */
 export async function setLocale(id: LocaleId): Promise<boolean> {
   const next = LOCALES[id];
+  const wasRTL = Platform.OS === 'web' ? currentLocale().dir === 'rtl' : (I18nManager.isRTL ?? false);
   await i18n.changeLanguage(id);
-  const currentlyRTL = I18nManager.isRTL ?? false;
-  const needsFlip = (next.dir === 'rtl') !== currentlyRTL;
-  if (needsFlip) {
-    I18nManager.allowRTL(next.dir === 'rtl');
-    I18nManager.forceRTL(next.dir === 'rtl');
-  }
-  return needsFlip && Platform.OS !== 'web';
+  applyLocaleDirection(id);
+  return Platform.OS !== 'web' && (next.dir === 'rtl') !== wasRTL;
 }
 
 i18n
@@ -1597,5 +1641,12 @@ i18n
     interpolation: { escapeValue: false },
     returnNull: false,
   });
+
+// Boot-time direction application — the second bug described above.
+// Applies whatever locale i18next actually resolved (device-detected;
+// src/store/auth.ts's bootstrapSession re-applies this again once a
+// persisted user's own locale is known, since that can differ from the
+// device's).
+applyLocaleDirection(detectInitialLocale());
 
 export default i18n;

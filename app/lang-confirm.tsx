@@ -4,37 +4,36 @@
  * the detected device locale (src/i18n/index.ts `lng: detectInitialLocale()`),
  * so every string on this screen already renders in that language with no
  * extra plumbing. Shown once — app/_layout.tsx gates this screen on
- * `hasSeenLanguageScreen`, cleared by markLanguageScreenSeen().
+ * `hasSeenLanguageScreen`, cleared by markLanguageScreenSeen(). Afterwards,
+ * language can still be changed quickly from anywhere via the inline
+ * LanguageSwitcher popover (src/components/ui.tsx) — no need to route back
+ * to this full screen.
  */
 import React, { useState } from 'react';
-import { Alert, DevSettings, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
 import { Btn, useFonts2 } from '@/components/ui';
-import { color, shadow, space } from '@/theme/tokens';
+import { color, radius, shadow, space } from '@/theme/tokens';
 import { detectInitialLocale, LOCALES, LocaleId, setLocale } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 
 export default function LangConfirm() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const f = useFonts2();
   const insets = useSafeAreaInsets();
   const markSeen = useAuthStore((s) => s.markLanguageScreenSeen);
-  const [showPicker, setShowPicker] = useState(false);
-  const detected = LOCALES[detectInitialLocale()];
 
-  // app/_layout.tsx's own effect re-resolves the active screen whenever the
-  // active Stack.Protected group changes (see its comment for the full
-  // story) — this screen only needs to flip the flag.
-  const pick = async (id: LocaleId) => {
+  const activeId = (i18n.language as LocaleId) in LOCALES ? (i18n.language as LocaleId) : detectInitialLocale();
+  const [selected, setSelected] = useState<LocaleId>(activeId);
+
+  const choose = async (id: LocaleId) => {
+    setSelected(id);
     const needsReload = await setLocale(id);
     if (needsReload) {
-      Alert.alert('Rally', t('restart_needed'), [
-        { text: 'OK', onPress: () => { try { DevSettings.reload(); } catch {} finally { markSeen(); } } },
-      ]);
-      return;
+      Alert.alert('Rally', t('restart_needed'));
     }
-    markSeen();
   };
 
   return (
@@ -46,30 +45,36 @@ export default function LangConfirm() {
         <View style={s.ballDot} />
       </View>
 
-      <Text style={[s.big, { fontFamily: f.display }]}>{detected.label}</Text>
+      <Text style={[s.big, { fontFamily: f.display }]}>{LOCALES[selected].label}</Text>
 
       <View style={{ flex: 1 }} />
 
-      {showPicker ? (
-        <View style={s.langWrap}>
-          {(Object.keys(LOCALES) as LocaleId[]).map((id) => {
-            const L = LOCALES[id];
-            return (
-              <Pressable key={id} onPress={() => pick(id)} style={[s.langChip, shadow.card]}>
-                <Text style={[s.langCode]}>{L.code}</Text>
-                <Text style={[s.langLabel, { fontFamily: f.body }]}>{L.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : (
-        <>
-          <Btn label={t('lang_confirm_continue', { language: detected.label })} onPress={() => pick(detected.id)} />
-          <Pressable onPress={() => setShowPicker(true)} style={s.linkBtn} hitSlop={10}>
-            <Text style={[s.link, { fontFamily: f.bodyMed }]}>{t('lang_confirm_other')}</Text>
-          </Pressable>
-        </>
-      )}
+      <View style={[s.list, shadow.card]}>
+        {(Object.keys(LOCALES) as LocaleId[]).map((id, i) => {
+          const L = LOCALES[id];
+          const on = id === selected;
+          return (
+            <Pressable key={id} onPress={() => choose(id)} style={[s.row, i > 0 && s.rowDivider]}>
+              <View style={s.rowMain}>
+                <Text style={[s.rowCode, on && s.rowCodeOn]}>{L.code}</Text>
+                <Text
+                  style={[
+                    s.rowLabel,
+                    { fontFamily: on ? f.bodyBold : f.body, writingDirection: L.dir },
+                    on && s.rowLabelOn,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {L.label}
+                </Text>
+              </View>
+              {on ? <Feather name="check" size={18} color={color.court} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Btn label={t('lang_confirm_continue', { language: LOCALES[selected].label })} onPress={markSeen} />
     </View>
   );
 }
@@ -83,14 +88,20 @@ const s = StyleSheet.create({
     borderWidth: 2, borderColor: color.ink, marginStart: 4, marginBottom: 5,
   },
   big: { fontSize: 34, color: color.ink, textAlign: 'center', letterSpacing: -0.6 },
-  linkBtn: { alignSelf: 'center', marginTop: space.lg, padding: space.sm },
-  link: { fontSize: 13.5, color: color.ink2, textDecorationLine: 'underline' },
-  langWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
-  langChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 7,
-    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
-    borderRadius: 999, paddingVertical: 10, paddingHorizontal: 16,
+  list: {
+    backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line,
+    overflow: 'hidden', marginBottom: space.lg,
   },
-  langCode: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 10.5, color: color.ink3, letterSpacing: 0.5 },
-  langLabel: { fontSize: 14, color: color.ink },
+  row: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: 14, paddingHorizontal: space.md,
+  },
+  rowDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  rowMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowCode: {
+    fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 11, color: color.ink3, letterSpacing: 0.5, minWidth: 26,
+  },
+  rowCodeOn: { color: color.court },
+  rowLabel: { fontSize: 15, color: color.ink2 },
+  rowLabelOn: { color: color.ink },
 });

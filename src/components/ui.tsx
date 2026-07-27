@@ -3,13 +3,15 @@
  * APPENDED here as stages progress (Chip, TopBar today; Card, Avatar,
  * ActionBar, ScoreSet arrive with the Home feed stage).
  */
-import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, ScrollView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Alert, Dimensions, Modal, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
 import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
-import { currentLocale } from '@/i18n';
+import { currentLocale, LOCALES, LocaleId, setLocale, useIsRTL } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useToastStore } from '@/store/toast';
 import { searchUsers } from '@/store/social';
@@ -155,12 +157,15 @@ const styles = StyleSheet.create({
 /* ================================================================
    Stage 2 appends — feed primitives
    ================================================================ */
-import { I18nManager } from 'react-native';
 
-/** Row that stays visually LTR even under RTL (scoreboard convention). */
+/** Row that stays visually LTR even under RTL (scoreboard convention).
+ *  Uses `useIsRTL()`, not raw `I18nManager.isRTL` — the latter is a
+ *  permanently-`false` no-op stub on web (react-native-web), so this
+ *  would never actually counter-mirror there without it. */
 export function LtrRow({ children, style }: { children: React.ReactNode; style?: object }) {
+  const rtl = useIsRTL();
   return (
-    <View style={[{ flexDirection: I18nManager.isRTL ? 'row-reverse' : 'row' }, style]}>
+    <View style={[{ flexDirection: rtl ? 'row-reverse' : 'row' }, style]}>
       {children}
     </View>
   );
@@ -378,11 +383,12 @@ export function StepHeader({ title, onBack, right, safeTop }: {
 }) {
   const f = useFonts2();
   const insets = useSafeAreaInsets();
+  const rtl = useIsRTL();
   return (
     <View style={[st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm }]}>
       {onBack ? (
         <Pressable onPress={onBack} hitSlop={10} style={st6.stepBack}>
-          <Feather name={I18nManager.isRTL ? 'arrow-right' : 'arrow-left'} size={20} color={color.ink} />
+          <Feather name={rtl ? 'arrow-right' : 'arrow-left'} size={20} color={color.ink} />
         </Pressable>
       ) : <View style={st6.stepBack} />}
       {title ? <Text numberOfLines={1} style={[st6.stepTitle, { fontFamily: f.bodyBold }]}>{title}</Text> : null}
@@ -537,13 +543,14 @@ export function ListRow({ label, value, icon, onPress, danger }: {
   label: string; value?: string; icon?: keyof typeof Feather.glyphMap; onPress?: () => void; danger?: boolean;
 }) {
   const f = useFonts2();
+  const rtl = useIsRTL();
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={st6.listRow}>
       {icon ? <Feather name={icon} size={17} color={danger ? color.loss : color.ink2} /> : null}
       <Text numberOfLines={1} style={[st6.listRowLabel, { fontFamily: f.body }, danger && { color: color.loss }]}>{label}</Text>
       <View style={{ flex: 1 }} />
       {value ? <Text numberOfLines={1} style={[st6.listRowValue, { fontFamily: f.body }]}>{value}</Text> : null}
-      {onPress ? <Feather name={I18nManager.isRTL ? 'chevron-left' : 'chevron-right'} size={18} color={color.ink3} /> : null}
+      {onPress ? <Feather name={rtl ? 'chevron-left' : 'chevron-right'} size={18} color={color.ink3} /> : null}
     </Pressable>
   );
 }
@@ -690,3 +697,115 @@ export function DevOtpHint({ code }: { code?: string }) {
     </View>
   );
 }
+
+/* ---------- Popover (anchored dropdown) ---------- */
+/** Generic anchored popover primitive — renders `anchor` in place, and on
+ *  open, `children` in a Modal-hosted panel positioned just under/aligned
+ *  to the anchor's measured on-screen rect. Modal (not a plain absolute
+ *  View) is what makes the panel escape any parent's overflow/stacking
+ *  context on both native and web (react-native-web portals Modal to
+ *  document.body). Tapping anywhere outside the panel closes it; tapping
+ *  an item inside is expected to close it too (callers should call
+ *  `onClose` from their own item handlers — native doesn't bubble touches
+ *  the way DOM does, so this can't be done generically here). */
+export function Popover({
+  visible, onClose, anchor, children, align = 'end',
+}: {
+  visible: boolean; onClose: () => void; anchor: React.ReactNode; children: React.ReactNode;
+  align?: 'start' | 'end';
+}) {
+  const anchorRef = useRef<View>(null);
+  const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    anchorRef.current?.measureInWindow((x, y, width, height) => setRect({ top: y, left: x, width, height }));
+  }, [visible]);
+
+  return (
+    <View ref={anchorRef} collapsable={false}>
+      {anchor}
+      <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose}>
+          {rect ? (
+            <View
+              style={[
+                st8.popoverPanel,
+                shadow.card,
+                {
+                  top: rect.top + rect.height + space.xs,
+                  ...(align === 'end'
+                    ? { right: Dimensions.get('window').width - (rect.left + rect.width) }
+                    : { left: rect.left }),
+                },
+              ]}
+            >
+              {children}
+            </View>
+          ) : null}
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+/** Quick inline language switcher — a small "EN ▾" chip that opens a Popover
+ *  listing all five `LOCALES` (src/i18n/index.ts), checkmarked on the active
+ *  one, applying immediately via `setLocale`. Reusable anywhere a fast
+ *  language switch is useful (currently: Landing's corner) — no navigation
+ *  away from the current screen. */
+export function LanguageSwitcher() {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const activeId = (i18n.language as LocaleId) in LOCALES ? (i18n.language as LocaleId) : 'en';
+
+  const choose = async (id: LocaleId) => {
+    setOpen(false);
+    const needsReload = await setLocale(id);
+    if (needsReload) {
+      Alert.alert('Rally', t('restart_needed'));
+    }
+  };
+
+  return (
+    <Popover
+      visible={open}
+      onClose={() => setOpen(false)}
+      anchor={<Chip label={`${LOCALES[activeId].code} ▾`} onPress={() => setOpen(true)} />}
+    >
+      <View style={st8.langMenu}>
+        {(Object.keys(LOCALES) as LocaleId[]).map((id, i) => {
+          const L = LOCALES[id];
+          const on = id === activeId;
+          return (
+            <Pressable
+              key={id}
+              onPress={() => choose(id)}
+              style={[st8.langMenuRow, i > 0 && st8.langMenuDivider]}
+            >
+              <Text style={[st8.langMenuCode, on && st8.langMenuCodeOn]}>{L.code}</Text>
+              {on ? <Feather name="check" size={16} color={color.court} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </Popover>
+  );
+}
+
+const st8 = StyleSheet.create({
+  popoverPanel: {
+    position: 'absolute', backgroundColor: color.card, borderRadius: radius.card,
+    borderWidth: 1, borderColor: color.line, overflow: 'hidden', minWidth: 180,
+  },
+  langMenu: {},
+  langMenuRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24,
+    paddingVertical: 12, paddingHorizontal: space.md,
+  },
+  langMenuDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  langMenuCode: {
+    fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 13, color: color.ink2, letterSpacing: 0.5,
+  },
+  langMenuCodeOn: { color: color.court },
+});

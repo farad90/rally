@@ -20,7 +20,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import i18n, { currentLocale, LocaleId, setCalendarSystem } from '@/i18n';
+import i18n, { applyLocaleDirection, currentLocale, LOCALES, LocaleId, setCalendarSystem } from '@/i18n';
 import {
   apiFetch, clearTokens, getAccessToken, getRefreshToken, refreshSession,
   registerAuthFailureHandler, setTokens,
@@ -404,6 +404,7 @@ async function bootstrapSession() {
   if (state.user) {
     setCalendarSystem(state.user.calendarSystem);
     i18n.changeLanguage(state.user.locale);
+    applyLocaleDirection((state.user.locale in LOCALES ? state.user.locale : 'en') as LocaleId);
   }
 
   if (isTelegramWebApp()) {
@@ -440,6 +441,8 @@ async function bootstrapSession() {
     const user = await apiFetch<SessionUserDto>('/me', { toastOnNetworkError: false });
     useAuthStore.setState({ status: 'authed', user, hydrated: true });
     setCalendarSystem(user.calendarSystem);
+    i18n.changeLanguage(user.locale);
+    applyLocaleDirection((user.locale in LOCALES ? user.locale : 'en') as LocaleId);
   } catch {
     // Refresh succeeded but /me itself failed (e.g. offline right after) —
     // keep the persisted user as a best-effort offline view.
