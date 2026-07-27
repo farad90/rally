@@ -67,6 +67,7 @@ If this table conflicts with the actual repo state, **trust the repo** and updat
 **Sport is configuration, never code**
 
 - No `if (sport === 'tennis')` (or any sport/format equivalent) anywhere, frontend or backend. Sport differences (scoring schemas, entry shapes, rating scale, stat catalog) live in `SportConfig` data. A new sport costs one config entry, never a screen or a service change.
+- **Manual check before every commit touching competition/scoring/format code:** `grep -rn "sport ===" --include="*.ts*" src app api/src bot/src` must return zero logic hits (generic `x.sport === y.sport`/`x.sport === sc.id` list-membership comparisons across two variables — e.g. the sport pickers in `app/(onboarding)/sports.tsx`, `app/partner-request.tsx` — are fine; a literal `'tennis'`/`'padel'`/`'pickleball'` string on either side is not). No repo-wide automated test spans mobile/`api`/`bot` in one run (three separate toolchains, three separate test runners), so this stays a manual pre-commit grep rather than a CI step.
 
 **Quality gates before every commit**
 

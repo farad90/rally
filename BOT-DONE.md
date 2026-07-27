@@ -1,7 +1,13 @@
-# BOT-DONE.md — Stage 8 Phase A (Telegram Bot/Mini App) complete
+# BOT-DONE.md — Stage 8 (Telegram Bot/Mini App), all phases complete
 
-Deliverables 1–6 are done and live-tested against a real bot, a real
-Telegram group/account, and a real phone. `BOT-PROGRESS.md` has the full
+Originally written at the end of Phase A only; refreshed during the
+Stage 8.6 wiring pass because CLAUDE.md's build-state table already
+correctly listed Phase B (card rasterization), Phase C (web hardening),
+and the charter PDF as done, but this doc still called them
+"out of scope for this phase" — a reader of this file alone would have
+wrongly believed those were still unbuilt. All of Phase A's original
+content below is unchanged and still accurate; Phase B/C + the charter
+PDF are folded in as shipped item 7. `BOT-PROGRESS.md` has the full
 deliverable-by-deliverable detail, including every bug found and its root
 cause in context — this file is the summary: what shipped, what's real
 vs. stubbed/deferred, and every gap found honestly along the way.
@@ -54,11 +60,30 @@ vs. stubbed/deferred, and every gap found honestly along the way.
    puppeteer self-test harness built to root-cause the last one without
    needing a live-device round trip per hypothesis.
 
-**Verification**: 73/73 backend unit tests, 73/73 backend e2e tests (one
-flakes only when the live bot worker is racing the same Redis queue
-concurrently — confirmed clean in isolation, not a regression), 33/33 bot
-unit tests, `npm run typecheck` clean throughout. Every deliverable
-live-tested against real infrastructure, not just automated tests: a real
+7. **Card rasterization + Telegram group posting (Phase B), charter PDF
+   (v2.3 §3)** — `app/card-render/[activityId].tsx` (a headless,
+   unauthenticated route feeding real Activity data into the exact same
+   card component the Home feed uses) is Puppeteer-screenshotted by
+   `bot/`'s `card-post-worker.ts` and posted as image + caption into the
+   Activity's community group, gated by the same
+   `isEligibleForTelegramFanout()` check `BACKEND-DONE.md` already
+   documented as "real and tested even with nothing consuming it yet" —
+   this is that consumer. `charter-post-worker.ts` does the same for the
+   `charterPublished` Activity type, rendering
+   `app/charter-render/[competitionId].tsx` to a PDF (Puppeteer's
+   `page.pdf()`) and posting it as a pinned document in the community's
+   group, in `groupLanguage`. `puppeteer.launch()` itself lives in
+   `card-post-worker-runtime.ts`/`charter-post-worker-runtime.ts`, split
+   out from the queue-processing logic above them so the worker files
+   (and their tests) never load the real `puppeteer` package — same ESM/
+   CJS reasoning as deliverable 6's split, just applied a second time.
+
+**Verification** (re-run 2026-07-27, Stage 8.6 pass): 89/89 backend unit
+tests (14 suites) + 76/76 backend e2e tests (13 suites) against a live
+Postgres, 40/40 bot unit tests (9 suites), `npm run typecheck`/build
+clean throughout — re-verify these counts before trusting them, they
+grow every stage. Every deliverable was also live-tested against real
+infrastructure at the time it shipped, not just automated tests: a real
 BotFather-issued token, a real Telegram group, a real linked Telegram
 account, and — for deliverable 6 — a real phone opening the Mini App
 through the bot's own menu button and completing a real signup/login.
@@ -98,14 +123,13 @@ through the bot's own menu button and completing a real signup/login.
   phase's dev-loop verification; explicitly not something to solve here,
   same as `bot/README.md` already notes for ngrok.
 
-## Explicitly out of scope for this phase (per the original brief)
+## Explicitly out of scope for Stage 8 entirely
 
-- Card rasterization (Puppeteer/Playwright headless render of the React
-  card component into a group-post image) — Telegram doc §3's Activity
-  Engine fan-out, not built.
-- Charter (اساسنامه) PDF generation — Telegram doc's `charterPublished`
-  Activity type, not built.
-- Admin Web Panel v1 — Stage 9, not started.
+- Admin Web Panel v1 — Stage 9, scoped only (Telegram doc §9), not
+  started. Per `VERIFICATION-REPORT.md`'s remediation plan, not
+  recommended to start until the organizer creation UI it would
+  administer exposes rule fields for more than 4 of the ~9 format
+  families (Stage 8.7 territory).
 
 ## Stack/conventions notes for whoever picks this up next
 

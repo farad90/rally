@@ -45,10 +45,12 @@ locked stack decisions.
    card really schedules the Fixture; posting/confirming a score card
    really calls `ResultsService`) rather than shadowing it.
 
-**Verification**: 58 unit tests + 47 e2e tests against a real local
-Postgres (docker-compose.yml), all green. `npm run build`/`lint` clean at
-every phase checkpoint. Manual curl-driven smoke testing caught two real
-bugs before any test suite did (a bracket bye-assignment bug, and the
+**Verification**: 89 unit tests (14 suites) + 76 e2e tests (13 suites)
+against a real local Postgres (docker-compose.yml), all green as of the
+Stage 8.6 pass (2026-07-27) — re-verify this count before trusting it;
+it grows every stage. `npm run build`/`lint` clean at every phase
+checkpoint. Manual curl-driven smoke testing caught two real bugs before
+any test suite did (a bracket bye-assignment bug, and the
 entryA/entryB-vs-reporter-relative score contract gap) — both fixed and
 then covered by regression tests.
 
@@ -81,21 +83,16 @@ format-rules/`); each needs its own seeding logic
 (`api/src/competitions/seeding.service.ts`) and, where relevant, its own
 progression logic (`progression.service.ts`).
 
-## What's stubbed for Stage 8
+## Stage 8 resolved every stub below
 
-Every stub follows the same shape — an abstract class + a `Stub*`
-provider, bound in exactly one place, so Stage 8 swaps one provider
-binding per interface and nothing else changes:
-
-| Interface | File | Stage 8 needs |
-|---|---|---|
-| `TelegramVerifier` | `api/src/communities/telegram-verifier.ts` | Real Bot API `getChatMember()` call for the membership bridge (Telegram doc §2.3) |
-| `TelegramNotifier` | `api/src/notifications/telegram-notifier.ts` | Real bot DM delivery for the notification pipeline |
-| `PushNotifier` | `api/src/notifications/push-notifier.ts` | Real APNs/FCM wiring — this one isn't Stage-8-specific, it's general push infra, flagged separately |
-| Telegram signup/login `initData` | `api/src/auth/telegram-auth.service.ts` | Nothing to swap — the verification algorithm is already real; Stage 8 just needs to supply a real `TELEGRAM_BOT_TOKEN` and have the Mini App actually send `initData` |
-| Card rasterization | Not started | Headless (Puppeteer/Playwright) rendering of the same React card component — Telegram doc §5, explicitly Stage 8 scope |
-| Charter PDF generation | Not started | `charterPublished` Activity type exists in the schema/enum; the PDF renderer itself is explicitly Stage 8 scope (v2.3 §3) |
-| Card + caption posting to Telegram groups | Not started | `ActivityService.isEligibleForTelegramFanout()` is real and tested — the actual poster that consumes that flag is Stage 8 |
+This table listed what Stage 7 stubbed for Stage 8 to swap in. Stage 8
+(and the Stage 8.6 wiring pass) delivered all of it — `TelegramVerifier`/
+`TelegramNotifier` have real implementations (`real-telegram-verifier.ts`/
+`real-telegram-notifier.ts`), card rasterization + charter PDF generation
++ Telegram group posting are built and tested. See `BOT-DONE.md` for the
+bot/Mini App side of this. `PushNotifier` (native mobile push) is still
+a `StubPushNotifier` — that one was never Stage-8-scoped, it's general
+push infra with no target stage yet.
 
 ## Deviations from FRONTEND-DONE.md / AUTH-DONE.md
 
@@ -209,3 +206,36 @@ addition in this family:
   Json-array read pattern as `me-aggregates.service.ts`), capped at 50
   results. Not a general search engine. 4 new e2e tests
   (`api/test/communities-list.e2e-spec.ts`).
+
+## Stage 8.6 additions — `GET /activities`, sport-config cleanup
+
+Two backend changes came out of the pre-Stage-9 verification pass'
+remediation plan (`VERIFICATION-REPORT.md`):
+
+- **`GET /activities`** (JWT, `ActivityController`) — the Home feed's real
+  data source, closing the gap CLAUDE.md's architecture led with ("ONE
+  Activity record is the source of truth for mobile feed cards") but that
+  was never actually true in practice (no list endpoint existed at all).
+  `ActivityService.listMyFeed()` returns Activities the caller is
+  entitled to see: community-scoped (any Activity with a `communityId` is
+  visible to an ACTIVE member of that community) plus own-participation
+  for personal/friendly matches (`communityId: null`, visible only to the
+  Entry members the payload references) — resolved via the same
+  `Entry.memberUserIds` app-code `.includes()` convention as
+  `me-aggregates.service.ts`, not a new pattern. Cursor-paginated on
+  `createdAt` (`before`/`limit` query params). Only `matchResult`/
+  `challengeIssued`/`challengeAccepted` are returned — the same three
+  types `getCardData()` already supported, since those are the only ones
+  with a frontend card component; `getCardData()`'s body was extracted
+  into a shared `buildCardData()` so the two don't duplicate the
+  participant-resolution logic.
+- **`score-validation.ts` / `charter.tsx` no longer branch on
+  `config.sport`** — both had `if (config.sport === 'tennis' ...)`, an
+  explicit "sport is configuration, never code" violation flagged by the
+  verification pass. `scoring-format.ts` now exposes
+  `resolveScoringRules()`, a sport-keyed **data table**
+  (`{ [S in SportId]: ... }`, not an if/switch) that derives the generic
+  parameters (`model: 'sets' | 'points'`, `unitsToWin`, `isProSet`,
+  `matchTiebreakDecider`, `pointsToWin`, `winBy2`) both consumers actually
+  need — adding a fourth sport is one new table entry, not a branch
+  anywhere else. Behavior is unchanged; only the dispatch mechanism moved.

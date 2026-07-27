@@ -42,28 +42,27 @@ re-localizes on language switch), and the partner-request store slice.
   cards inline within the Competitions tab via the existing `LadderView` renderer
   instead of a new route. Works for ladder-stage competitions (the only stage type
   with mock data); bracket/pool/swiss renderers are still unbuilt.
-- **No club-detail route.** Clubs surface only as search results/shelf cards
-  (name, city, distance) — tapping one does nothing yet. No `Community`/
-  `Membership` screens exist (those are Stage 7/Telegram-doc territory per v2.2).
-- **No generic "other player" profile route or Player|Coach facet switcher.**
-  `docs/rally-coach-architecture-v2.1.md` describes one profile page with a facet
-  switcher shown when the coach role is held. This was never built — the only
-  profile screens are "Me" (own profile, single facet, no switcher) and the
-  dedicated coach-detail route above. Viewing another **player's** profile has no
-  route at all yet. Flagged explicitly per the user's instruction to stop and ask
-  when something depends on an open v2 §13 question — this is a scope gap, not an
-  open question, so it's called out here rather than blocking.
+- **Club-detail and other-player-profile routes were built** (added the day
+  after this doc was originally written, each with a header comment citing
+  the exact line it resolves — this doc just wasn't updated until the
+  Stage 8.6 pass): [app/community/[id].tsx](app/community/[id].tsx) (Join
+  button, member list, `Membership`-gated content per Telegram doc §2) and
+  [app/profile/[userId].tsx](app/profile/[userId].tsx) (Follow/Connect
+  buttons, the v2.3 §1.3 two-tier visibility rule). Neither has a
+  Player|Coach facet switcher (`docs/rally-coach-architecture-v2.1.md`'s
+  described pattern) — still just "Me" (single facet) and the dedicated
+  coach-detail route for viewing a coach specifically.
 - **Partner Finder acceptance is fully client-side/mock.** "Group conversation +
   calendar entry stub" means a local `Conversation` + a boolean flag — there is no
   real calendar integration and no backend notification fan-out.
 
-## For Stage 6 (Auth/Onboarding/Settings)
+## Stage 6 (Auth/Onboarding/Settings) — done
 
-- Language switcher already lives on Me ([src/components/profile.tsx](src/components/profile.tsx))
-  — Settings should relocate it, not duplicate it.
-- `findPerson`/`registerContacts` in `chat.ts` is a mock stand-in for a real
-  user directory. Stage 6 auth should replace `'me'` (hardcoded current-user id
-  used throughout `chat.ts`/`explore.tsx`) with the authenticated user's real id.
+Language switcher relocated to Settings, not duplicated. `'me'` (the
+hardcoded current-user id this doc asked Stage 6 to replace) was
+replaced with the authenticated user's real id in the Stage 7.5 wiring
+pass — `chat.ts`/`explore.tsx` use the real session id throughout. See
+`AUTH-DONE.md` for the current auth surface.
 
 ## For Stage 7 (backend)
 
