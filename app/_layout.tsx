@@ -96,7 +96,7 @@ export default function RootLayout() {
     // renders, so hasSeenLanguageScreen/status can't be relied on to stay
     // fresh). It's declared unconditionally below, same as identifier/otp
     // — this guard-transition redirect has no business ever firing there.
-    if (!ready || activeGroup === 'lang' || pathname?.startsWith('/card-render')) return;
+    if (!ready || activeGroup === 'lang' || pathname?.startsWith('/card-render') || pathname?.startsWith('/charter-render')) return;
 
     const alreadyResolved = lastResolvedGroup.current === activeGroup;
     // Stage 8 Phase C — identifier/otp/telegram-connect are ALSO declared
@@ -192,6 +192,10 @@ export default function RootLayout() {
             same reason identifier/otp are: it must render no matter what
             auth state a stale/reused browser profile happens to carry. */}
         <Stack.Screen name="card-render/[activityId]" />
+
+        {/* v2.3 §3 — same headless-kiosk precedent as card-render, above,
+            for the bot's charter PDF capture. */}
+        <Stack.Screen name="charter-render/[competitionId]" />
 
         {/* app/(auth)/ has no _layout.tsx of its own on purpose: a route
             group with its own nested Stack is a SEPARATE navigator from

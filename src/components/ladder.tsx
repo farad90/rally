@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Card, initialsFromName, LtrRow, SegmentedControl, StagePlaceholder, toneFromSeed, useFonts2 } from '@/components/ui';
+import { CharterDocument } from '@/components/charter';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, useIsRTL } from '@/i18n';
 import { Entry, Fixture, StandingEntry } from '@/api/types';
@@ -272,7 +273,7 @@ function UpcomingMatches({ fixtures, entries, youEntryId }: {
 /* ------------------------------------------------------------------ */
 /* Screen                                                               */
 /* ------------------------------------------------------------------ */
-const SEGMENTS = ['rankings', 'matches', 'stats', 'calendar'] as const;
+const SEGMENTS = ['rankings', 'matches', 'stats', 'calendar', 'info'] as const;
 type Segment = (typeof SEGMENTS)[number];
 
 export function LadderView({ competitionId, stageId }: { competitionId: string; stageId: string }) {
@@ -284,10 +285,20 @@ export function LadderView({ competitionId, stageId }: { competitionId: string; 
   const challengeableByStage = useCompetitionsStore((s) => s.challengeableByStage);
   const fetchChallengeable = useCompetitionsStore((s) => s.fetchChallengeable);
   const issueChallenge = useCompetitionsStore((s) => s.issueChallenge);
+  const charter = useCompetitionsStore((s) => s.charterByCompetitionId[competitionId]);
+  const fetchCharter = useCompetitionsStore((s) => s.fetchCharter);
 
   useEffect(() => {
     fetchCompetition(competitionId).catch(() => {});
   }, [competitionId, fetchCompetition]);
+
+  // v2.3 §3 — the Info segment is the charter's in-app renderer (the
+  // other renderer, app/charter-render/[competitionId].tsx, is the bot's
+  // headless PDF target). Fetched lazily on first selecting the segment,
+  // same "expand and fetch" pattern as fetchChallengeable above.
+  useEffect(() => {
+    if (segment === 'info' && !charter) fetchCharter(competitionId).catch(() => {});
+  }, [segment, charter, competitionId, fetchCharter]);
 
   const stage = competition?.stages.find((s) => s.id === stageId);
   const youEntry = useMemo(
@@ -345,6 +356,8 @@ export function LadderView({ competitionId, stageId }: { competitionId: string; 
           />
           <UpcomingMatches fixtures={stage.fixtures} entries={stage.entries} youEntryId={youEntry?.id} />
         </>
+      ) : segment === 'info' ? (
+        charter ? <CharterDocument data={charter} /> : <StagePlaceholder />
       ) : (
         <StagePlaceholder />
       )}

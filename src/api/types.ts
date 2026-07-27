@@ -193,6 +193,96 @@ export interface Competition {
   initialStageId?: string;
 }
 
+/* ---- Charter (v2.3 §3) — mirrors api/src/competitions/format-rules/*.ts
+ *  field-for-field. Only ladder/bracket/pool: swiss/team have no
+ *  formatRulesConfig shape yet (api's resolve.ts), so no Competition can
+ *  exist with any other formatType. */
+export type Gender = 'men' | 'women' | 'mixed';
+export type EntryTypeConfig = 'singles' | 'doubles';
+
+export interface LadderRules {
+  gender: Gender;
+  entryType: EntryTypeConfig;
+  capacity: number;
+  initialSeeding: 'randomDraw' | 'registrationOrder' | 'organizerManualSeed' | 'ratingBased';
+  lateJoinPolicy: 'appendToBottom' | 'insertByRating';
+  registrationCutoff?: string;
+  challengeResponseWindowHours: number;
+  challengeReachUp: number;
+  challengeReachDown: number;
+  leaveDaysPerCycle: number;
+  leavePlayersCountTowardReach: boolean;
+  maxRematchesPerPairPerCycle: number;
+  allowConsecutiveRematches: boolean;
+  maxConcurrentChallengesPerPlayer: number;
+  winnerCooldownHours: number;
+  loserCooldownHours: number;
+  resultUpdateMode: 'swap' | 'cascade';
+  matchDeadlineDaysAfterAccept: number;
+  resultReportingWindowHours: number;
+  noShowPolicy: 'forfeitToChallenger' | 'voidChallenge' | 'organizerReview';
+  declinePenalty: 'none' | 'cooldownPenalty' | 'rankingBlock';
+  maxDeclinesBeforePenalty: number;
+  endOfCycleFormat: 'pureLadder' | 'topNKnockout';
+  topNKnockoutSize?: number;
+}
+
+export type BracketVariant = 'single' | 'double' | 'compass' | 'consolation' | 'feedIn';
+export type CompassDirection = 'East' | 'West' | 'North' | 'South';
+
+export interface BracketRules {
+  variant: BracketVariant;
+  drawSize?: number;
+  byePolicy: 'topSeedsFirst' | 'random';
+  seedingMethod: 'randomDraw' | 'ratingBased' | 'organizerManualSeed' | 'protectedSeeding';
+  numberOfProtectedSeeds: number;
+  consolationMatch: boolean;
+  matchDeadlinePerRoundDays: number;
+  walkoverPolicy: 'opponentAdvances' | 'organizerReview';
+  resultReportingWindowHours: number;
+  bracketResetOnFinal?: boolean;
+  compassDirections?: CompassDirection[];
+  consolationEntryRounds?: number[];
+  feedInRounds?: number[];
+}
+
+export type PoolVariant = 'roundRobin' | 'groupKnockout' | 'swiss';
+export type Tiebreaker = 'headToHead' | 'setRatio' | 'gameRatio' | 'random' | 'buchholz';
+export type CrossGroupSeeding = 'avoidSameGroupEarly' | 'straightSeeded';
+
+export interface PoolRules {
+  variant: PoolVariant;
+  legs: 'single' | 'double';
+  pointsPerWin: number;
+  pointsPerLoss: number;
+  tiebreakerOrder: Tiebreaker[];
+  walkoverPolicy: 'opponentAdvances' | 'organizerReview';
+  resultReportingWindowHours: number;
+  numberOfGroups?: number;
+  advancingPerGroup?: number;
+  crossGroupSeeding?: CrossGroupSeeding;
+  numberOfRounds?: number;
+  byeHandling?: 'lowestUnpairedRanked' | 'random';
+}
+
+export type FormatRulesConfig = LadderRules | BracketRules | PoolRules;
+
+export type ScoringFormatConfig =
+  | { sport: 'tennis'; preset: 'standardBestOf3' | 'bestOf3MatchTiebreak' | 'proSet'; noAd: boolean }
+  | { sport: 'padel'; goldenPoint: boolean }
+  | { sport: 'pickleball'; pointsToWin: 11 | 15 | 21; winBy2: boolean; gamesToWin: 1 | 2 | 3 };
+
+export interface CharterData {
+  competitionId: string;
+  competitionName: string;
+  communityName: string | null;
+  sportId: SportId;
+  formatType: 'ladder' | 'bracket' | 'pool';
+  createdAt: string;
+  scoringFormatConfig: ScoringFormatConfig;
+  formatRulesConfig: FormatRulesConfig;
+}
+
 export type ChallengeStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'cancelled';
 
 export interface Challenge {

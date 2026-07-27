@@ -9,17 +9,19 @@
  */
 import { create } from 'zustand';
 import { apiFetch } from '@/api/client';
-import { Challenge, Competition, MyChallengeSummary, MyCompetitionSummary } from '@/api/types';
+import { CharterData, Challenge, Competition, MyChallengeSummary, MyCompetitionSummary } from '@/api/types';
 
 interface CompetitionsState {
   mine: MyCompetitionSummary[];
   myChallenges: MyChallengeSummary[];
   byId: Record<string, Competition>;
+  charterByCompetitionId: Record<string, CharterData>;
   challengeableByStage: Record<string, string[]>; // `${stageId}:${entryId}` -> challengeable entry ids
 
   fetchMine: () => Promise<void>;
   fetchMyChallenges: (status?: string) => Promise<void>;
   fetchCompetition: (id: string) => Promise<Competition>;
+  fetchCharter: (competitionId: string) => Promise<CharterData>;
   fetchChallengeable: (stageId: string, entryId: string) => Promise<string[]>;
   issueChallenge: (stageId: string, challengerEntryId: string, challengedEntryId: string) => Promise<Challenge>;
   respondToChallenge: (challengeId: string, accept: boolean) => Promise<Challenge>;
@@ -30,6 +32,7 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
   mine: [],
   myChallenges: [],
   byId: {},
+  charterByCompetitionId: {},
   challengeableByStage: {},
 
   fetchMine: async () => {
@@ -47,6 +50,12 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
     const competition = await apiFetch<Competition>(`/competitions/${id}`);
     set((s) => ({ byId: { ...s.byId, [id]: competition } }));
     return competition;
+  },
+
+  fetchCharter: async (competitionId) => {
+    const charter = await apiFetch<CharterData>(`/competitions/${competitionId}/charter`, { auth: false });
+    set((s) => ({ charterByCompetitionId: { ...s.charterByCompetitionId, [competitionId]: charter } }));
+    return charter;
   },
 
   fetchChallengeable: async (stageId, entryId) => {
