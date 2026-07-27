@@ -1,21 +1,28 @@
 /**
- * Rally feed — the whole domain lives in THIS file (per project workflow):
- * mock data + all 8 card types + the Feed list. New card types get APPENDED.
- *
- * Card types (rally-ux-ui-system.md §6):
- * 1 MatchResult · 2 ChallengeRequest · 3 AcceptedChallenge · 4 ScheduledMatch
- * 5 Event · 6 Poll · 7 Announcement · 8 WorldNews
+ * Rally feed — the whole domain lives in THIS file (per project workflow).
+ * Stage 8.6 item 3: the Feed list itself reads real Activity records
+ * (GET /activities) instead of Stage 2's mock array. Three of the
+ * original 8 card types (MatchResult/ChallengeRequest/AcceptedChallenge)
+ * map 1:1 to real, currently-produced Activity types and are wired below.
+ * The other five (ScheduledMatch/Event/Poll/Announcement/WorldNews) have
+ * no backend Activity type producing them yet — ScheduledCard/EventCard/
+ * PollCard/AnnouncementCard/NewsCard are kept below, unused by the live
+ * Feed, as a deliberate scope call rather than deleted or invented a
+ * backend type for — see VERIFICATION-REPORT.md's Stage 8.6 resolution
+ * section.
  */
-import React, { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { ActionBar, Avatar, Btn, Card, CtxChip, Kicker, LtrRow, RoleChip, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, fmtRel } from '@/i18n';
+import { apiFetch } from '@/api/client';
+import { ActivityCardData, ActivityFeedPage } from '@/api/types';
 import {
-  Conversation, PendingChallenge, VENUES, findOpponent, latestMessage, slotDate, useChatStore,
+  Conversation, VENUES, findOpponent, latestMessage, slotDate, useChatStore,
 } from '@/store/chat';
 
 /* ------------------------------------------------------------------ */
@@ -25,27 +32,6 @@ import {
  *  Single source of truth — ladder.tsx and store/chat.ts both import
  *  this instead of holding their own copy of the name. */
 export const COMPETITION = { id: 'c1', name: 'Metro Singles Ladder', type: 'ladder' as const };
-
-type FeedItem =
-  | { id: string; kind: 'match' }
-  | { id: string; kind: 'challenge' }
-  | { id: string; kind: 'accepted' }
-  | { id: string; kind: 'scheduled' }
-  | { id: string; kind: 'event' }
-  | { id: string; kind: 'poll' }
-  | { id: string; kind: 'announcement' }
-  | { id: string; kind: 'news' };
-
-const FEED: FeedItem[] = [
-  { id: '1', kind: 'match' },
-  { id: '2', kind: 'challenge' },
-  { id: '3', kind: 'accepted' },
-  { id: '4', kind: 'scheduled' },
-  { id: '5', kind: 'event' },
-  { id: '6', kind: 'poll' },
-  { id: '7', kind: 'announcement' },
-  { id: '8', kind: 'news' },
-];
 
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
@@ -81,20 +67,6 @@ function relFromIso(iso: string): string {
   return fmtRel(-Math.round(minutesAgo / (60 * 24)), 'day');
 }
 
-function useCountdown(minutesFromNow: number) {
-  const { t } = useTranslation();
-  const [end] = useState(() => Date.now() + minutesFromNow * 60000);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const iv = setInterval(() => tick((n) => n + 1), 30000);
-    return () => clearInterval(iv);
-  }, []);
-  const ms = Math.max(0, end - Date.now());
-  const h = Math.floor(ms / 3600000);
-  const m = Math.floor((ms % 3600000) / 60000);
-  return t('cd_tpl', { h: fmtNum(h), m: fmtNum(m) });
-}
-
 /* ------------------------------------------------------------------ */
 /* 1 · Match result                                                    */
 /* ------------------------------------------------------------------ */
@@ -104,13 +76,12 @@ function useCountdown(minutesFromNow: number) {
 export interface CardParticipant { name: string; initials: string; tone: string; rank?: number; }
 
 /**
- * Stage 8 Phase B — real data replaces the Stage 2 mock literals below when
- * `data` is passed (the headless card-render route always passes it; the
- * Home feed mock never does — same component, two callers, per CLAUDE.md's
- * "reuse the real card component" rule). The decorative photo strip and
- * rank-move line have no real counterpart yet (no photo uploads, no
- * rank-history tracking — APP-BACKEND-WIRED.md finding #7) so they're
- * mock-only, not faked for real Activities.
+ * Real data only — the headless card-render route and the Home feed are
+ * the only two callers, and both always have a resolved Activity by the
+ * time they render this (per CLAUDE.md's "reuse the real card component"
+ * rule). No decorative photo strip or rank-move line: neither has a real
+ * counterpart yet (no photo uploads, no rank-history tracking), so they
+ * were dropped rather than faked for real Activities.
  */
 export interface MatchResultCardData {
   winner: CardParticipant; loser: CardParticipant;
@@ -118,20 +89,15 @@ export interface MatchResultCardData {
   competitionName?: string | null; createdAt?: string;
 }
 
-export function MatchResultCard({ data }: { data?: MatchResultCardData } = {}) {
+export function MatchResultCard({ data }: { data: MatchResultCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const winner = data?.winner ?? { name: 'Lena Kovač', initials: 'LK', tone: 'a2' };
-  const loser = data?.loser ?? { name: 'Marco Ruiz', initials: 'MR', tone: 'a3' };
-  const sets = data ? data.sets : [{ a: 6, b: 4 }, { a: 3, b: 6 }, { a: 7, b: 5 }];
-  const ctxName = data ? (data.competitionName ?? undefined) : COMPETITION.name;
-  const meta = data
-    ? [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
-        .filter(Boolean).join(' · ')
-    : `${fmtRel(-2, 'hour')} · Riverside Racket Club`;
+  const { winner, loser, sets } = data;
+  const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+    .filter(Boolean).join(' · ');
   return (
     <Card>
-      <Head initials={winner.initials} tone={winner.tone} title={winner.name} role="player" meta={meta} ctx={ctxName} />
+      <Head initials={winner.initials} tone={winner.tone} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={[st.side, st.sideWin]}>
@@ -162,28 +128,8 @@ export function MatchResultCard({ data }: { data?: MatchResultCardData } = {}) {
             </View>
           ))}
         </LtrRow>
-
-        {!data ? (
-          <>
-            <View style={st.rankMove}>
-              <Feather name="arrow-up" size={14} color={color.win} />
-              <Text style={[st.rankMoveText, { fontFamily: f.bodyMed }]}>
-                {t('rank_move', { name: 'Lena', n: fmtNum(3), rank: fmtNum(4) })}
-              </Text>
-            </View>
-
-            {/* Photo strip (mock tiles) */}
-            <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
-              <View style={[st.photo, { backgroundColor: '#17755C' }]} />
-              <View style={[st.photo, { backgroundColor: '#B4652A' }]} />
-              <View style={[st.photo, { backgroundColor: '#27536B', alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: 15 }}>+{fmtNum(3)}</Text>
-              </View>
-            </View>
-          </>
-        ) : null}
       </View>
-      <ActionBar likes={data ? 0 : 128} comments={data ? 0 : 24} />
+      <ActionBar likes={0} comments={0} />
     </Card>
   );
 }
@@ -196,17 +142,12 @@ export interface ChallengeCardData {
   competitionName?: string | null; createdAt?: string; respondBy?: string;
 }
 
-export function ChallengeCard({ data }: { data?: ChallengeCardData } = {}) {
+export function ChallengeCard({ data }: { data: ChallengeCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const cd = useCountdown(17 * 60 + 42); // mock-only — see below
-  const [state, setState] = useState<'open' | 'accepted' | 'declined'>('open');
-  const challenger = data?.challenger ?? { name: 'Aisha Rahman', initials: 'AR', tone: 'a5', rank: 9 };
-  const challenged = data?.challenged ?? { name: 'Sam Ortiz', initials: 'SO', tone: 'a1', rank: 7 };
-  const meta = data
-    ? [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
-        .filter(Boolean).join(' · ')
-    : `${fmtRel(-38, 'minute')} · ${COMPETITION.name}`;
+  const { challenger, challenged } = data;
+  const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+    .filter(Boolean).join(' · ');
   return (
     <Card>
       <Kicker icon="zap" label={t('kicker_challenge')} />
@@ -226,32 +167,19 @@ export function ChallengeCard({ data }: { data?: ChallengeCardData } = {}) {
           </View>
         </View>
 
-        {/* A static screenshot can't tick — real data shows the fixed
-            deadline instead of the mock's live countdown. */}
-        <View style={st.countdown}>
-          <Feather name="clock" size={14} color={color.amber} />
-          <Text style={[st.countdownText, { fontFamily: f.bodyMed }]}>
-            {data
-              ? (data.respondBy ? t('respond_by', { date: fmtDate(new Date(data.respondBy), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) }) : '')
-              : t('remaining', { t: cd })}
-          </Text>
-        </View>
-
-        {!data && state !== 'open' ? (
-          <View style={[st.strip, { marginTop: 12 }]}>
-            <View style={[st.pulse, { backgroundColor: state === 'accepted' ? color.win : color.loss }]} />
-            <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
-              {state === 'accepted' ? t('challenge_accepted_strip') : t('decline')}
+        {/* This card is read-only in the feed (and rasterized as a static
+            screenshot for Telegram) — responding to a challenge lives in
+            Alerts, backed by the real challenge-response flow. */}
+        {data.respondBy ? (
+          <View style={st.countdown}>
+            <Feather name="clock" size={14} color={color.amber} />
+            <Text style={[st.countdownText, { fontFamily: f.bodyMed }]}>
+              {t('respond_by', { date: fmtDate(new Date(data.respondBy), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) })}
             </Text>
-          </View>
-        ) : !data ? (
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <Btn label={t('accept')} kind="court" onPress={() => setState('accepted')} />
-            <Btn label={t('decline')} kind="ghost" onPress={() => setState('declined')} />
           </View>
         ) : null}
       </View>
-      <ActionBar likes={data ? 0 : 17} comments={data ? 0 : 5} />
+      <ActionBar likes={0} comments={0} />
     </Card>
   );
 }
@@ -264,15 +192,13 @@ export interface AcceptedCardData {
   competitionName?: string | null; createdAt?: string;
 }
 
-export function AcceptedCard({ data }: { data?: AcceptedCardData } = {}) {
+export function AcceptedCard({ data }: { data: AcceptedCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const a = data?.challenger ?? { name: 'Nadia Petrova', initials: 'NP', tone: 'a6' };
-  const b = data?.challenged ?? { name: 'Jon Beck', initials: 'JB', tone: 'a4' };
-  const meta = data
-    ? [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
-        .filter(Boolean).join(' · ')
-    : `${fmtRel(-1, 'hour')} · Bayview Padel Ladder`;
+  const a = data.challenger;
+  const b = data.challenged;
+  const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+    .filter(Boolean).join(' · ');
   return (
     <Card>
       <Head initials={a.initials} tone={a.tone} role="player"
@@ -284,7 +210,7 @@ export function AcceptedCard({ data }: { data?: AcceptedCardData } = {}) {
           <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>{t('waiting_schedule')}</Text>
         </View>
       </View>
-      <ActionBar likes={data ? 0 : 9} />
+      <ActionBar likes={0} />
     </Card>
   );
 }
@@ -499,50 +425,11 @@ function NewsCard() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Stage 4 · Dynamic activity cards — driven by the chat store          */
-/* (src/store/chat.ts) instead of static mock data. Pre-accept challenges */
-/* are resolved right on the card (v2 §6.2: no conversation exists yet); */
-/* everything past acceptance is a pointer into the chat thread, where   */
-/* the actual schedule/score actions live as structured messages.        */
+/* Dynamic activity cards — driven by the chat store (src/store/chat.ts) */
+/* for a user's own in-progress matches: once a challenge is accepted,   */
+/* everything is a pointer into the chat thread, where the actual        */
+/* schedule/score actions live as structured messages.                   */
 /* ------------------------------------------------------------------ */
-function PendingChallengeCard({ pending }: { pending: PendingChallenge }) {
-  const { t } = useTranslation();
-  const f = useFonts2();
-  const respondToChallenge = useChatStore((s) => s.respondToChallenge);
-  const opponent = findOpponent(pending.opponentId)!;
-
-  return (
-    <Card>
-      <Kicker icon="zap" label={t('kicker_challenge')} />
-      <Head title={t('you_challenged_line', { name: opponent.name })}
-        meta={`${fmtRel(0, 'minute')} · ${COMPETITION.name}`} />
-      <View style={st.body}>
-        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
-          <View style={st.duelP}>
-            <Avatar initials="ME" tone="a1" size={54} />
-            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{t('you_tag')}</Text>
-          </View>
-          <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
-          <View style={st.duelP}>
-            <Avatar initials={opponent.initials} tone={opponent.tone} size={54} />
-            <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{opponent.name}</Text>
-          </View>
-        </View>
-        <View style={[st.strip, { marginTop: 14 }]}>
-          <View style={[st.pulse, { backgroundColor: color.amber }]} />
-          <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
-            {t('waiting_response', { name: opponent.name })}
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-          <Btn label={t('sim_accepts')} kind="court" onPress={() => respondToChallenge(pending.id, true)} />
-          <Btn label={t('sim_declines')} kind="ghost" onPress={() => respondToChallenge(pending.id, false)} />
-        </View>
-      </View>
-    </Card>
-  );
-}
-
 function ConversationCard({ conversation }: { conversation: Conversation }) {
   const { t } = useTranslation();
   const f = useFonts2();
@@ -688,29 +575,100 @@ function ConversationCard({ conversation }: { conversation: Conversation }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Feed list                                                           */
+/* Feed list — Stage 8.6 item 3: reads GET /activities (real Activity    */
+/* records) instead of the Stage 2 mock array.                          */
 /* ------------------------------------------------------------------ */
-const RENDERERS: Record<FeedItem['kind'], React.ComponentType> = {
-  match: MatchResultCard,
-  challenge: ChallengeCard,
-  accepted: AcceptedCard,
-  scheduled: ScheduledCard,
-  event: EventCard,
-  poll: PollCard,
-  announcement: AnnouncementCard,
-  news: NewsCard,
-};
+
+/** Maps one real Activity onto the card component for its type — the
+ *  exact same dispatch app/card-render/[activityId].tsx uses to rasterize
+ *  the same Activity for Telegram, exported so neither copy drifts.
+ *  Returns null for any type with no card yet (see the file header). */
+export function ActivityCard({ activity }: { activity: ActivityCardData }) {
+  if (activity.type === 'matchResult' && activity.winner && activity.loser && activity.sets) {
+    return (
+      <MatchResultCard data={{
+        winner: activity.winner, loser: activity.loser, sets: activity.sets,
+        competitionName: activity.competitionName, createdAt: activity.createdAt,
+      }} />
+    );
+  }
+  if (activity.type === 'challengeIssued' && activity.challenger && activity.challenged) {
+    return (
+      <ChallengeCard data={{
+        challenger: activity.challenger, challenged: activity.challenged,
+        competitionName: activity.competitionName, createdAt: activity.createdAt, respondBy: activity.respondBy,
+      }} />
+    );
+  }
+  if (activity.type === 'challengeAccepted' && activity.challenger && activity.challenged) {
+    return (
+      <AcceptedCard data={{
+        challenger: activity.challenger, challenged: activity.challenged,
+        competitionName: activity.competitionName, createdAt: activity.createdAt,
+      }} />
+    );
+  }
+  return null;
+}
 
 type ListRow =
-  | { rowId: string; dynamic: 'pending'; pending: PendingChallenge }
   | { rowId: string; dynamic: 'conversation'; conversation: Conversation }
-  | { rowId: string; dynamic: false; kind: FeedItem['kind'] };
+  | { rowId: string; dynamic: false; activity: ActivityCardData };
+
+const PAGE_LIMIT = 20;
 
 export function Feed({ header }: { header?: React.ReactElement }) {
-  const { i18n } = useTranslation();
-  const pendingChallenges = useChatStore((s) => s.pendingChallenges);
+  const { i18n, t } = useTranslation();
+  const f = useFonts2();
   const conversations = useChatStore((s) => s.conversations);
   const messages = useChatStore((s) => s.messages);
+
+  const [activities, setActivities] = useState<ActivityCardData[]>([]);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadFirstPage = useCallback(async () => {
+    try {
+      const page = await apiFetch<ActivityFeedPage>(`/activities?limit=${PAGE_LIMIT}`);
+      setActivities(page.items);
+      setNextBefore(page.nextBefore);
+    } catch {
+      // network errors are already toasted by apiFetch — an empty feed is
+      // the correct fallback rendering, not a crash.
+      setActivities([]);
+      setNextBefore(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    loadFirstPage().finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [loadFirstPage]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try { await loadFirstPage(); } finally { setRefreshing(false); }
+  }, [loadFirstPage]);
+
+  const onEndReached = useCallback(async () => {
+    if (!nextBefore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await apiFetch<ActivityFeedPage>(
+        `/activities?limit=${PAGE_LIMIT}&before=${encodeURIComponent(nextBefore)}`,
+      );
+      setActivities((prev) => [...prev, ...page.items]);
+      setNextBefore(page.nextBefore);
+    } catch {
+      // leave nextBefore as-is — next onEndReached retries the same page
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [nextBefore, loadingMore]);
 
   // Only ladder-challenge/ad-hoc-match dms belong on the Home feed as
   // activity cards — coach dms and Partner Finder groups (Stage 5) are
@@ -722,10 +680,18 @@ export function Feed({ header }: { header?: React.ReactElement }) {
   });
 
   const data: ListRow[] = [
-    ...pendingChallenges.map((pending): ListRow => ({ rowId: pending.id, dynamic: 'pending', pending })),
     ...matchConversations.map((conversation): ListRow => ({ rowId: conversation.id, dynamic: 'conversation', conversation })),
-    ...FEED.map((f): ListRow => ({ rowId: f.id, dynamic: false, kind: f.kind })),
+    ...activities.map((activity): ListRow => ({ rowId: activity.id, dynamic: false, activity })),
   ];
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1 }}>
+        {header}
+        <View style={st.emptyWrap}><ActivityIndicator color={color.court} /></View>
+      </View>
+    );
+  }
 
   return (
     <FlatList
@@ -733,12 +699,22 @@ export function Feed({ header }: { header?: React.ReactElement }) {
       data={data}
       keyExtractor={(it) => it.rowId}
       ListHeaderComponent={header}
-      renderItem={({ item }) => {
-        if (item.dynamic === 'pending') return <PendingChallengeCard pending={item.pending} />;
-        if (item.dynamic === 'conversation') return <ConversationCard conversation={item.conversation} />;
-        const C = RENDERERS[item.kind];
-        return <C />;
-      }}
+      ListEmptyComponent={
+        <View style={st.emptyWrap}>
+          <Feather name="activity" size={28} color={color.ink3} />
+          <Text style={[st.emptyText, { fontFamily: f.body }]}>{t('feed_empty')}</Text>
+        </View>
+      }
+      renderItem={({ item }) =>
+        item.dynamic === 'conversation'
+          ? <ConversationCard conversation={item.conversation} />
+          : <ActivityCard activity={item.activity} />
+      }
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.4}
+      ListFooterComponent={loadingMore ? <ActivityIndicator style={{ marginVertical: space.md }} color={color.court} /> : null}
       contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space.xl }}
       showsVerticalScrollIndicator={false}
     />
@@ -747,6 +723,8 @@ export function Feed({ header }: { header?: React.ReactElement }) {
 
 /* ------------------------------------------------------------------ */
 const st = StyleSheet.create({
+  emptyWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.xxl, gap: space.sm },
+  emptyText: { fontSize: 13.5, color: color.ink3 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 13 },
   name: { fontSize: 14, color: color.ink },
   meta: { fontSize: 12, color: color.ink3, marginTop: 2 },

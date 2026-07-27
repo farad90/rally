@@ -4,10 +4,11 @@ import { ActivityService } from './activity.service';
 
 function makeService(overrides: Record<string, unknown> = {}) {
   const prisma = {
-    activity: { findUnique: jest.fn() },
-    entry: { findUnique: jest.fn() },
+    activity: { findUnique: jest.fn(), findMany: jest.fn() },
+    entry: { findUnique: jest.fn(), findMany: jest.fn() },
     user: { findUnique: jest.fn() },
     challenge: { findUnique: jest.fn() },
+    membership: { findMany: jest.fn() },
     ...overrides,
   } as unknown as PrismaService;
   return { service: new ActivityService(prisma), prisma };
@@ -141,5 +142,92 @@ describe('ActivityService.getCardData', () => {
     await expect(service.getCardData('EVT-4')).rejects.toThrow(
       BadRequestException,
     );
+  });
+});
+
+describe('ActivityService.listMyFeed', () => {
+  const communityActivity = {
+    id: 'EVT-C1',
+    type: 'matchResult',
+    createdAt: new Date('2026-01-03T00:00:00Z'),
+    communityId: 'community-1',
+    competition: { name: 'Metro Ladder' },
+    community: { name: 'Metro Club' },
+    payload: {
+      winnerEntryId: 'entry-winner',
+      loserEntryId: 'entry-loser',
+      scoreJson: { sets: [{ a: 6, b: 4 }] },
+    },
+  };
+  const myPersonalActivity = {
+    id: 'EVT-P1',
+    type: 'matchResult',
+    createdAt: new Date('2026-01-02T00:00:00Z'),
+    communityId: null,
+    competition: { name: 'Friendly Match' },
+    community: null,
+    payload: {
+      winnerEntryId: 'entry-winner',
+      loserEntryId: 'entry-loser',
+      scoreJson: { sets: [{ a: 6, b: 2 }] },
+    },
+  };
+  const strangersPersonalActivity = {
+    id: 'EVT-P2',
+    type: 'matchResult',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    communityId: null,
+    competition: { name: 'Someone Else' },
+    community: null,
+    payload: {
+      winnerEntryId: 'entry-stranger-a',
+      loserEntryId: 'entry-stranger-b',
+      scoreJson: { sets: [] },
+    },
+  };
+
+  it('returns an empty page for a user with no memberships and no entries', async () => {
+    const { service, prisma } = makeService();
+    (prisma.membership.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.entry.findMany as jest.Mock).mockResolvedValue([]);
+
+    const page = await service.listMyFeed('user-nobody', { limit: 20 });
+
+    expect(page).toEqual({ items: [], nextBefore: null });
+    expect(prisma.activity.findMany).not.toHaveBeenCalled();
+  });
+
+  it('includes community activities (membership) and own personal activities, excludes a stranger\'s personal activity', async () => {
+    const { service, prisma } = makeService();
+    (prisma.membership.findMany as jest.Mock).mockResolvedValue([
+      { communityId: 'community-1' },
+    ]);
+    (prisma.entry.findMany as jest.Mock).mockResolvedValue([
+      { id: 'entry-winner', memberUserIds: ['user-me'] },
+      { id: 'entry-loser', memberUserIds: ['user-loser'] },
+    ]);
+    (prisma.activity.findMany as jest.Mock).mockResolvedValueOnce([
+      communityActivity,
+      myPersonalActivity,
+      strangersPersonalActivity,
+    ]);
+    (prisma.entry.findUnique as jest.Mock).mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.id === 'entry-winner'
+          ? { id: 'entry-winner', name: null, memberUserIds: ['user-me'], standingEntry: null }
+          : { id: 'entry-loser', name: null, memberUserIds: ['user-loser'], standingEntry: null },
+      ),
+    );
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+      name: 'Someone', initials: 'SO', tone: 'a1',
+    });
+
+    const page = await service.listMyFeed('user-me', { limit: 20 });
+
+    const ids = page.items.map((i) => i.id);
+    expect(ids).toContain('EVT-C1');
+    expect(ids).toContain('EVT-P1');
+    expect(ids).not.toContain('EVT-P2');
+    expect(page.nextBefore).toBeNull();
   });
 });

@@ -10,18 +10,19 @@
  * either). Replacing the whole array on every fetch would wipe those
  * locally-created demo threads out of the inbox the next time it refreshes.
  *
- * `createChallenge`/`respondToChallenge`/`pendingChallenges`/`hasConflict`
- * are DEFERRED to Stage 7.5 deliverable 4, not wired here — discovered
- * while implementing this file, not assumed upfront. A real Challenge is
- * scoped to a ladder Stage's Entry ids (`POST /stages/:stageId/challenges
- * {challengerEntryId, challengedEntryId}`), not a bare opponent user id;
- * `app/challenge/pick-opponent.tsx`'s flat mock OPPONENTS list has no
- * concept of "which competition/stage" at all. Wiring this properly needs
- * deliverable 4's real ladder Entry data (a real ladder view, not a global
- * player picker) — see WIRING-PROGRESS.md. `hasConflict`'s `BUSY_SLOTS`
- * demo is dropped outright (see below) rather than deferred — it has no
- * real backend counterpart to defer TO (no venue-booking-conflict
- * endpoint exists anywhere in the API surface).
+ * `hasConflict`'s `BUSY_SLOTS` demo is dropped outright (see below) rather
+ * than deferred — it has no real backend counterpart to defer TO (no
+ * venue-booking-conflict endpoint exists anywhere in the API surface).
+ *
+ * Stage 8.6 item 3 — `createChallenge`/`respondToChallenge`/
+ * `pendingChallenges` (a real Challenge is scoped to a ladder Stage's
+ * Entry ids, not a bare opponent user id — `app/challenge/pick-opponent.tsx`'s
+ * flat mock OPPONENTS list never had "which competition/stage" to give
+ * them) were removed rather than wired: nothing outside this file ever
+ * called `createChallenge`, they existed solely to feed the Home feed's
+ * Stage-2 demo card, and that mock feed is gone (src/components/feed.tsx
+ * now reads GET /activities). Real challenge creation is
+ * `POST /stages/:stageId/challenges`, used from a real ladder view, not this store.
  */
 import { create } from 'zustand';
 import { MatchFormat, PartnerRequest, SportId } from '@/types/engine';
@@ -139,13 +140,6 @@ export async function fetchVenueAvailability(
 export interface SetScore { you: number; opp: number; }
 export interface ScheduleSlot { dayOffset: number; hour: number; venueId: string; court: string; }
 
-/** DEFERRED to deliverable 4 — see file header. Unchanged from Stage 4/5. */
-export interface PendingChallenge {
-  id: string;
-  opponentId: string;
-  createdAt: number;
-}
-
 export type ConversationType = 'dm' | 'group' | 'competition' | 'club' | 'event' | 'marketplace-thread';
 
 export interface Conversation {
@@ -235,19 +229,12 @@ const SEED_PARTNER_REQUESTS: PartnerRequest[] = [
 ];
 
 interface ChatState {
-  /** DEFERRED to deliverable 4 — see file header comment. */
-  pendingChallenges: PendingChallenge[];
   conversations: Conversation[];
   messages: Message[];
   partnerRequests: PartnerRequest[];
 
   fetchConversations: () => Promise<void>;
   fetchMessages: (conversationId: string) => Promise<void>;
-
-  /** DEFERRED to deliverable 4 — unchanged local-mock behavior for now. */
-  createChallenge: (opponentId: string) => string;
-  /** DEFERRED to deliverable 4 — unchanged local-mock behavior for now. */
-  respondToChallenge: (id: string, accepted: boolean) => void;
 
   proposeSchedule: (conversationId: string, slot: ScheduleSlot) => Promise<void>;
 
@@ -277,7 +264,6 @@ function myId(): string {
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
-  pendingChallenges: [],
   conversations: [],
   messages: [],
   partnerRequests: SEED_PARTNER_REQUESTS,
@@ -291,36 +277,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
   fetchMessages: async (conversationId) => {
     const wire = await apiFetch<WireMessage[]>(`/conversations/${conversationId}/messages`);
     set((s) => ({ messages: replaceMessagesForConversation(s.messages, conversationId, wire.map(toMessage)) }));
-  },
-
-  createChallenge: (opponentId) => {
-    const id = `pc_${Date.now()}`;
-    set((s) => ({
-      pendingChallenges: [{ id, opponentId, createdAt: Date.now() }, ...s.pendingChallenges],
-    }));
-    return id;
-  },
-
-  respondToChallenge: (id, accepted) => {
-    const pending = get().pendingChallenges.find((p) => p.id === id);
-    if (!pending) return;
-    if (!accepted) {
-      set((s) => ({ pendingChallenges: s.pendingChallenges.filter((p) => p.id !== id) }));
-      return;
-    }
-    const conversationId = `conv_${Date.now()}`;
-    const messageId = `msg_${Date.now()}`;
-    set((s) => ({
-      pendingChallenges: s.pendingChallenges.filter((p) => p.id !== id),
-      conversations: [
-        { id: conversationId, type: 'dm', opponentId: pending.opponentId, createdAt: Date.now() },
-        ...s.conversations,
-      ],
-      messages: [
-        ...s.messages,
-        { id: messageId, conversationId, kind: 'schedule_proposal', createdAt: Date.now(), schedule: { status: 'pending' } },
-      ],
-    }));
   },
 
   proposeSchedule: async (conversationId, slot) => {

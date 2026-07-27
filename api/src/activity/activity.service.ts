@@ -47,6 +47,34 @@ export interface ActivityCardData {
   respondBy?: string;
 }
 
+export interface FeedPage {
+  items: ActivityCardData[];
+  nextBefore: string | null;
+}
+
+type ActivityWithRelations = Prisma.ActivityGetPayload<{
+  include: { competition: true; community: true };
+}>;
+
+// The only Activity types with both a real create() call site and a card
+// component to render them (see buildCardData's doc comment) — the Home
+// feed and this list share the exact same set for the same reason.
+const SUPPORTED_FEED_TYPES: ActivityType[] = [
+  'matchResult',
+  'challengeIssued',
+  'challengeAccepted',
+];
+
+// Every payload key across the supported types above that points at an
+// Entry — checked against the caller's own Entry ids to decide whether a
+// communityId-less (personal/friendly) Activity belongs on their feed.
+const ENTRY_PAYLOAD_KEYS = [
+  'winnerEntryId',
+  'loserEntryId',
+  'challengerEntryId',
+  'challengedEntryId',
+] as const;
+
 function randomEventCode(): string {
   return Array.from({ length: 4 }, () => Math.random().toString(36)[2] ?? '0')
     .join('')
@@ -172,7 +200,12 @@ export class ActivityService {
       include: { competition: true, community: true },
     });
     if (!activity) throw new NotFoundException('Activity not found');
+    return this.buildCardData(activity);
+  }
 
+  private async buildCardData(
+    activity: ActivityWithRelations,
+  ): Promise<ActivityCardData> {
     const base = {
       id: activity.id,
       type: activity.type,
@@ -217,5 +250,80 @@ export class ActivityService {
     throw new BadRequestException(
       `Card rendering isn't supported for activity type "${activity.type}"`,
     );
+  }
+
+  /**
+   * Stage 8.6 item 3 — the Home feed's real data source, replacing the
+   * Stage 2 mock. Privacy is community-scoped (Telegram doc §1): an
+   * Activity with a `communityId` is visible to any ACTIVE member of that
+   * community — joining is the consent. An Activity with no `communityId`
+   * (a personal/friendly match) is visible only to its own participants,
+   * resolved via the Entry each payload id points at. `Entry.memberUserIds`
+   * is a JSON string array, so — same convention as
+   * `users/me-aggregates.service.ts` — membership is resolved with
+   * `.includes()` in application code rather than a Prisma JSON filter.
+   *
+   * Cursor pagination on `createdAt` (`before`): since the personal-match
+   * branch can only be evaluated after fetching (its filter depends on the
+   * caller's own Entry ids, not a column), a page is assembled by fetching
+   * candidate batches and filtering until enough real items are collected
+   * or the table is exhausted — a few extra queries in the worst case, not
+   * a correctness concern at this stage's data volumes (same "fine for now"
+   * precedent as me-aggregates.service.ts's header comment).
+   */
+  async listMyFeed(
+    userId: string,
+    opts: { before?: Date; limit: number },
+  ): Promise<FeedPage> {
+    const [memberships, entries] = await Promise.all([
+      this.prisma.membership.findMany({
+        where: { userId, status: 'active' },
+        select: { communityId: true },
+      }),
+      this.prisma.entry.findMany({ select: { id: true, memberUserIds: true } }),
+    ]);
+    const communityIds = memberships.map((m) => m.communityId);
+    const myEntryIds = new Set(
+      entries
+        .filter((e) => (e.memberUserIds as string[]).includes(userId))
+        .map((e) => e.id),
+    );
+    if (!communityIds.length && !myEntryIds.size) {
+      return { items: [], nextBefore: null };
+    }
+
+    const isMine = (activity: ActivityWithRelations): boolean => {
+      if (activity.communityId) return true; // already membership-filtered below
+      const payload = activity.payload as Record<string, unknown>;
+      return ENTRY_PAYLOAD_KEYS.some((key) => myEntryIds.has(payload[key] as string));
+    };
+
+    const collected: ActivityWithRelations[] = [];
+    let cursor = opts.before;
+    const batchSize = Math.max(opts.limit * 2, 20);
+    for (let guard = 0; guard < 10 && collected.length <= opts.limit; guard++) {
+      const rows = await this.prisma.activity.findMany({
+        where: {
+          type: { in: SUPPORTED_FEED_TYPES },
+          OR: [{ communityId: { in: communityIds } }, { communityId: null }],
+          ...(cursor ? { createdAt: { lt: cursor } } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take: batchSize,
+        include: { competition: true, community: true },
+      });
+      if (!rows.length) break;
+      collected.push(...rows.filter(isMine));
+      cursor = rows[rows.length - 1].createdAt;
+      if (rows.length < batchSize) break; // table exhausted
+    }
+
+    const hasMore = collected.length > opts.limit;
+    const page = collected.slice(0, opts.limit);
+    const items = await Promise.all(page.map((a) => this.buildCardData(a)));
+    return {
+      items,
+      nextBefore: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+    };
   }
 }

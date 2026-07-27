@@ -472,3 +472,9 @@ export interface ActivityCardData {
   challenged?: ActivityCardParticipant;
   respondBy?: string;
 }
+
+// GET /activities — Stage 8.6 item 3, the Home feed's real data source.
+export interface ActivityFeedPage {
+  items: ActivityCardData[];
+  nextBefore: string | null;
+}

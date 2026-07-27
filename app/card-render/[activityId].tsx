@@ -21,7 +21,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { apiFetch } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { ActivityCardData } from '@/api/types';
-import { AcceptedCard, ChallengeCard, MatchResultCard } from '@/components/feed';
+import { ActivityCard } from '@/components/feed';
 import { color, space } from '@/theme/tokens';
 import i18n, { LOCALES, LocaleId } from '@/i18n';
 
@@ -61,15 +61,7 @@ export default function CardRender() {
   return (
     <View style={s.wrap}>
       <View style={s.card} testID="card-render-card">
-        {data.type === 'matchResult' && data.winner && data.loser && data.sets ? (
-          <MatchResultCard data={{ winner: data.winner, loser: data.loser, sets: data.sets, competitionName: data.competitionName, createdAt: data.createdAt }} />
-        ) : null}
-        {data.type === 'challengeIssued' && data.challenger && data.challenged ? (
-          <ChallengeCard data={{ challenger: data.challenger, challenged: data.challenged, competitionName: data.competitionName, createdAt: data.createdAt, respondBy: data.respondBy }} />
-        ) : null}
-        {data.type === 'challengeAccepted' && data.challenger && data.challenged ? (
-          <AcceptedCard data={{ challenger: data.challenger, challenged: data.challenged, competitionName: data.competitionName, createdAt: data.createdAt }} />
-        ) : null}
+        <ActivityCard activity={data} />
       </View>
     </View>
   );
