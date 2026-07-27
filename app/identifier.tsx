@@ -1,12 +1,13 @@
 /**
  * Identifier entry (email or mobile) — a TOP-LEVEL route, not inside
- * app/(auth)/, because it's shared by three flows that live in different
- * parts of the navigator: pre-login signup and login (app/(auth)/…) AND
- * Settings → Account → Link, reached only once already authenticated
+ * app/(auth)/, because it's shared by two flows that live in different
+ * parts of the navigator: pre-login signup (app/(auth)/…) AND Settings →
+ * Account → Link, reached only once already authenticated
  * (app/settings/account.tsx). A route nested inside app/(auth)/ would be
  * unreachable once authed (app/_layout.tsx's Stack.Protected only mounts
- * that group for a guest). `mode` distinguishes the three: 'signup' |
- * 'login' | 'link'.
+ * that group for a guest). `mode` distinguishes the two: 'signup' | 'link'.
+ * Login no longer routes here — it's password-first now (/login-password),
+ * OTP being reserved for signup verification and password recovery.
  */
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Btn, Screen, StepHeader, TextField } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
 
-type Mode = 'signup' | 'login' | 'link';
+type Mode = 'signup' | 'link';
 
 export default function Identifier() {
   const { t } = useTranslation();

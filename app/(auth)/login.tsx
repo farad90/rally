@@ -1,6 +1,7 @@
 /**
- * Login — same three symmetric methods as signup; routes to an existing
- * account (src/store/auth.ts's login()/mockLoginTelegram()). No name/
+ * Login — same three symmetric methods as signup, but email/mobile route
+ * straight to /login-password (identifier+password, no OTP) — see
+ * AuthMethodButtons. Telegram still routes to /telegram-connect. No name/
  * password/terms step here, those only happen once, at signup.
  */
 import React from 'react';

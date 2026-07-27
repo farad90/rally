@@ -1,5 +1,6 @@
 /**
- * Name (+ password for email, passwordless for mobile) — signup only,
+ * Name + password (both email and mobile now — signup always collects a
+ * password, which becomes the everyday login credential) — signup only,
  * after OTP verification, before Terms & Privacy consent.
  */
 import React, { useState } from 'react';
@@ -15,17 +16,16 @@ export default function ProfileSetup() {
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
 
-  const isEmail = method === 'email';
   const nameError = touched && !name.trim() ? t('name_error') : undefined;
-  const passwordError = touched && isEmail && password.length < 6 ? t('password_error') : undefined;
-  const valid = name.trim().length > 0 && (!isEmail || password.length >= 6);
+  const passwordError = touched && password.length < 6 ? t('password_error') : undefined;
+  const valid = name.trim().length > 0 && password.length >= 6;
 
   const onContinue = () => {
     setTouched(true);
     if (!valid) return;
     router.push({
       pathname: '/terms',
-      params: { method, identifier, code, name: name.trim(), ...(isEmail ? { password } : {}) },
+      params: { method, identifier, code, name: name.trim(), password },
     });
   };
 
@@ -33,9 +33,7 @@ export default function ProfileSetup() {
     <Screen>
       <StepHeader title={t('profile_setup_title')} onBack={() => router.back()} safeTop />
       <TextField label={t('name_label')} value={name} onChangeText={setName} placeholder={t('name_placeholder')} autoCapitalize="words" error={nameError} />
-      {isEmail ? (
-        <TextField label={t('password_label')} value={password} onChangeText={setPassword} placeholder={t('password_placeholder')} secureTextEntry error={passwordError} />
-      ) : null}
+      <TextField label={t('password_label')} value={password} onChangeText={setPassword} placeholder={t('password_placeholder')} secureTextEntry error={passwordError} />
       <Btn label={t('identifier_continue')} kind={valid ? 'court' : 'ghost'} onPress={onContinue} />
     </Screen>
   );

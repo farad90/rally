@@ -1,7 +1,7 @@
 /**
  * OTP verification — TOP-LEVEL route for the same reason as identifier.tsx
- * (shared by signup, login, and Settings → Account → Link). `mode` decides
- * what happens on verify:
+ * (shared by signup and Settings → Account → Link). `mode` decides what
+ * happens on verify:
  *  - signup: no /auth/signup call yet (needs name+password, not collected
  *            here) — just carries {method, identifier, code} forward into
  *            profile-setup/terms, which make the real call. A bad/expired
@@ -9,12 +9,9 @@
  *            code" endpoint — this matches what AUTH-DONE.md already
  *            anticipated ("this screen never should have validated the
  *            code client-side even in a real build").
- *  - login:  calls login(); app/_layout.tsx's Stack.Protected reacts to the
- *            store and swaps navigators on its own, no manual nav here. A
- *            404 (unrecognized identifier) surfaces "no account found" with
- *            a link back to signup, per the real backend's documented
- *            deviation from the mock's silent-account-creation behavior.
  *  - link:   calls linkAuthMethod() and returns to Settings → Account.
+ * Login no longer routes here — it's password-first now (/login-password),
+ * OTP being reserved for signup verification and password recovery.
  */
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -26,7 +23,7 @@ import { useAuthStore } from '@/store/auth';
 import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
 
-type Mode = 'signup' | 'login' | 'link';
+type Mode = 'signup' | 'link';
 type Method = 'email' | 'mobile';
 const RESEND_SECONDS = 30;
 
@@ -42,9 +39,7 @@ export default function Otp() {
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const [notFound, setNotFound] = useState(false);
   const requestOtp = useAuthStore((s) => s.requestOtp);
-  const login = useAuthStore((s) => s.login);
   const linkAuthMethod = useAuthStore((s) => s.linkAuthMethod);
 
   useEffect(() => {
@@ -59,21 +54,15 @@ export default function Otp() {
     if (!ready) return;
     setVerifying(true);
     setError(undefined);
-    setNotFound(false);
     try {
       if (mode === 'signup') {
         router.push({ pathname: '/profile-setup', params: { method, identifier, code } });
-      } else if (mode === 'login') {
-        await login(method, identifier, code);
       } else {
         await linkAuthMethod(method, identifier, code);
         router.dismissTo('/settings/account');
       }
     } catch (err) {
-      if (err instanceof ApiError && !err.isNetworkError) {
-        if (err.status === 404) setNotFound(true);
-        else setError(t('auth_code_error'));
-      }
+      if (err instanceof ApiError && !err.isNetworkError) setError(t('auth_code_error'));
     } finally {
       setVerifying(false);
     }
@@ -88,17 +77,6 @@ export default function Otp() {
         <OTPInput value={code} onChange={setCode} />
         <DevOtpHint code={devCode} />
         {error ? <Text style={[s.errorText, { fontFamily: f.body }]}>{error}</Text> : null}
-        {notFound ? (
-          <View style={s.notFoundWrap}>
-            <Text style={[s.errorText, { fontFamily: f.body }]}>{t('otp_no_account_message', { identifier })}</Text>
-            <Pressable
-              onPress={() => router.replace({ pathname: '/identifier', params: { mode: 'signup', method } })}
-              hitSlop={8}
-            >
-              <Text style={[s.resendText, { fontFamily: f.bodyMed }]}>{t('otp_no_account_cta')}</Text>
-            </Pressable>
-          </View>
-        ) : null}
       </View>
 
       <Btn label={verifying ? '…' : t('otp_verify')} kind={ready ? 'court' : 'ghost'} onPress={onVerify} />
@@ -125,5 +103,4 @@ const s = StyleSheet.create({
   resendText: { fontSize: 13, color: color.court },
   resendTextDim: { color: color.ink3 },
   errorText: { fontSize: 12.5, color: color.loss, textAlign: 'center', marginTop: space.sm },
-  notFoundWrap: { alignItems: 'center', marginTop: space.sm, gap: space.xs },
 });

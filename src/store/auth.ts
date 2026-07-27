@@ -87,8 +87,9 @@ interface AuthState {
 
   requestOtp: (method: 'email' | 'mobile', identifier: string) => Promise<OtpRequestResult>;
   signupEmail: (email: string, name: string, password: string, code: string) => Promise<void>;
-  signupMobile: (mobile: string, name: string, code: string) => Promise<void>;
-  login: (method: 'email' | 'mobile', identifier: string, code: string) => Promise<void>;
+  signupMobile: (mobile: string, name: string, password: string, code: string) => Promise<void>;
+  /** The everyday login path for email/mobile — no OTP involved. */
+  loginWithPassword: (method: 'email' | 'mobile', identifier: string, password: string) => Promise<void>;
   /** Stage 8 — real Telegram Mini App login/signup via HMAC-verified
    *  initData. See loginWithTelegramWebApp's implementation comment. */
   loginWithTelegramWebApp: (initData: string) => Promise<void>;
@@ -186,18 +187,18 @@ export const useAuthStore = create<AuthState>()(
         await applySession(set, result);
       },
 
-      signupMobile: async (mobile, name, code) => {
+      signupMobile: async (mobile, name, password, code) => {
         const result = await apiFetch<AuthResult>('/auth/signup', {
           method: 'POST', auth: false,
-          body: { method: 'mobile', mobile, name, code },
+          body: { method: 'mobile', mobile, name, password, code },
         });
         await applySession(set, result);
       },
 
-      login: async (method, identifier, code) => {
+      loginWithPassword: async (method, identifier, password) => {
         const result = await apiFetch<AuthResult>('/auth/login', {
           method: 'POST', auth: false,
-          body: { method, identifier, code },
+          body: { method, identifier, password },
         });
         await applySession(set, result);
       },

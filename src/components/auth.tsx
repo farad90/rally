@@ -35,15 +35,19 @@ export function AuthMethodButtons({ mode }: { mode: 'signup' | 'login' }) {
   const { t } = useTranslation();
   const router = useRouter();
 
-  const goIdentifier = (method: 'email' | 'mobile') =>
-    router.push({ pathname: '/identifier', params: { mode, method } });
+  // Login: email/mobile go straight to identifier+password (no OTP) — the
+  // everyday login path. Signup: identifier→otp still verifies ownership.
+  const onMethod = (method: 'email' | 'mobile') =>
+    mode === 'login'
+      ? router.push({ pathname: '/login-password', params: { method } })
+      : router.push({ pathname: '/identifier', params: { mode, method } });
   const goTelegram = () =>
     router.push({ pathname: '/telegram-connect', params: { mode } });
 
   return (
     <View style={s.methods}>
-      <Btn label={t('continue_with_email')} kind="ink" onPress={() => goIdentifier('email')} />
-      <Btn label={t('continue_with_mobile')} kind="ink" onPress={() => goIdentifier('mobile')} />
+      <Btn label={t('continue_with_email')} kind="ink" onPress={() => onMethod('email')} />
+      <Btn label={t('continue_with_mobile')} kind="ink" onPress={() => onMethod('mobile')} />
       <Btn label={t('continue_with_telegram')} kind="ink" onPress={goTelegram} />
     </View>
   );

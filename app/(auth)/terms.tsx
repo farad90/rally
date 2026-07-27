@@ -20,7 +20,7 @@ export default function Terms() {
   const f = useFonts2();
   const router = useRouter();
   const { method, identifier, code, name, password } = useLocalSearchParams<{
-    method: 'email' | 'mobile'; identifier: string; code: string; name: string; password?: string;
+    method: 'email' | 'mobile'; identifier: string; code: string; name: string; password: string;
   }>();
   const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -33,8 +33,8 @@ export default function Terms() {
     setSubmitting(true);
     setError(undefined);
     try {
-      if (method === 'email') await signupEmail(identifier, name, password ?? '', code);
-      else await signupMobile(identifier, name, code);
+      if (method === 'email') await signupEmail(identifier, name, password, code);
+      else await signupMobile(identifier, name, password, code);
       // app/_layout.tsx routes to (onboarding) once status flips to 'authed'.
     } catch (err) {
       if (err instanceof ApiError && !err.isNetworkError) setError(t('auth_code_error'));
