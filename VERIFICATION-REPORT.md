@@ -197,3 +197,51 @@ Ordered roughly by dependency/urgency. Sizes: S = hours, M = 1-3 days, L = a wee
 14. **Refresh or retire the stale `DONE.md` contract docs** (`FRONTEND-DONE.md`, `AUTH-DONE.md`, `BACKEND-DONE.md`, `BOT-DONE.md`) — either update them to match current reality or fold them into a single living doc that's updated alongside code — **S — can ride along later**, but recommended before the next stage's docs cite them as ground truth again.
 15. **Fix the minor hardcoded `'…'` string** in `app/competition/new.tsx:185` — **S — can ride along later.**
 16. **Reconcile CLAUDE.md's "Reference docs" line** with the actual `docs/prototypes/` contents (three named files don't exist; one unnamed file does) — **S — can ride along later.**
+
+---
+
+## Stage 8.6 resolution (2026-07-27)
+
+Addressed the six pre-Stage-9-blocker items from the remediation plan
+above (items 1–5, 14) that this stage's brief scoped in. Items 6/7
+(organizer creation UI, per-competition registration config) are
+explicitly **Stage 8.7** and untouched here, along with the rest of the
+remediation plan (items 8–13, 15–16) — none of that was in scope for
+this pass.
+
+| # | Finding | Status | Fixing commit |
+|---|---|---|---|
+| 1 | `/login-password` route unregistered — email/mobile login broken | ✅ Fixed | `751aa86` — registered in `app/_layout.tsx`; added `scripts/check-routes.js` as a permanent regression guard (wired into `npm run typecheck`), verified it actually catches this exact class of bug by reverting and re-running it |
+| 2 | Telegram signup/login/link fully mocked | ✅ Fixed | `fa247d6` — `src/store/auth.ts`'s mock layer (`mockSignupTelegram`/`mockLoginTelegram`/`linkTelegram`, the local `accountBook` demo-account simulator) deleted entirely, no flag. Real flow only works inside the Telegram Mini App webview (`initData` can't be produced anywhere else — confirmed by reading `telegram-auth.service.ts`'s verification, which only accepts the Mini App's HMAC scheme, not a Login Widget's); outside it, `app/telegram-connect.tsx` now shows an honest explanation instead of a fake "Approve" button. This is an intrinsic consequence of v2.2's Mini-App-first design, not a partial fix — there is no other real backend contract to wire a plain native/browser "Continue with Telegram" button to. |
+| 3 | Home feed still 100% Stage-2 mock data, no `GET /activities` endpoint existed | ✅ Fixed | `1c50a5a` — added `GET /activities` (community-scoped + own-participation privacy, cursor-paginated), rewired `src/components/feed.tsx` to it, deleted the mock `FEED` array and the unrelated `pendingChallenges` mock in `chat.ts`. Verified live: created a real ladder challenge→accept→result→confirm flow between two seeded accounts via the API directly and confirmed the Home feed renders it correctly, including a full fa-locale pass. `ScheduledCard`/`EventCard`/`PollCard`/`AnnouncementCard`/`NewsCard` have no backend Activity type producing them (no `eventPosted` type exists at all; `poll`/`announcement` exist in the `ActivityType` enum but nothing creates them yet) — kept in `feed.tsx`, unused by the live feed, rather than inventing a backend type or deleting already-designed UI. **Scope decision needed**: build the missing Activity types/creation triggers (event posts, polls, announcements) in a future stage, or retire these five components if that's not on the roadmap. |
+| 4 | `sport ===` violations in `score-validation.ts`/`charter.tsx` | ✅ Fixed | `eadbe68` — both now dispatch on data tables keyed by `SportId`/`config.sport` (`{ [S in SportId]: ... }`), never an `if`/`switch` on the sport's identity. `grep -rn "sport ==="` across `src/`, `app/`, `api/src/`, `bot/src/` returns zero logic hits (remaining hits are generic `x.sport === y.sport` list-membership comparisons in the sport pickers, not sport-literal branches). Added as a documented manual pre-commit check in `CLAUDE.md` (no single test run spans all three toolchains). |
+| 5 | 6 of ~9 format families unbuilt, organizer creation UI exposes no rule fields | Untouched — **Stage 8.7**, explicitly out of scope per this stage's brief | — |
+| 14 | Stale `DONE.md` contract docs | ✅ Fixed | `b902ab0` — all four rewritten to match current reality; stale claims deleted outright, not annotated |
+
+**Item 0 (live DB sanity, not itself a numbered remediation item)**:
+`docker compose` containers were already running; `prisma migrate deploy`
+found the live Postgres schema already up to date; `prisma db seed` ran
+clean (SportConfig rows + dev/QA test accounts). One real environment
+blocker was found and fixed: a stale `api/tsconfig.build.tsbuildinfo`
+incrementally cached a build result from before `dist/` had been deleted,
+so `nest build`/`tsc` silently no-op'd and produced no output at all —
+deleting the (gitignored, untracked) cache file fixed it. Backend then
+booted clean against the live database.
+
+**Re-verified counts this pass**: mobile `typecheck` clean; backend
+`npm run build` clean, 89/89 unit tests (14 suites), 76/76 e2e tests (13
+suites) against a live Postgres; bot `npm run build` clean, 40/40 unit
+tests (9 suites) — up from the 87/87 backend-unit baseline this stage
+started from (item 1 added the route-registry script as a `typecheck`
+step rather than a Jest test; item 3 added 2 new backend unit tests for
+`listMyFeed`'s privacy scoping).
+
+**Manual live-backend pass**: email login, mobile signup→logout→login,
+Telegram "link" honest-state (outside Mini App — no way to test the real
+in-Mini-App initData path from this sandboxed browser tab), Home feed
+loading real Activity data (empty state for a fresh account, real
+match/challenge cards for an account with real data), and a full fa
+(Persian) locale pass over login, Settings, Home feed, and the
+competition Info/charter tab (Persian digits, Jalali calendar, mirrored
+RTL, UGC names left unlocalized) — all verified against the live
+Expo-web build and the live NestJS backend, not just unit tests.
