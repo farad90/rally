@@ -5,12 +5,14 @@ import type { RequestUser } from '../auth/current-user.decorator';
 import { CompetitionsService } from './competitions.service';
 import { CreateCompetitionDto } from './dto/create-competition.dto';
 import { ProgressionService } from './progression.service';
+import { CharterService } from './charter/charter.service';
 
 @Controller('competitions')
 export class CompetitionsController {
   constructor(
     private readonly competitions: CompetitionsService,
     private readonly progression: ProgressionService,
+    private readonly charter: CharterService,
   ) {}
 
   @UseGuards(JwtAuthGuard)
@@ -22,6 +24,16 @@ export class CompetitionsController {
   @Get(':id')
   get(@Param('id') id: string) {
     return this.competitions.getById(id);
+  }
+
+  // Unauthenticated by design, same precedent as GET /activities/:id/card:
+  // the charter-render screen (app/charter-render/[competitionId].tsx) is
+  // hit by a headless browser with no Rally session, and the data itself
+  // is about to be posted publicly into the Activity's own Telegram group
+  // anyway (v2.3 §3).
+  @Get(':id/charter')
+  getCharter(@Param('id') id: string) {
+    return this.charter.getCharterData(id);
   }
 
   @UseGuards(JwtAuthGuard)

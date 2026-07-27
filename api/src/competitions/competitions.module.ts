@@ -6,11 +6,12 @@ import { ChallengesModule } from './challenges/challenges.module';
 import { DeadlinesModule } from './deadlines/deadlines.module';
 import { ResultsController } from './results/results.controller';
 import { ResultsService } from './results/results.service';
+import { CharterService } from './charter/charter.service';
 
 @Module({
   imports: [CompetitionsEngineModule, ChallengesModule, DeadlinesModule],
   controllers: [CompetitionsController, ResultsController],
-  providers: [CompetitionsService, ResultsService],
+  providers: [CompetitionsService, ResultsService, CharterService],
   exports: [ResultsService],
 })
 export class CompetitionsModule {}

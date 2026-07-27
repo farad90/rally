@@ -9,12 +9,16 @@ import {
 } from './format-rules/scoring-format';
 import { CreateCompetitionDto } from './dto/create-competition.dto';
 import { SportId } from './format-rules/types';
+import { ActivityService } from '../activity/activity.service';
+import { TelegramCharterPosterService } from '../notifications/telegram-charter-poster';
 
 @Injectable()
 export class CompetitionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly seeding: SeedingService,
+    private readonly activity: ActivityService,
+    private readonly charterPoster: TelegramCharterPosterService,
   ) {}
 
   async create(userId: string, dto: CreateCompetitionDto) {
@@ -74,6 +78,19 @@ export class CompetitionsService {
         formatRulesConfig as never,
       );
     }
+
+    // v2.3 §3 — the charter is published the moment an organizer finalizes
+    // a competition's configuration, which is exactly this create() call
+    // (there's no separate "publish" step in the engine). payload is empty:
+    // unlike matchResult/challenge cards, the charter has no per-event
+    // facts to snapshot — charter.service.ts resolves it live from the
+    // Competition row itself every time it's rendered.
+    const charterActivity = await this.activity.create({
+      type: 'charterPublished',
+      payload: {},
+      competitionId: competition.id,
+    });
+    await this.charterPoster.enqueueIfEligible(charterActivity.id, competition.id);
 
     return this.getById(competition.id, stageId);
   }

@@ -12,6 +12,10 @@ import {
   TelegramCardPosterService,
   TELEGRAM_CARD_QUEUE,
 } from './telegram-card-poster';
+import {
+  TelegramCharterPosterService,
+  TELEGRAM_CHARTER_QUEUE,
+} from './telegram-charter-poster';
 
 // Global for the same reason as ActivityModule — notification triggers
 // live inside otherwise-unrelated services (challenges, relationships,
@@ -22,6 +26,7 @@ import {
   imports: [
     BullModule.registerQueue({ name: TELEGRAM_NOTIFICATIONS_QUEUE }),
     BullModule.registerQueue({ name: TELEGRAM_CARD_QUEUE }),
+    BullModule.registerQueue({ name: TELEGRAM_CHARTER_QUEUE }),
   ],
   controllers: [NotificationsController],
   providers: [
@@ -29,7 +34,8 @@ import {
     { provide: PushNotifier, useClass: StubPushNotifier },
     { provide: TelegramNotifier, useClass: RealTelegramNotifier },
     TelegramCardPosterService,
+    TelegramCharterPosterService,
   ],
-  exports: [NotificationsService, TelegramCardPosterService],
+  exports: [NotificationsService, TelegramCardPosterService, TelegramCharterPosterService],
 })
 export class NotificationsModule {}
