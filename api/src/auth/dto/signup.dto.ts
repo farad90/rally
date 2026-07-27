@@ -18,6 +18,11 @@ import { AuthMethodType } from '@prisma/client';
  * always precedes signup, so `code` is required here for email/mobile
  * (documented in BACKEND-PROGRESS.md as a clarifying interpretation, not a
  * contradiction, of the binding contract).
+ *
+ * `password` is required for both email and mobile (never telegram) —
+ * every identity-verified account gets a password at signup, which becomes
+ * the everyday login credential; OTP is reserved for signup verification
+ * and password recovery.
  */
 export class SignupDto {
   @IsIn(['email', 'mobile', 'telegram'])
@@ -36,7 +41,7 @@ export class SignupDto {
   @IsString()
   name?: string;
 
-  @ValidateIf((o: SignupDto) => o.method === 'email')
+  @ValidateIf((o: SignupDto) => o.method !== 'telegram')
   @MinLength(6)
   password?: string;
 

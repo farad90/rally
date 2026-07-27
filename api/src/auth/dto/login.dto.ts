@@ -1,8 +1,10 @@
-import { IsIn, IsString, Length, ValidateIf } from 'class-validator';
+import { IsIn, IsString, ValidateIf } from 'class-validator';
 import { AuthMethodType } from '@prisma/client';
 
-// POST /auth/login — AUTH-DONE.md: { method, identifier, code }. Telegram
-// has no OTP code (identity comes from the signed initData itself).
+// POST /auth/login — password is the everyday credential for email/mobile
+// (superseding the earlier OTP-code login path — OTP is reserved for signup
+// verification and password recovery, see reset-password.dto.ts). Telegram
+// has no password (identity comes from the signed initData itself).
 export class LoginDto {
   @IsIn(['email', 'mobile', 'telegram'])
   method!: AuthMethodType;
@@ -13,8 +15,7 @@ export class LoginDto {
 
   @ValidateIf((o: LoginDto) => o.method !== 'telegram')
   @IsString()
-  @Length(6, 6)
-  code?: string;
+  password?: string;
 
   @ValidateIf((o: LoginDto) => o.method === 'telegram')
   @IsString()

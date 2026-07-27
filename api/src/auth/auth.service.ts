@@ -1,8 +1,11 @@
 import {
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   BadRequestException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import {
@@ -40,14 +43,52 @@ function calendarSystemFor(locale: string): CalendarSystem {
   return locale === 'fa' ? 'jalali' : 'gregorian';
 }
 
+const LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 5;
+const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60_000;
+
 @Injectable()
 export class AuthService {
+  // In-memory per-identifier login throttle (email/mobile only — small,
+  // real safeguard against password brute-forcing; not distributed-safe,
+  // which is fine for the current single-instance dev-stage deployment).
+  private readonly loginAttempts = new Map<
+    string,
+    { count: number; windowStart: number }
+  >();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly otp: OtpService,
     private readonly sessions: SessionService,
     private readonly telegram: TelegramAuthService,
   ) {}
+
+  private checkLoginRateLimit(key: string): void {
+    const entry = this.loginAttempts.get(key);
+    if (!entry) return;
+    const withinWindow =
+      Date.now() - entry.windowStart < LOGIN_RATE_LIMIT_WINDOW_MS;
+    if (withinWindow && entry.count >= LOGIN_RATE_LIMIT_MAX_ATTEMPTS) {
+      throw new HttpException(
+        'Too many login attempts — try again later',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private recordLoginFailure(key: string): void {
+    const now = Date.now();
+    const entry = this.loginAttempts.get(key);
+    if (!entry || now - entry.windowStart >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+      this.loginAttempts.set(key, { count: 1, windowStart: now });
+    } else {
+      entry.count += 1;
+    }
+  }
+
+  private clearLoginAttempts(key: string): void {
+    this.loginAttempts.delete(key);
+  }
 
   private async withAuthMethods(userId: string) {
     return this.prisma.user.findUniqueOrThrow({
@@ -142,11 +183,13 @@ export class AuthService {
       return this.buildResult(user);
     }
 
-    // mobile — passwordless
-    if (!dto.mobile) throw new BadRequestException('mobile is required');
+    // mobile
+    if (!dto.mobile || !dto.password)
+      throw new BadRequestException('mobile and password are required');
     await this.otp.verify('mobile', dto.mobile, dto.code);
     await this.assertIdentifierFree('mobile', dto.mobile);
 
+    const mobilePasswordHash = await bcrypt.hash(dto.password, 10);
     const user = await this.prisma.user.create({
       data: {
         name: dto.name,
@@ -161,6 +204,7 @@ export class AuthService {
             type: 'mobile',
             identifier: dto.mobile,
             verifiedAt: new Date(),
+            passwordHash: mobilePasswordHash,
           },
         },
       },
@@ -175,6 +219,10 @@ export class AuthService {
    * identifier as a fresh signup. A real backend must not silently create
    * accounts on login — an unrecognized identifier is a 404, not an
    * account-creation trigger (that's what /auth/signup is for).
+   *
+   * Password is the everyday credential for email/mobile — OTP-code login
+   * has been fully replaced (OTP now only backs signup verification and
+   * password recovery). Telegram is unaffected.
    */
   async login(dto: LoginDto): Promise<AuthResult> {
     if (dto.method === 'telegram') {
@@ -199,19 +247,32 @@ export class AuthService {
       return this.buildResult(user);
     }
 
-    if (!dto.identifier || !dto.code)
-      throw new BadRequestException('identifier and code are required');
-    await this.otp.verify(dto.method, dto.identifier, dto.code);
+    if (!dto.identifier || !dto.password)
+      throw new BadRequestException('identifier and password are required');
+
+    const rateLimitKey = `${dto.method}:${dto.identifier.toLowerCase()}`;
+    this.checkLoginRateLimit(rateLimitKey);
 
     const authMethod = await this.prisma.authMethod.findUnique({
       where: {
         type_identifier: { type: dto.method, identifier: dto.identifier },
       },
     });
-    if (!authMethod)
+    if (!authMethod) {
+      this.recordLoginFailure(rateLimitKey);
       throw new NotFoundException(
         'No account found for this identifier — sign up first',
       );
+    }
+
+    const passwordOk =
+      !!authMethod.passwordHash &&
+      (await bcrypt.compare(dto.password, authMethod.passwordHash));
+    if (!passwordOk) {
+      this.recordLoginFailure(rateLimitKey);
+      throw new UnauthorizedException('Incorrect password');
+    }
+    this.clearLoginAttempts(rateLimitKey);
 
     const user = await this.withAuthMethods(authMethod.userId);
     return this.buildResult(user);
@@ -272,27 +333,19 @@ export class AuthService {
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    // Password lives on the AuthMethod row itself (email or mobile, never
+    // telegram) — reset it directly on whichever method the identifier
+    // belongs to, rather than requiring a linked email method.
     const authMethod = await this.prisma.authMethod.findFirst({
-      where: { identifier: dto.identifier },
+      where: { identifier: dto.identifier, type: { in: ['email', 'mobile'] } },
     });
     if (!authMethod)
       throw new NotFoundException('No account found for this identifier');
     await this.otp.verify(authMethod.type, dto.identifier, dto.code);
 
-    const emailMethod =
-      authMethod.type === 'email'
-        ? authMethod
-        : await this.prisma.authMethod.findFirst({
-            where: { userId: authMethod.userId, type: 'email' },
-          });
-    if (!emailMethod)
-      throw new BadRequestException(
-        'This account has no email method to set a password on',
-      );
-
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.authMethod.update({
-      where: { id: emailMethod.id },
+      where: { id: authMethod.id },
       data: { passwordHash },
     });
   }

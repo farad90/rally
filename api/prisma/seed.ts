@@ -1,8 +1,10 @@
 // Seeds SportConfig — sport differences live in this data, never in
 // application code (CLAUDE.md: `if (sport === 'tennis')` anywhere is a bug).
 import 'dotenv/config';
+import * as bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { initialsFor, toneFor } from '../src/common/user-derived';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -77,6 +79,55 @@ const SPORT_CONFIGS = [
   },
 ];
 
+// One-line credential pair for quick manual testing — never seeded in
+// production, and not a stand-in for OTP verification (this account is
+// created pre-verified, same as a real signup would end up after OTP).
+const DEV_TEST_EMAIL = 'test@rally.dev';
+const DEV_TEST_PASSWORD = 'test1234';
+
+async function seedDevTestAccount() {
+  if (process.env.NODE_ENV === 'production') return;
+
+  const passwordHash = await bcrypt.hash(DEV_TEST_PASSWORD, 10);
+  const existing = await prisma.authMethod.findUnique({
+    where: { type_identifier: { type: 'email', identifier: DEV_TEST_EMAIL } },
+  });
+
+  if (existing) {
+    await prisma.authMethod.update({
+      where: { id: existing.id },
+      data: { passwordHash },
+    });
+  } else {
+    await prisma.user.create({
+      data: {
+        name: 'Rally Test Account',
+        initials: initialsFor('Rally Test Account'),
+        tone: toneFor(DEV_TEST_EMAIL),
+        avatarSource: 'initials',
+        locale: 'en',
+        calendarSystem: 'gregorian',
+        onboarded: true,
+        notifications: {
+          challenges: true,
+          messages: true,
+          competitions: true,
+          community: true,
+        },
+        authMethods: {
+          create: {
+            type: 'email',
+            identifier: DEV_TEST_EMAIL,
+            verifiedAt: new Date(),
+            passwordHash,
+          },
+        },
+      },
+    });
+  }
+  console.log(`Seeded dev test account: ${DEV_TEST_EMAIL} / ${DEV_TEST_PASSWORD}`);
+}
+
 async function main() {
   for (const sport of SPORT_CONFIGS) {
     await prisma.sportConfig.upsert({
@@ -86,6 +137,8 @@ async function main() {
     });
   }
   console.log(`Seeded ${SPORT_CONFIGS.length} SportConfig rows.`);
+
+  await seedDevTestAccount();
 }
 
 main()

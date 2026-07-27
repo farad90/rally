@@ -38,7 +38,17 @@ describe('Auth (e2e)', () => {
 
   afterAll(async () => {
     await prisma.user.deleteMany({
-      where: { name: { in: ['E2E Tester', 'E2E Telegram User'] } },
+      where: {
+        name: {
+          in: [
+            'E2E Tester',
+            'E2E Telegram User',
+            'E2E Mobile Tester',
+            'E2E Rate Limited Tester',
+            'E2E Reset Tester',
+          ],
+        },
+      },
     });
     await app.close();
   });
@@ -124,30 +134,126 @@ describe('Auth (e2e)', () => {
       .expect(409);
   });
 
-  it('logs in with a valid OTP code', async () => {
-    const code = await requestOtpAndCapture('email', email);
+  it('logs in with the correct password (no OTP involved)', async () => {
     const res = await request(server())
       .post('/auth/login')
-      .send({ method: 'email', identifier: email, code })
+      .send({ method: 'email', identifier: email, password: 'secret123' })
       .expect(201);
     expect(res.body.user.authMethods[0].identifier).toBe(email);
+    expect(res.body.user.passwordHash).toBeUndefined();
   });
 
   it('rejects login for an identifier that never signed up (404, not auto-signup)', async () => {
     const neverSeen = `nope-${Date.now()}@example.com`;
-    const code = await requestOtpAndCapture('email', neverSeen);
     await request(server())
       .post('/auth/login')
-      .send({ method: 'email', identifier: neverSeen, code })
+      .send({ method: 'email', identifier: neverSeen, password: 'whatever1' })
       .expect(404);
   });
 
-  it('rejects a wrong OTP code', async () => {
-    await requestOtpAndCapture('email', email);
+  it('rejects an incorrect password (401)', async () => {
     await request(server())
       .post('/auth/login')
-      .send({ method: 'email', identifier: email, code: '000000' })
+      .send({ method: 'email', identifier: email, password: 'wrong-password' })
       .expect(401);
+  });
+
+  it('signs up with mobile (OTP-gated) with a password and logs in with it', async () => {
+    const mobile = `+1555${Math.floor(Math.random() * 1e7)}`;
+    const code = await requestOtpAndCapture('mobile', mobile);
+    const signupRes = await request(server())
+      .post('/auth/signup')
+      .send({
+        method: 'mobile',
+        mobile,
+        name: 'E2E Mobile Tester',
+        password: 'mobileSecret1',
+        code,
+      })
+      .expect(201);
+    expect(signupRes.body.user.authMethods[0].type).toBe('mobile');
+
+    const loginRes = await request(server())
+      .post('/auth/login')
+      .send({ method: 'mobile', identifier: mobile, password: 'mobileSecret1' })
+      .expect(201);
+    expect(loginRes.body.user.authMethods[0].identifier).toBe(mobile);
+
+    await request(server())
+      .post('/auth/login')
+      .send({ method: 'mobile', identifier: mobile, password: 'wrong' })
+      .expect(401);
+  });
+
+  it('rate-limits repeated failed login attempts for an identifier (429)', async () => {
+    const rlEmail = `e2e-ratelimit-${Date.now()}@example.com`;
+    const code = await requestOtpAndCapture('email', rlEmail);
+    await request(server())
+      .post('/auth/signup')
+      .send({
+        method: 'email',
+        email: rlEmail,
+        name: 'E2E Rate Limited Tester',
+        password: 'correctPass1',
+        code,
+      })
+      .expect(201);
+
+    for (let i = 0; i < 5; i++) {
+      await request(server())
+        .post('/auth/login')
+        .send({ method: 'email', identifier: rlEmail, password: 'wrong' })
+        .expect(401);
+    }
+
+    // Even the correct password is now blocked until the window resets.
+    await request(server())
+      .post('/auth/login')
+      .send({ method: 'email', identifier: rlEmail, password: 'correctPass1' })
+      .expect(429);
+  });
+
+  it('resets a password via OTP and can log in with the new one only', async () => {
+    const resetEmail = `e2e-reset-${Date.now()}@example.com`;
+    const signupCode = await requestOtpAndCapture('email', resetEmail);
+    await request(server())
+      .post('/auth/signup')
+      .send({
+        method: 'email',
+        email: resetEmail,
+        name: 'E2E Reset Tester',
+        password: 'oldPassword1',
+        code: signupCode,
+      })
+      .expect(201);
+
+    const resetCode = await requestOtpAndCapture('email', resetEmail);
+    await request(server())
+      .post('/auth/reset-password')
+      .send({
+        identifier: resetEmail,
+        code: resetCode,
+        newPassword: 'newPassword1',
+      })
+      .expect(204);
+
+    await request(server())
+      .post('/auth/login')
+      .send({
+        method: 'email',
+        identifier: resetEmail,
+        password: 'oldPassword1',
+      })
+      .expect(401);
+
+    await request(server())
+      .post('/auth/login')
+      .send({
+        method: 'email',
+        identifier: resetEmail,
+        password: 'newPassword1',
+      })
+      .expect(201);
   });
 
   it('GET /me returns the current session user with a valid access token', async () => {

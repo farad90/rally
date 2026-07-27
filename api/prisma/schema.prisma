@@ -247,10 +247,9 @@ model AuthMethod {
   type         AuthMethodType
   identifier   String
   verifiedAt   DateTime?
-  // Email-only (bcrypt hash). v1 login is uniformly OTP-based across
-  // email/mobile (login.tsx routes both through identifier→otp, no password
-  // field in the login flow) — this exists for the reset-password flow /
-  // future password-login, not current authentication.
+  // bcrypt hash, set at signup for email/mobile methods (never telegram) and
+  // updatable via the reset-password flow. This is the everyday login path —
+  // OTP is reserved for signup verification and password recovery only.
   passwordHash String?
   createdAt    DateTime       @default(now())
 
