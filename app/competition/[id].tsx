@@ -23,6 +23,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Screen, StepHeader, useFonts2 } from '@/components/ui';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LadderView } from '@/components/ladder';
 import {
   BracketMatchCell,
@@ -569,6 +570,8 @@ function OrganizerActions({ competition, onChanged }: { competition: Competition
   const closeBoxLeagueCycle = useCompetitionsStore((s) => s.closeBoxLeagueCycle);
   const advanceToKnockout = useCompetitionsStore((s) => s.advanceToKnockout);
   const endLadderCycle = useCompetitionsStore((s) => s.endLadderCycle);
+  const approveRegistration = useCompetitionsStore((s) => s.approveRegistration);
+  const declineRegistration = useCompetitionsStore((s) => s.declineRegistration);
 
   const actions: { key: string; label: string; run: () => Promise<void> }[] = [];
 
@@ -604,7 +607,17 @@ function OrganizerActions({ competition, onChanged }: { competition: Competition
     });
   }
 
-  if (actions.length === 0) return null;
+  // Stage 8.9 — pending approval requests and the current waitlist, per
+  // the 8.9 brief's "visible in the management strip... with
+  // approve/reject actions". Rendered independently of `actions` above
+  // (a competition can have registration requests to review with no
+  // cycle/knockout action available at all).
+  const pendingEntries = competition.stages.flatMap((s) => s.entries.filter((e) => e.status === 'pending'));
+  const waitlistedEntries = competition.stages
+    .flatMap((s) => s.entries.filter((e) => e.status === 'waitlisted'))
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  if (actions.length === 0 && pendingEntries.length === 0 && waitlistedEntries.length === 0) return null;
 
   const run = async (action: (typeof actions)[number]) => {
     if (busy) return;
@@ -620,30 +633,90 @@ function OrganizerActions({ competition, onChanged }: { competition: Competition
     }
   };
 
+  const runEntry = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+      useToastStore.getState().show('action_done_toast', 'info');
+      onChanged();
+    } catch {
+      // network errors are already toasted by the api client
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <View style={{ marginTop: space.lg }}>
       <Text style={[dv.sectionTitle, { fontFamily: f.bodyBold }]}>{t('organizer_actions_label')}</Text>
-      <View style={dv.actionRow}>
-        {actions.map((a) => (
-          <Pressable
-            key={a.key}
-            style={dv.actionBtn}
-            disabled={busy}
-            onPress={() => {
-              if (a.key === 'close-cycle') {
-                Alert.alert(t('close_cycle_confirm_title'), undefined, [
-                  { text: t('danger_cancel'), style: 'cancel' },
-                  { text: t('close_cycle_btn'), onPress: () => run(a) },
-                ]);
-              } else {
-                run(a);
-              }
-            }}
-          >
-            <Text style={[dv.actionBtnText, { fontFamily: f.bodyBold }]}>{a.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {actions.length > 0 ? (
+        <View style={dv.actionRow}>
+          {actions.map((a) => (
+            <Pressable
+              key={a.key}
+              style={dv.actionBtn}
+              disabled={busy}
+              onPress={() => {
+                if (a.key === 'close-cycle') {
+                  Alert.alert(t('close_cycle_confirm_title'), undefined, [
+                    { text: t('danger_cancel'), style: 'cancel' },
+                    { text: t('close_cycle_btn'), onPress: () => run(a) },
+                  ]);
+                } else {
+                  run(a);
+                }
+              }}
+            >
+              <Text style={[dv.actionBtnText, { fontFamily: f.bodyBold }]}>{a.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {pendingEntries.length > 0 ? (
+        <View style={{ marginTop: space.md }}>
+          <Text style={dv.subLabel}>{t('pending_requests_label')}</Text>
+          <View style={dv.card}>
+            {pendingEntries.map((e, i) => (
+              <View key={e.id} style={[dv.fixtureRow, i > 0 && dv.rowDivider]}>
+                <Text numberOfLines={1} style={[dv.fixturePair, { fontFamily: f.body }]}>{e.name ?? '—'}</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable
+                    style={dv.smallBtn}
+                    disabled={busy}
+                    onPress={() => runEntry(() => approveRegistration(competition.id, e.id))}
+                  >
+                    <Text style={dv.smallBtnText}>{t('approve_btn')}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[dv.smallBtn, dv.smallBtnGhost]}
+                    disabled={busy}
+                    onPress={() => runEntry(() => declineRegistration(competition.id, e.id))}
+                  >
+                    <Text style={[dv.smallBtnText, dv.smallBtnGhostText]}>{t('decline_btn')}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {waitlistedEntries.length > 0 ? (
+        <View style={{ marginTop: space.md }}>
+          <Text style={dv.subLabel}>{t('registration_waitlist_section_label')}</Text>
+          <View style={dv.card}>
+            {waitlistedEntries.map((e, i) => (
+              <View key={e.id} style={[dv.fixtureRow, i > 0 && dv.rowDivider]}>
+                <Text numberOfLines={1} style={[dv.fixturePair, { fontFamily: f.body }]}>
+                  {t('registration_waitlist_position', { n: fmtNum(i + 1) })} · {e.name ?? '—'}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -651,7 +724,7 @@ function OrganizerActions({ competition, onChanged }: { competition: Competition
 /* ------------------------------------------------------------------ */
 /* Header                                                               */
 /* ------------------------------------------------------------------ */
-function RegistrationBadge({ competition }: { competition: Competition }) {
+function RegistrationBadges({ competition }: { competition: Competition }) {
   const { t } = useTranslation();
   const reg = competition.registrationConfig;
   if (!reg) return null;
@@ -672,7 +745,111 @@ function RegistrationBadge({ competition }: { competition: Competition }) {
   );
 }
 
-function DetailHero({ competition }: { competition: Competition }) {
+/**
+ * Stage 8.9 item 1 — the header registration action, live for the first
+ * time (previously read-only, per the 8.8 resolution's documented gap:
+ * "no backend endpoint exists for a player to join/leave"). Renders
+ * whichever of Join / Request-to-join / Waitlisted (with queue position)
+ * / Withdraw matches the viewer's own (most recent, in case of a
+ * withdraw-then-rejoin) Entry — approval-pending and waitlisted render
+ * as visually distinct badges, not just a relabeled button, since neither
+ * is an action the viewer can take right now.
+ */
+function RegistrationAction({
+  competition,
+  viewerUserId,
+  onChanged,
+}: {
+  competition: Competition;
+  viewerUserId?: string;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const joinCompetition = useCompetitionsStore((s) => s.joinCompetition);
+  const leaveCompetition = useCompetitionsStore((s) => s.leaveCompetition);
+
+  if (!viewerUserId || competition.createdByUserId === viewerUserId) return null;
+
+  const myEntry = allEntries(competition)
+    .filter((e) => e.memberUserIds.includes(viewerUserId))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+
+  const run = (action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    action()
+      .then(() => {
+        useToastStore.getState().show('action_done_toast', 'info');
+        onChanged();
+      })
+      .catch(() => {
+        // network/validation errors are already toasted by the api client
+      })
+      .finally(() => setBusy(false));
+  };
+
+  if (myEntry?.status === 'active') {
+    return (
+      <>
+        <Pressable style={dv.regActionBtn} disabled={busy} onPress={() => setConfirmOpen(true)}>
+          <Text style={dv.regActionBtnText}>{t('registration_withdraw_btn')}</Text>
+        </Pressable>
+        <ConfirmDialog
+          visible={confirmOpen}
+          title={t('registration_withdraw_confirm_title')}
+          confirmLabel={t('registration_withdraw_btn')}
+          destructive
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={() => {
+            setConfirmOpen(false);
+            run(() => leaveCompetition(competition.id));
+          }}
+        />
+      </>
+    );
+  }
+  if (myEntry?.status === 'pending') {
+    return (
+      <View style={dv.regBadge}>
+        <Text style={dv.regBadgeText}>{t('registration_pending_badge')}</Text>
+      </View>
+    );
+  }
+  if (myEntry?.status === 'waitlisted') {
+    const stage = competition.stages.find((s) => s.id === myEntry.stageId);
+    const waitlist = (stage?.entries ?? [])
+      .filter((e) => e.status === 'waitlisted')
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    const position = waitlist.findIndex((e) => e.id === myEntry.id) + 1;
+    return (
+      <View style={dv.regBadge}>
+        <Text style={dv.regBadgeText}>{t('registration_waitlist_position', { n: fmtNum(Math.max(position, 1)) })}</Text>
+      </View>
+    );
+  }
+
+  const mode = competition.registrationConfig?.mode ?? 'open';
+  if (mode === 'invite' && !(competition.registrationConfig?.invitedUserIds ?? []).includes(viewerUserId)) {
+    return <Text style={dv.regNote}>{t('registration_invite_only_note')}</Text>;
+  }
+  return (
+    <Pressable style={dv.regActionBtn} disabled={busy} onPress={() => run(() => joinCompetition(competition.id))}>
+      <Text style={dv.regActionBtnText}>{mode === 'approval' ? t('registration_request_btn') : t('registration_join_btn')}</Text>
+    </Pressable>
+  );
+}
+
+function DetailHero({
+  competition,
+  viewerUserId,
+  onChanged,
+}: {
+  competition: Competition;
+  viewerUserId?: string;
+  onChanged: () => void;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
   const community = useCommunityStore((s) => (competition.communityId ? s.byId[competition.communityId] : undefined));
@@ -692,7 +869,8 @@ function DetailHero({ competition }: { competition: Competition }) {
       <Text style={[dv.heroSub, { fontFamily: f.body }]}>
         {fmtDate(new Date(competition.createdAt), { day: '2-digit', month: 'short', year: 'numeric' })}
       </Text>
-      <RegistrationBadge competition={competition} />
+      <RegistrationBadges competition={competition} />
+      <RegistrationAction competition={competition} viewerUserId={viewerUserId} onChanged={onChanged} />
     </View>
   );
 }
@@ -731,7 +909,7 @@ export default function CompetitionDetail() {
   return (
     <Screen>
       <StepHeader title={competition.name} onBack={() => router.back()} safeTop />
-      <DetailHero competition={competition} />
+      <DetailHero competition={competition} viewerUserId={viewerUserId} onChanged={refresh} />
       {competition.formatType === 'ladder' ? (
         <LadderView competitionId={competition.id} stageId={competition.stages[0]?.id} />
       ) : competition.formatType === 'bracket' ? (
@@ -767,8 +945,17 @@ const dv = StyleSheet.create({
   heroName: { fontSize: 20, color: color.white, marginTop: 4 },
   heroSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   regRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: space.sm },
-  regBadge: { backgroundColor: 'rgba(16,22,27,0.35)', borderRadius: radius.chip, paddingVertical: 4, paddingHorizontal: 9 },
+  regBadge: {
+    backgroundColor: 'rgba(16,22,27,0.35)', borderRadius: radius.chip,
+    paddingVertical: 4, paddingHorizontal: 9, marginTop: space.sm, alignSelf: 'flex-start',
+  },
   regBadgeText: { fontSize: 10, color: 'rgba(255,255,255,0.9)' },
+  regActionBtn: {
+    backgroundColor: color.ball, borderRadius: radius.btn,
+    paddingVertical: 10, paddingHorizontal: 16, marginTop: space.sm, alignSelf: 'flex-start',
+  },
+  regActionBtnText: { fontSize: 12.5, color: color.ink, fontWeight: '600' },
+  regNote: { fontSize: 11.5, color: 'rgba(255,255,255,0.75)', marginTop: space.sm },
   sectionTitle: { fontSize: 13, color: color.ink2, marginTop: space.md, marginBottom: 8 },
   tabRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm, flexWrap: 'wrap' },
   tab: {
@@ -795,4 +982,9 @@ const dv = StyleSheet.create({
     backgroundColor: color.court, borderRadius: radius.btn, paddingVertical: 10, paddingHorizontal: 14,
   },
   actionBtnText: { fontSize: 12.5, color: color.white },
+  subLabel: { fontSize: 11.5, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
+  smallBtn: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },
+  smallBtnGhost: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  smallBtnText: { fontSize: 11.5, color: color.white },
+  smallBtnGhostText: { color: color.ink2 },
 });

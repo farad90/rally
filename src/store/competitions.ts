@@ -32,6 +32,14 @@ interface CompetitionsState {
   closeBoxLeagueCycle: (competitionId: string) => Promise<void>;
   advanceToKnockout: (stageId: string, advancingPerGroup: number) => Promise<void>;
   endLadderCycle: (stageId: string, topN: number) => Promise<void>;
+  // Stage 8.9 — registration join/leave/approve/decline/invite. Same
+  // "mutate, caller refetches via onChanged" convention as the actions
+  // above.
+  joinCompetition: (competitionId: string) => Promise<void>;
+  leaveCompetition: (competitionId: string) => Promise<void>;
+  approveRegistration: (competitionId: string, entryId: string) => Promise<void>;
+  declineRegistration: (competitionId: string, entryId: string) => Promise<void>;
+  inviteToCompetition: (competitionId: string, userId: string) => Promise<void>;
 }
 
 export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
@@ -100,5 +108,21 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
   },
   endLadderCycle: async (stageId, topN) => {
     await apiFetch(`/competitions/stages/${stageId}/end-ladder-cycle`, { method: 'POST', body: { topN } });
+  },
+
+  joinCompetition: async (competitionId) => {
+    await apiFetch(`/competitions/${competitionId}/registration/join`, { method: 'POST', body: {} });
+  },
+  leaveCompetition: async (competitionId) => {
+    await apiFetch(`/competitions/${competitionId}/registration`, { method: 'DELETE' });
+  },
+  approveRegistration: async (competitionId, entryId) => {
+    await apiFetch(`/competitions/${competitionId}/registration/${entryId}/approve`, { method: 'POST', body: {} });
+  },
+  declineRegistration: async (competitionId, entryId) => {
+    await apiFetch(`/competitions/${competitionId}/registration/${entryId}/decline`, { method: 'POST', body: {} });
+  },
+  inviteToCompetition: async (competitionId, userId) => {
+    await apiFetch(`/competitions/${competitionId}/registration/invite`, { method: 'POST', body: { userId } });
   },
 }));

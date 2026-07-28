@@ -216,6 +216,38 @@ export function AcceptedCard({ data }: { data: AcceptedCardData }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 3b · Tournament registration (stage 8.9) — reuses the `tournamentRegistration`
+ *  ActivityType, declared since Stage 7 with no prior card component. */
+/* ------------------------------------------------------------------ */
+export interface TournamentRegistrationCardData {
+  joined: CardParticipant;
+  competitionName?: string | null;
+  createdAt?: string;
+}
+
+export function TournamentRegistrationCard({ data }: { data: TournamentRegistrationCardData }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const { joined } = data;
+  const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
+    .filter(Boolean).join(' · ');
+  return (
+    <Card>
+      <Head initials={joined.initials} tone={joined.tone} role="player"
+        title={t('registration_joined_line', { name: joined.name })}
+        meta={meta} ctx={data.competitionName ?? undefined} />
+      <View style={st.body}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Avatar initials={joined.initials} tone={joined.tone} />
+          <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{joined.name}</Text>
+        </View>
+      </View>
+      <ActionBar likes={0} comments={0} />
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* 4 · Scheduled match                                                 */
 /* ------------------------------------------------------------------ */
 function ScheduledCard() {
@@ -604,6 +636,14 @@ export function ActivityCard({ activity }: { activity: ActivityCardData }) {
     return (
       <AcceptedCard data={{
         challenger: activity.challenger, challenged: activity.challenged,
+        competitionName: activity.competitionName, createdAt: activity.createdAt,
+      }} />
+    );
+  }
+  if (activity.type === 'tournamentRegistration' && activity.joined) {
+    return (
+      <TournamentRegistrationCard data={{
+        joined: activity.joined,
         competitionName: activity.competitionName, createdAt: activity.createdAt,
       }} />
     );

@@ -120,6 +120,11 @@ export type StageType = 'bracket' | 'pool' | 'ladder' | 'swiss';
 // `Result.confirmedByUserId`, not a separate Fixture status).
 export type FixtureStatus = 'pending' | 'scheduled' | 'played' | 'walkover' | 'voided';
 
+// Stage 8.9 registration state machine — `pending` (awaiting organizer
+// approval), `waitlisted` (capacity full, queued), `withdrawn` (left,
+// kept for historical Fixture/Result references) join `active`.
+export type EntryStatus = 'active' | 'pending' | 'waitlisted' | 'withdrawn';
+
 export interface Entry {
   id: string;
   stageId: string;
@@ -128,6 +133,8 @@ export interface Entry {
   seed: number | null;
   name: string | null;
   rating: number | null;
+  status: EntryStatus;
+  createdAt: string;
 }
 
 export interface Result {
@@ -188,6 +195,7 @@ export interface RegistrationConfig {
   mode: 'open' | 'invite' | 'approval';
   capacity?: number;
   waitlist: boolean;
+  invitedUserIds?: string[];
 }
 
 export interface Competition {
@@ -482,6 +490,7 @@ export interface ActivityCardData {
   challenger?: ActivityCardParticipant;
   challenged?: ActivityCardParticipant;
   respondBy?: string;
+  joined?: ActivityCardParticipant;
 }
 
 // GET /activities — Stage 8.6 item 3, the Home feed's real data source.
