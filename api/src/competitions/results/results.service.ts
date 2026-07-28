@@ -105,6 +105,23 @@ export class ResultsService {
       data: { status: 'played' },
     });
 
+    // Stage 8.9 item 2 — the ladder chat flow's confirm gate lives inline
+    // in the chat thread itself (ScoreBubble's "waiting for opponent"
+    // strip); the new non-chat Fixtures-list surface has no such thread,
+    // so the opponent needs an explicit prompt. Reuses the exact
+    // notifications.notify() call shape confirmResult's own loser-notify
+    // block already uses below — not a second pathway.
+    const opponentEntryId = reporterIsEntryA ? fixture.entryBId : fixture.entryAId;
+    const opponentEntry = await this.prisma.entry.findUnique({ where: { id: opponentEntryId! } });
+    for (const memberUserId of (opponentEntry?.memberUserIds as string[] | undefined) ?? []) {
+      await this.notifications.notify(
+        memberUserId,
+        'competitions',
+        'notif_result_awaiting_confirmation',
+        { fixtureId },
+      );
+    }
+
     return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
   }
 
@@ -221,6 +238,18 @@ export class ResultsService {
       where: { fixtureId },
       data: { disputedAt: new Date() },
     });
+
+    // Stage 8.9 item 2 — `disputedAt` previously had zero consumers (the
+    // same "organizerReview" pattern Ladder's noShowPolicy already used
+    // as a documented no-op). The organizer's override action
+    // (organizerOverride, below) is the real consumer now; this is what
+    // tells them a dispute is waiting.
+    await this.notifications.notify(
+      fixture.stage.competition.createdByUserId,
+      'competitions',
+      'notif_result_disputed',
+      { fixtureId },
+    );
     return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
   }
 }

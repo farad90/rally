@@ -532,6 +532,10 @@ function FixturesSection({
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [disputeTarget, setDisputeTarget] = useState<string | null>(null);
+  const confirmFixtureResult = useCompetitionsStore((s) => s.confirmFixtureResult);
+  const disputeFixtureResult = useCompetitionsStore((s) => s.disputeFixtureResult);
   const entries = allEntries(competition);
   const fixtures = competition.stages
     .flatMap((s) => s.fixtures)
@@ -544,6 +548,21 @@ function FixturesSection({
     const a = entries.find((e) => e.id === fx.entryAId);
     const b = entries.find((e) => e.id === fx.entryBId);
     return (a?.memberUserIds ?? []).includes(viewerUserId) || (b?.memberUserIds ?? []).includes(viewerUserId);
+  };
+  const isOrganizer = !!viewerUserId && viewerUserId === competition.createdByUserId;
+
+  const run = (fixtureId: string, action: () => Promise<void>) => {
+    if (busyId) return;
+    setBusyId(fixtureId);
+    action()
+      .then(() => {
+        useToastStore.getState().show('action_done_toast', 'info');
+        onChanged();
+      })
+      .catch(() => {
+        // network/validation errors are already toasted by the api client
+      })
+      .finally(() => setBusyId(null));
   };
 
   return (
@@ -563,6 +582,13 @@ function FixturesSection({
                   ? fmtDate(new Date(fx.scheduledAt), { day: '2-digit', month: 'short' })
                   : '—';
           const canReport = !fx.result && fx.status !== 'walkover' && fx.status !== 'voided' && isParticipant(fx);
+          const canConfirmOrDispute =
+            !!fx.result &&
+            !fx.result.confirmedByUserId &&
+            !fx.result.disputedAt &&
+            (isOrganizer || (isParticipant(fx) && fx.result.reportedByUserId !== viewerUserId));
+          const awaitingConfirmationFromOther =
+            !!fx.result && !fx.result.confirmedByUserId && !fx.result.disputedAt && !canConfirmOrDispute;
           return (
             <View key={fx.id} style={[dv.fixtureRow, i > 0 && dv.rowDivider]}>
               <Text numberOfLines={1} style={[dv.fixturePair, { fontFamily: f.body }]}>
@@ -578,6 +604,28 @@ function FixturesSection({
                 >
                   <Text style={dv.smallBtnText}>{t('report_result_btn')}</Text>
                 </Pressable>
+              ) : canConfirmOrDispute ? (
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Text style={[dv.fixtureStatus, { marginEnd: 6 }]}>{statusText}</Text>
+                  <Pressable
+                    style={dv.smallBtn}
+                    disabled={busyId === fx.id}
+                    onPress={() => run(fx.id, () => confirmFixtureResult(fx.id))}
+                  >
+                    <Text style={dv.smallBtnText}>{t('confirm_result_btn')}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[dv.smallBtn, dv.smallBtnGhost]}
+                    disabled={busyId === fx.id}
+                    onPress={() => setDisputeTarget(fx.id)}
+                  >
+                    <Text style={[dv.smallBtnText, dv.smallBtnGhostText]}>{t('dispute_result_btn')}</Text>
+                  </Pressable>
+                </View>
+              ) : fx.result?.disputedAt ? (
+                <Text style={dv.fixtureStatus}>{t('result_disputed_badge')}</Text>
+              ) : awaitingConfirmationFromOther ? (
+                <Text style={dv.fixtureStatus}>{t('result_awaiting_confirmation')}</Text>
               ) : (
                 <Text style={dv.fixtureStatus}>{statusText}</Text>
               )}
@@ -585,6 +633,18 @@ function FixturesSection({
           );
         })}
       </View>
+      <ConfirmDialog
+        visible={!!disputeTarget}
+        title={t('dispute_result_confirm_title')}
+        confirmLabel={t('dispute_result_btn')}
+        destructive
+        onCancel={() => setDisputeTarget(null)}
+        onConfirm={() => {
+          const id = disputeTarget!;
+          setDisputeTarget(null);
+          run(id, () => disputeFixtureResult(id));
+        }}
+      />
     </View>
   );
 }

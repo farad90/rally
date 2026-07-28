@@ -45,6 +45,8 @@ interface CompetitionsState {
   // existed (Stage 7, used by the ladder chat flow) — these are simply
   // the first non-chat call sites for them.
   submitFixtureResult: (fixtureId: string, sets: { you: number; opp: number }[]) => Promise<void>;
+  confirmFixtureResult: (fixtureId: string) => Promise<void>;
+  disputeFixtureResult: (fixtureId: string) => Promise<void>;
 }
 
 export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
@@ -133,5 +135,11 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
 
   submitFixtureResult: async (fixtureId, sets) => {
     await apiFetch(`/fixtures/${fixtureId}/result`, { method: 'POST', body: { sets } });
+  },
+  confirmFixtureResult: async (fixtureId) => {
+    await apiFetch(`/fixtures/${fixtureId}/result/confirm`, { method: 'POST', body: {} });
+  },
+  disputeFixtureResult: async (fixtureId) => {
+    await apiFetch(`/fixtures/${fixtureId}/result/dispute`, { method: 'POST', body: {} });
   },
 }));
