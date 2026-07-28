@@ -26,6 +26,12 @@ interface CompetitionsState {
   issueChallenge: (stageId: string, challengerEntryId: string, challengedEntryId: string) => Promise<Challenge>;
   respondToChallenge: (challengeId: string, accept: boolean) => Promise<Challenge>;
   createCompetition: (dto: Record<string, unknown>) => Promise<Competition>;
+  // Stage 8.8 B2 — organizer-only management actions, each followed by a
+  // fresh fetchCompetition by the caller so the detail screen reflects the
+  // new Stage(s) these create.
+  closeBoxLeagueCycle: (competitionId: string) => Promise<void>;
+  advanceToKnockout: (stageId: string, advancingPerGroup: number) => Promise<void>;
+  endLadderCycle: (stageId: string, topN: number) => Promise<void>;
 }
 
 export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
@@ -84,5 +90,15 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
 
   createCompetition: async (dto) => {
     return apiFetch<Competition>('/competitions', { method: 'POST', body: dto });
+  },
+
+  closeBoxLeagueCycle: async (competitionId) => {
+    await apiFetch(`/competitions/${competitionId}/box-league/close-cycle`, { method: 'POST', body: {} });
+  },
+  advanceToKnockout: async (stageId, advancingPerGroup) => {
+    await apiFetch(`/competitions/stages/${stageId}/advance-to-knockout`, { method: 'POST', body: { advancingPerGroup } });
+  },
+  endLadderCycle: async (stageId, topN) => {
+    await apiFetch(`/competitions/stages/${stageId}/end-ladder-cycle`, { method: 'POST', body: { topN } });
   },
 }));

@@ -19,7 +19,7 @@
  * Fixtures tabs and the organizer management strip are stage 8.8 B2.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Screen, StepHeader, useFonts2 } from '@/components/ui';
@@ -39,6 +39,7 @@ import { fmtDate, fmtNum } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useCompetitionsStore } from '@/store/competitions';
 import { useCommunityStore } from '@/store/community';
+import { useToastStore } from '@/store/toast';
 import { Competition, Entry, Fixture, Stage } from '@/api/types';
 
 type Trans = (key: string, opts?: Record<string, unknown>) => string;
@@ -475,6 +476,179 @@ function CustomBody({ competition, youEntryId }: { competition: Competition; you
 }
 
 /* ------------------------------------------------------------------ */
+/* Participants — stage 8.8 B2. Deduped by member user ids: box league  */
+/* cycle rollover and the bracket family's Entry-copy patterns can give */
+/* the same real participant more than one Entry row across stages/     */
+/* cycles, which would otherwise list them twice.                       */
+/* ------------------------------------------------------------------ */
+function ParticipantsSection({ competition }: { competition: Competition }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const entries = allEntries(competition);
+  const seen = new Set<string>();
+  const distinct: Entry[] = [];
+  for (const e of entries) {
+    const key = e.memberUserIds.join(',') || e.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    distinct.push(e);
+  }
+  if (distinct.length === 0) return null;
+  return (
+    <View style={{ marginTop: space.lg }}>
+      <Text style={[dv.sectionTitle, { fontFamily: f.bodyBold }]}>{t('participants_label')}</Text>
+      <View style={dv.card}>
+        {distinct.map((e, i) => (
+          <View key={e.id} style={[dv.participantRow, i > 0 && dv.rowDivider]}>
+            <Text numberOfLines={1} style={[dv.participantName, { fontFamily: f.body }]}>{e.name ?? '—'}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Fixtures — stage 8.8 B2. Read-only: the only score-reporting surface */
+/* in the app today is chat-driven (src/store/chat.ts's postScore, tied */
+/* to a conversation), which doesn't exist for bracket/pool/team/box    */
+/* fixtures — building a new reporting UI is out of this stage's "adapt */
+/* existing data" scope (documented gap, not silently dropped).         */
+/* ------------------------------------------------------------------ */
+function FixturesSection({ competition }: { competition: Competition }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const entries = allEntries(competition);
+  const fixtures = competition.stages
+    .flatMap((s) => s.fixtures)
+    .filter((fx) => fx.entryAId && fx.entryBId)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  if (fixtures.length === 0) return null;
+  return (
+    <View style={{ marginTop: space.lg }}>
+      <Text style={[dv.sectionTitle, { fontFamily: f.bodyBold }]}>{t('fixtures_label')}</Text>
+      <View style={dv.card}>
+        {fixtures.map((fx, i) => {
+          const aName = nameFor(entries, fx.entryAId) ?? '—';
+          const bName = nameFor(entries, fx.entryBId) ?? '—';
+          const sets = fx.result?.scoreJson?.sets;
+          const statusText =
+            fx.status === 'walkover'
+              ? '—'
+              : sets
+                ? sets.map((s) => `${fmtNum(s.a)}-${fmtNum(s.b)}`).join(' ')
+                : fx.scheduledAt
+                  ? fmtDate(new Date(fx.scheduledAt), { day: '2-digit', month: 'short' })
+                  : '—';
+          return (
+            <View key={fx.id} style={[dv.fixtureRow, i > 0 && dv.rowDivider]}>
+              <Text numberOfLines={1} style={[dv.fixturePair, { fontFamily: f.body }]}>
+                {aName} <Text style={{ color: color.ink3 }}>{t('vs')}</Text> {bName}
+              </Text>
+              <Text style={dv.fixtureStatus}>{statusText}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Organizer-only management strip — stage 8.8 B2. Gated on             */
+/* Competition.createdByUserId (the same check the backend itself uses  */
+/* for closeBoxLeagueCycle), not the managed-communities heuristic —    */
+/* that heuristic answers "can this person create competitions for this */
+/* community", a different question from "is this person the organizer */
+/* of this specific competition".                                       */
+/* ------------------------------------------------------------------ */
+function OrganizerActions({ competition, onChanged }: { competition: Competition; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [busy, setBusy] = useState(false);
+  const closeBoxLeagueCycle = useCompetitionsStore((s) => s.closeBoxLeagueCycle);
+  const advanceToKnockout = useCompetitionsStore((s) => s.advanceToKnockout);
+  const endLadderCycle = useCompetitionsStore((s) => s.endLadderCycle);
+
+  const actions: { key: string; label: string; run: () => Promise<void> }[] = [];
+
+  if (competition.formatType === 'box') {
+    actions.push({
+      key: 'close-cycle',
+      label: t('close_cycle_btn'),
+      run: () => closeBoxLeagueCycle(competition.id),
+    });
+  }
+
+  const poolStage = competition.stages.find(
+    (s) => s.type === 'pool' && (s.config as Record<string, unknown>).variant === 'groupKnockout',
+  );
+  const hasKnockoutStage = competition.stages.some((s) => s.type === 'bracket');
+  if (poolStage && !hasKnockoutStage) {
+    const advancingPerGroup = ((poolStage.config as Record<string, unknown>).advancingPerGroup as number) ?? 2;
+    actions.push({
+      key: 'advance-knockout',
+      label: t('advance_to_knockout_btn'),
+      run: () => advanceToKnockout(poolStage.id, advancingPerGroup),
+    });
+  }
+
+  const ladderStage = competition.stages.find((s) => s.type === 'ladder');
+  const ladderConfig = ladderStage?.config as Record<string, unknown> | undefined;
+  if (ladderStage && ladderConfig?.endOfCycleFormat === 'topNKnockout' && !hasKnockoutStage) {
+    const topN = (ladderConfig.topNKnockoutSize as number) ?? 8;
+    actions.push({
+      key: 'end-ladder-cycle',
+      label: t('end_ladder_cycle_btn'),
+      run: () => endLadderCycle(ladderStage.id, topN),
+    });
+  }
+
+  if (actions.length === 0) return null;
+
+  const run = async (action: (typeof actions)[number]) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await action.run();
+      useToastStore.getState().show('action_done_toast', 'info');
+      onChanged();
+    } catch {
+      // network errors are already toasted by the api client
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={{ marginTop: space.lg }}>
+      <Text style={[dv.sectionTitle, { fontFamily: f.bodyBold }]}>{t('organizer_actions_label')}</Text>
+      <View style={dv.actionRow}>
+        {actions.map((a) => (
+          <Pressable
+            key={a.key}
+            style={dv.actionBtn}
+            disabled={busy}
+            onPress={() => {
+              if (a.key === 'close-cycle') {
+                Alert.alert(t('close_cycle_confirm_title'), undefined, [
+                  { text: t('danger_cancel'), style: 'cancel' },
+                  { text: t('close_cycle_btn'), onPress: () => run(a) },
+                ]);
+              } else {
+                run(a);
+              }
+            }}
+          >
+            <Text style={[dv.actionBtnText, { fontFamily: f.bodyBold }]}>{a.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Header                                                               */
 /* ------------------------------------------------------------------ */
 function RegistrationBadge({ competition }: { competition: Competition }) {
@@ -551,6 +725,9 @@ export default function CompetitionDetail() {
     );
   }
 
+  const isOrganizer = !!viewerUserId && viewerUserId === competition.createdByUserId;
+  const refresh = () => { fetchCompetition(competition.id).catch(() => {}); };
+
   return (
     <Screen>
       <StepHeader title={competition.name} onBack={() => router.back()} safeTop />
@@ -574,6 +751,9 @@ export default function CompetitionDetail() {
           youEntryId={youEntryId}
         />
       )}
+      {isOrganizer ? <OrganizerActions competition={competition} onChanged={refresh} /> : null}
+      <ParticipantsSection competition={competition} />
+      <FixturesSection competition={competition} />
     </Screen>
   );
 }
@@ -598,4 +778,21 @@ const dv = StyleSheet.create({
   tabActive: { backgroundColor: color.ink, color: color.white, borderColor: color.ink },
   archivedBadge: { fontSize: 10, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: space.sm },
   emptyText: { fontSize: 12.5, color: color.ink3, paddingVertical: space.md, textAlign: 'center' },
+  card: {
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: radius.card, overflow: 'hidden',
+  },
+  rowDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  participantRow: { paddingHorizontal: space.md, paddingVertical: 10 },
+  participantName: { fontSize: 13, color: color.ink },
+  fixtureRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm,
+    paddingHorizontal: space.md, paddingVertical: 10,
+  },
+  fixturePair: { flex: 1, fontSize: 12.5, color: color.ink },
+  fixtureStatus: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 11, color: color.ink2, writingDirection: 'ltr' },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  actionBtn: {
+    backgroundColor: color.court, borderRadius: radius.btn, paddingVertical: 10, paddingHorizontal: 14,
+  },
+  actionBtnText: { fontSize: 12.5, color: color.white },
 });

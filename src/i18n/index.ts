@@ -463,6 +463,10 @@ const resources = {
     registration_status_approval: 'Approval required', registration_capacity_label: 'Capacity: {n}',
     registration_waitlist_badge: 'Waitlist enabled', no_fixtures_yet: 'No fixtures yet',
     rubber_label: 'Rubber {n}',
+    participants_label: 'Participants', fixtures_label: 'Fixtures', organizer_actions_label: 'Organizer actions',
+    close_cycle_btn: 'Close cycle', advance_to_knockout_btn: 'Advance to knockout', end_ladder_cycle_btn: 'End cycle (top-N knockout)',
+    close_cycle_confirm_title: 'Close this cycle and roll boxes over?',
+    action_done_toast: 'Done', no_participants_yet: 'No participants yet',
   }},
   fa: { common: {
     chip_all: 'همه', chip_ladders: 'نردبان‌های من', chip_clubs: 'باشگاه‌های من',
@@ -892,6 +896,10 @@ const resources = {
     registration_status_approval: 'نیازمند تأیید', registration_capacity_label: 'ظرفیت: {n}',
     registration_waitlist_badge: 'لیست انتظار فعال', no_fixtures_yet: 'هنوز بازی‌ای ثبت نشده',
     rubber_label: 'بازی {n}',
+    participants_label: 'شرکت‌کنندگان', fixtures_label: 'بازی‌ها', organizer_actions_label: 'اقدامات برگزارکننده',
+    close_cycle_btn: 'پایان دوره', advance_to_knockout_btn: 'ورود به مرحله حذفی', end_ladder_cycle_btn: 'پایان چرخه (حذفی N نفر برتر)',
+    close_cycle_confirm_title: 'این دوره بسته و باکس‌ها جابه‌جا شوند؟',
+    action_done_toast: 'انجام شد', no_participants_yet: 'هنوز شرکت‌کننده‌ای نیست',
   }},
   ar: { common: {
     chip_all: 'الكل', chip_ladders: 'سلالمي', chip_clubs: 'أنديتي',
@@ -1320,6 +1328,10 @@ const resources = {
     registration_status_approval: 'يتطلب الموافقة', registration_capacity_label: 'السعة: {n}',
     registration_waitlist_badge: 'قائمة الانتظار مفعّلة', no_fixtures_yet: 'لا توجد مباريات بعد',
     rubber_label: 'المباراة {n}',
+    participants_label: 'المشاركون', fixtures_label: 'المباريات', organizer_actions_label: 'إجراءات المنظم',
+    close_cycle_btn: 'إنهاء الدورة', advance_to_knockout_btn: 'الانتقال إلى الأدوار الإقصائية', end_ladder_cycle_btn: 'إنهاء الدورة (إقصائي لأفضل N)',
+    close_cycle_confirm_title: 'إنهاء هذه الدورة وتدوير المجموعات؟',
+    action_done_toast: 'تم', no_participants_yet: 'لا يوجد مشاركون بعد',
   }},
   tr: { common: {
     chip_all: 'Tümü', chip_ladders: 'Merdivenlerim', chip_clubs: 'Kulüplerim',
@@ -1748,6 +1760,10 @@ const resources = {
     registration_status_approval: 'Onay gerekli', registration_capacity_label: 'Kapasite: {n}',
     registration_waitlist_badge: 'Bekleme listesi aktif', no_fixtures_yet: 'Henüz maç yok',
     rubber_label: 'Maç {n}',
+    participants_label: 'Katılımcılar', fixtures_label: 'Maçlar', organizer_actions_label: 'Organizatör işlemleri',
+    close_cycle_btn: 'Döngüyü kapat', advance_to_knockout_btn: 'Eleme turuna geç', end_ladder_cycle_btn: 'Döngüyü bitir (ilk N eleme)',
+    close_cycle_confirm_title: 'Bu döngü kapatılıp kutular aktarılsın mı?',
+    action_done_toast: 'Tamamlandı', no_participants_yet: 'Henüz katılımcı yok',
   }},
   de: { common: {
     chip_all: 'Alle', chip_ladders: 'Meine Ranglisten', chip_clubs: 'Meine Vereine',
@@ -2177,6 +2193,10 @@ const resources = {
     registration_status_approval: 'Freigabe erforderlich', registration_capacity_label: 'Kapazität: {n}',
     registration_waitlist_badge: 'Warteliste aktiv', no_fixtures_yet: 'Noch keine Spiele',
     rubber_label: 'Partie {n}',
+    participants_label: 'Teilnehmer', fixtures_label: 'Spiele', organizer_actions_label: 'Veranstalter-Aktionen',
+    close_cycle_btn: 'Zyklus beenden', advance_to_knockout_btn: 'Zur K.-o.-Runde übergehen', end_ladder_cycle_btn: 'Zyklus beenden (Top-N-K.-o.)',
+    close_cycle_confirm_title: 'Diesen Zyklus beenden und die Boxen verschieben?',
+    action_done_toast: 'Erledigt', no_participants_yet: 'Noch keine Teilnehmer',
   }},
 } as const;
 
