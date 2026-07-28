@@ -23,6 +23,8 @@ import { LadderRules, PoolRules } from './format-rules/resolve';
 import { TeamRules } from './format-rules/team-rules';
 import { SeedingService } from './seeding.service';
 import { StandingsService } from './standings.service';
+import { ActivityService } from '../activity/activity.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** What a Box League box Stage's `config` JSON carries beyond
  *  BoxLeagueRules itself — same zero-migration bookkeeping pattern as
@@ -67,6 +69,8 @@ export class ProgressionService {
     private readonly prisma: PrismaService,
     private readonly seeding: SeedingService,
     private readonly standings: StandingsService,
+    private readonly activity: ActivityService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -880,6 +884,29 @@ export class ProgressionService {
       data: { status: 'played' },
     });
     await this.applyStageProgression(tie.stage, tie.id, winnerEntryId!, loserEntryId!);
+
+    // Same matchResult Activity + loser-notify convention
+    // ResultsService.confirmResult uses for a normal fixture — fired once
+    // here, at the tie level, rather than per rubber (a rubber-level
+    // matchResult card would just repeat "Team A defeated Team B" with no
+    // new information every rubber; the tie decision is the newsworthy
+    // event).
+    await this.activity.create({
+      type: 'matchResult',
+      payload: { fixtureId: tie.id, winnerEntryId, loserEntryId },
+      competitionId: tie.stage.competitionId,
+    });
+    const loserEntry = await this.prisma.entry.findUniqueOrThrow({
+      where: { id: loserEntryId! },
+    });
+    for (const memberUserId of loserEntry.memberUserIds as string[]) {
+      await this.notifications.notify(
+        memberUserId,
+        'competitions',
+        'notif_match_result_confirmed',
+        { fixtureId: tie.id, winnerEntryId },
+      );
+    }
   }
 
   /**

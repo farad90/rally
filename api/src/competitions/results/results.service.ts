@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { StandingsService } from '../standings.service';
 import { ProgressionService } from '../progression.service';
 import { validateScore, SetScore } from '../engine/score-validation';
 
@@ -15,7 +14,6 @@ export interface ReporterSetScore {
   opp: number;
 }
 import { ScoringFormatConfig } from '../format-rules/scoring-format';
-import { LadderRules, PoolRules } from '../format-rules/resolve';
 import { ActivityService } from '../../activity/activity.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { TelegramCardPosterService } from '../../notifications/telegram-card-poster';
@@ -24,7 +22,10 @@ import { TelegramCardPosterService } from '../../notifications/telegram-card-pos
 export class ResultsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly standings: StandingsService,
+    // Stage 8.9 item 2 — standings/bracket dispatch now lives entirely in
+    // ProgressionService.applyStageProgression, shared with registration
+    // withdrawal's walkover path and Team's tie resolution; this service
+    // no longer touches StandingsService directly.
     private readonly progression: ProgressionService,
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
@@ -154,39 +155,24 @@ export class ResultsService {
         : fixture.entryAId!;
     const stage = fixture.stage;
 
-    if (stage.type === 'ladder') {
-      const ladderRules = stage.config as unknown as LadderRules;
-      if (ladderRules.variant === 'challengeSeries') {
-        // v2.4 §6 — Challenge Series swaps Ladder's position-swap
-        // StandingPolicy for a cumulative points table. That's exactly
-        // what recomputePoolStandings already computes (it's stage-type-
-        // agnostic — reads Fixture/StandingEntry by stageId, not by
-        // StageType), so no new engine code, just a different call.
-        await this.standings.recomputePoolStandings(stage.id, {
-          pointsPerWin: ladderRules.pointsPerWin ?? 3,
-          pointsPerLoss: ladderRules.pointsPerLoss ?? 0,
-          tiebreakerOrder: ['headToHead', 'setRatio', 'gameRatio', 'random'],
-        });
-      } else {
-        await this.standings.applyLadderMatchResult(
-          stage.id,
-          winnerEntryId,
-          loserEntryId,
-          ladderRules,
-        );
-      }
-    } else if (stage.type === 'bracket') {
-      await this.progression.advanceBracketFixture(
-        fixtureId,
-        winnerEntryId,
-        loserEntryId,
-      );
-    } else if (stage.type === 'pool') {
-      await this.standings.recomputePoolStandings(
-        stage.id,
-        stage.config as unknown as PoolRules,
-      );
+    // Stage 8.9 item 2 — a Team rubber never dispatches bracket/pool
+    // progression directly (that's the tie's job, once enough rubbers are
+    // decided); it resolves (or doesn't yet) the parent tie instead.
+    // Every other fixture keeps its prior behavior exactly, now via the
+    // shared ProgressionService.applyStageProgression (extracted stage
+    // 8.9 item 1 for registration withdrawal to reuse too — one dispatch
+    // implementation, not two).
+    if (fixture.parentFixtureId) {
+      await this.progression.maybeResolveTeamTie(fixture.parentFixtureId);
+      return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
     }
+
+    await this.progression.applyStageProgression(
+      stage,
+      fixtureId,
+      winnerEntryId,
+      loserEntryId,
+    );
 
     const matchResultActivity = await this.activity.create({
       type: 'matchResult',
