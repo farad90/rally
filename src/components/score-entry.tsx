@@ -30,25 +30,35 @@ interface SetInput { you: string; opp: string; }
 const DEFAULT_MAX_SETS = 5;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0'] as const;
 
-/** Presentational-only label from the scoring preset — never used for
- *  validation (that stays server-side). Sport-keyed data, not a branch,
- *  per CLAUDE.md's "sport is configuration, never code" rule. */
-export function scoringHintFor(config?: ScoringFormatConfig | null, t?: (key: string, opts?: Record<string, unknown>) => string): string | undefined {
-  if (!config || !t) return undefined;
-  if (config.sport === 'tennis') {
-    return config.preset === 'proSet'
+type Trans = (key: string, opts?: Record<string, unknown>) => string;
+
+// Sport-keyed data table, not an if/switch on `config.sport` — matches
+// api/src/competitions/format-rules/scoring-format.ts's own
+// RESOLVE_SCORING_RULES pattern (CLAUDE.md's "sport is configuration,
+// never code" hard rule applies to consumers too, not just the one
+// resolution point). Adding sport #4 costs one entry here, nothing else.
+const SCORING_HINT_BUILDERS: {
+  [S in ScoringFormatConfig['sport']]: (
+    config: Extract<ScoringFormatConfig, { sport: S }>,
+    t: Trans,
+  ) => string;
+} = {
+  tennis: (config, t) =>
+    config.preset === 'proSet'
       ? t('scoring_hint_pro_set')
       : config.preset === 'bestOf3MatchTiebreak'
         ? t('scoring_hint_best_of_3_mtb')
-        : t('scoring_hint_best_of_3');
-  }
-  if (config.sport === 'padel') {
-    return config.goldenPoint ? t('scoring_hint_golden_point') : t('scoring_hint_best_of_3');
-  }
-  if (config.sport === 'pickleball') {
-    return t('scoring_hint_points_to', { n: config.pointsToWin });
-  }
-  return undefined;
+        : t('scoring_hint_best_of_3'),
+  padel: (config, t) => (config.goldenPoint ? t('scoring_hint_golden_point') : t('scoring_hint_best_of_3')),
+  pickleball: (config, t) => t('scoring_hint_points_to', { n: config.pointsToWin }),
+};
+
+/** Presentational-only label from the scoring preset — never used for
+ *  validation (that stays server-side). */
+export function scoringHintFor(config?: ScoringFormatConfig | null, t?: Trans): string | undefined {
+  if (!config || !t) return undefined;
+  const build = SCORING_HINT_BUILDERS[config.sport] as (config: ScoringFormatConfig, t: Trans) => string;
+  return build(config, t);
 }
 
 export function ScoreEntryForm({

@@ -280,4 +280,82 @@ describe('Reporting (e2e)', () => {
       expect(round2SlotsWithTeamA).toHaveLength(1);
     });
   });
+
+  // The 8.9 verification gate calls for "at least one progression-trigger
+  // test per family that didn't already have one" — Stage 8.7's own
+  // League/Custom e2e coverage (competitions.e2e-spec.ts) only asserted
+  // seeding shape, never that a confirmed result actually reaches
+  // StandingsService.recomputePoolStandings through the real endpoint.
+  describe('League — confirmed result updates standings', () => {
+    it('confirming a result recomputes points/rank on the League pool stage', async () => {
+      const organizer = (await makePlayers(1, 'RptLgOrg'))[0];
+      const players = await makePlayers(2, 'RptLg');
+      const competition = await createCompetition(organizer.token, {
+        sportId: 'tennis',
+        name: 'E2E League Reporting',
+        formatType: 'league',
+        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+      });
+      const fixture = competition.stages[0].fixtures[0];
+
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/confirm`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .expect(201);
+
+      const after = await getCompetition(competition.id);
+      const winnerId = fixture.entryAId; // players[0] reported as themselves
+      const winnerStanding = after.stages[0].standingEntries.find(
+        (s: { entryId: string }) => s.entryId === winnerId,
+      );
+      expect(winnerStanding.record.wins).toBe(1);
+      expect(winnerStanding.points).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Custom — confirmed result on stage[0] updates its standings', () => {
+    it('a confirmed result on the seeded stages[0] recomputes that pool stage’s standings', async () => {
+      const organizer = (await makePlayers(1, 'RptCuOrg'))[0];
+      const players = await makePlayers(2, 'RptCu');
+      const competition = await createCompetition(organizer.token, {
+        sportId: 'tennis',
+        name: 'E2E Custom Reporting',
+        formatType: 'custom',
+        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        stages: [
+          { type: 'pool', config: { variant: 'roundRobin' } },
+          { type: 'bracket', config: {}, fromCondition: { type: 'top-n-exit', n: 1 } },
+        ],
+      });
+      const poolStage = competition.stages[0];
+      const fixture = poolStage.fixtures[0];
+
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .send({ sets: [{ you: 6, opp: 1 }, { you: 6, opp: 2 }] })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/confirm`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .expect(201);
+
+      const after = await getCompetition(competition.id);
+      const resolvedPool = after.stages.find((s: { id: string }) => s.id === poolStage.id);
+      const winnerStanding = resolvedPool.standingEntries.find(
+        (s: { entryId: string }) => s.entryId === fixture.entryAId,
+      );
+      expect(winnerStanding.record.wins).toBe(1);
+      // stages[1] (the placeholder bracket) is untouched by this —
+      // populating it is the organizer-triggered advance step, not
+      // implicit on a single confirmed result.
+      const bracketStage = after.stages.find((s: { id: string }) => s.id !== poolStage.id);
+      expect(bracketStage.entries).toHaveLength(0);
+    });
+  });
 });
