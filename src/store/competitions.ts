@@ -40,6 +40,11 @@ interface CompetitionsState {
   approveRegistration: (competitionId: string, entryId: string) => Promise<void>;
   declineRegistration: (competitionId: string, entryId: string) => Promise<void>;
   inviteToCompetition: (competitionId: string, userId: string) => Promise<void>;
+  // Stage 8.9 item 2 — non-ladder score reporting. The generic
+  // POST /fixtures/:id/result[/confirm|/dispute] endpoints already
+  // existed (Stage 7, used by the ladder chat flow) — these are simply
+  // the first non-chat call sites for them.
+  submitFixtureResult: (fixtureId: string, sets: { you: number; opp: number }[]) => Promise<void>;
 }
 
 export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
@@ -124,5 +129,9 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
   },
   inviteToCompetition: async (competitionId, userId) => {
     await apiFetch(`/competitions/${competitionId}/registration/invite`, { method: 'POST', body: { userId } });
+  },
+
+  submitFixtureResult: async (fixtureId, sets) => {
+    await apiFetch(`/fixtures/${fixtureId}/result`, { method: 'POST', body: { sets } });
   },
 }));

@@ -206,6 +206,7 @@ export interface Competition {
   formatType: FormatType;
   createdByUserId: string;
   registrationConfig?: RegistrationConfig;
+  scoringFormatConfig?: ScoringFormatConfig;
   createdAt: string;
   updatedAt: string;
   stages: Stage[];

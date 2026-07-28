@@ -510,21 +510,42 @@ function ParticipantsSection({ competition }: { competition: Competition }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Fixtures — stage 8.8 B2. Read-only: the only score-reporting surface */
-/* in the app today is chat-driven (src/store/chat.ts's postScore, tied */
-/* to a conversation), which doesn't exist for bracket/pool/team/box    */
-/* fixtures — building a new reporting UI is out of this stage's "adapt */
-/* existing data" scope (documented gap, not silently dropped).         */
+/* Fixtures — stage 8.8 B2 read-only display, now (stage 8.9 item 2) the */
+/* real reporting surface: the only score-reporting UI in the app was    */
+/* chat-driven (src/store/chat.ts's postScore, tied to a conversation),  */
+/* which never existed for bracket/pool/team/box fixtures. Reuses the    */
+/* exact same generic POST /fixtures/:id/result[/confirm|/dispute]       */
+/* endpoints the chat flow already calls — one reporting surface for     */
+/* every format family, including Team's rubbers (listed here as their   */
+/* own rows, same as any other fixture, rather than a second bespoke     */
+/* reporting UI inside TieSheetView).                                    */
 /* ------------------------------------------------------------------ */
-function FixturesSection({ competition }: { competition: Competition }) {
+function FixturesSection({
+  competition,
+  viewerUserId,
+  onChanged,
+}: {
+  competition: Competition;
+  viewerUserId?: string;
+  onChanged: () => void;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const entries = allEntries(competition);
   const fixtures = competition.stages
     .flatMap((s) => s.fixtures)
     .filter((fx) => fx.entryAId && fx.entryBId)
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   if (fixtures.length === 0) return null;
+
+  const isParticipant = (fx: Fixture) => {
+    if (!viewerUserId) return false;
+    const a = entries.find((e) => e.id === fx.entryAId);
+    const b = entries.find((e) => e.id === fx.entryBId);
+    return (a?.memberUserIds ?? []).includes(viewerUserId) || (b?.memberUserIds ?? []).includes(viewerUserId);
+  };
+
   return (
     <View style={{ marginTop: space.lg }}>
       <Text style={[dv.sectionTitle, { fontFamily: f.bodyBold }]}>{t('fixtures_label')}</Text>
@@ -541,12 +562,25 @@ function FixturesSection({ competition }: { competition: Competition }) {
                 : fx.scheduledAt
                   ? fmtDate(new Date(fx.scheduledAt), { day: '2-digit', month: 'short' })
                   : '—';
+          const canReport = !fx.result && fx.status !== 'walkover' && fx.status !== 'voided' && isParticipant(fx);
           return (
             <View key={fx.id} style={[dv.fixtureRow, i > 0 && dv.rowDivider]}>
               <Text numberOfLines={1} style={[dv.fixturePair, { fontFamily: f.body }]}>
                 {aName} <Text style={{ color: color.ink3 }}>{t('vs')}</Text> {bName}
               </Text>
-              <Text style={dv.fixtureStatus}>{statusText}</Text>
+              {canReport ? (
+                <Pressable
+                  style={dv.smallBtn}
+                  onPress={() => router.push({
+                    pathname: '/competition/report-result',
+                    params: { competitionId: competition.id, fixtureId: fx.id },
+                  })}
+                >
+                  <Text style={dv.smallBtnText}>{t('report_result_btn')}</Text>
+                </Pressable>
+              ) : (
+                <Text style={dv.fixtureStatus}>{statusText}</Text>
+              )}
             </View>
           );
         })}
@@ -931,7 +965,7 @@ export default function CompetitionDetail() {
       )}
       {isOrganizer ? <OrganizerActions competition={competition} onChanged={refresh} /> : null}
       <ParticipantsSection competition={competition} />
-      <FixturesSection competition={competition} />
+      <FixturesSection competition={competition} viewerUserId={viewerUserId} onChanged={refresh} />
     </Screen>
   );
 }

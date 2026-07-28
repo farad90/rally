@@ -1,0 +1,170 @@
+/**
+ * Shared score-entry form — stage 8.9. Extracted out of
+ * app/match/report-score.tsx's inline keypad (the ladder chat flow's
+ * report-result screen, the one reference implementation this stage was
+ * told to extract shared pieces from rather than rewrite) so the new
+ * non-chat Fixtures-list reporting surface (app/competition/report-
+ * result.tsx) can reuse the exact same UI instead of a second
+ * implementation. `report-score.tsx` now renders this component with no
+ * behavior change of its own.
+ *
+ * `scoringHint` is presentational only — a short label derived from the
+ * competition's `scoringFormatConfig` (set-model vs. points-to-N) shown
+ * above the keypad so the organizer/player has a clue what's expected.
+ * Authoritative validation stays entirely server-side
+ * (`api/src/competitions/engine/score-validation.ts`'s `validateScore`,
+ * unchanged) — this hint never blocks or reshapes submission, it's purely
+ * a label.
+ */
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { Feather } from '@expo/vector-icons';
+import { Btn, useFonts2 } from './ui';
+import { color, radius, space } from '@/theme/tokens';
+import { ScoringFormatConfig } from '@/api/types';
+
+type Side = 'you' | 'opp';
+interface SetInput { you: string; opp: string; }
+
+const DEFAULT_MAX_SETS = 5;
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0'] as const;
+
+/** Presentational-only label from the scoring preset — never used for
+ *  validation (that stays server-side). Sport-keyed data, not a branch,
+ *  per CLAUDE.md's "sport is configuration, never code" rule. */
+export function scoringHintFor(config?: ScoringFormatConfig | null, t?: (key: string, opts?: Record<string, unknown>) => string): string | undefined {
+  if (!config || !t) return undefined;
+  if (config.sport === 'tennis') {
+    return config.preset === 'proSet'
+      ? t('scoring_hint_pro_set')
+      : config.preset === 'bestOf3MatchTiebreak'
+        ? t('scoring_hint_best_of_3_mtb')
+        : t('scoring_hint_best_of_3');
+  }
+  if (config.sport === 'padel') {
+    return config.goldenPoint ? t('scoring_hint_golden_point') : t('scoring_hint_best_of_3');
+  }
+  if (config.sport === 'pickleball') {
+    return t('scoring_hint_points_to', { n: config.pointsToWin });
+  }
+  return undefined;
+}
+
+export function ScoreEntryForm({
+  youLabel,
+  oppLabel,
+  maxSets = DEFAULT_MAX_SETS,
+  scoringHint,
+  submitLabel,
+  onSubmit,
+}: {
+  youLabel: string;
+  oppLabel: string;
+  maxSets?: number;
+  scoringHint?: string;
+  submitLabel: string;
+  onSubmit: (sets: { you: number; opp: number }[]) => void | Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [sets, setSets] = useState<SetInput[]>([{ you: '', opp: '' }]);
+  const [active, setActive] = useState<{ i: number; side: Side }>({ i: 0, side: 'you' });
+
+  const onKey = (key: (typeof KEYS)[number]) => {
+    setSets((prev) => prev.map((s, i) => {
+      if (i !== active.i) return s;
+      const cur = s[active.side];
+      if (key === 'back') return { ...s, [active.side]: cur.slice(0, -1) };
+      if (cur.length >= 2) return s;
+      return { ...s, [active.side]: cur + key };
+    }));
+  };
+
+  const addSet = () => {
+    if (sets.length >= maxSets) return;
+    setSets((prev) => [...prev, { you: '', opp: '' }]);
+    setActive({ i: sets.length, side: 'you' });
+  };
+
+  const canSubmit = sets.some((s) => s.you !== '' && s.opp !== '');
+
+  const handleSubmit = () => {
+    const parsed = sets
+      .filter((s) => s.you !== '' && s.opp !== '')
+      .map((s) => ({ you: parseInt(s.you, 10), opp: parseInt(s.opp, 10) }));
+    if (parsed.length === 0) return;
+    onSubmit(parsed);
+  };
+
+  return (
+    <View>
+      <ScrollView contentContainerStyle={{ paddingBottom: space.md }}>
+        <View style={se.header}>
+          <Text style={[se.headerLabel, { fontFamily: f.bodyMed }]}>{youLabel}</Text>
+          <Text style={[se.headerLabel, { fontFamily: f.bodyMed }]}>{oppLabel}</Text>
+        </View>
+        {scoringHint ? <Text style={se.hint}>{scoringHint}</Text> : null}
+        {sets.map((set, i) => (
+          <View key={i} style={se.setRow}>
+            <Pressable
+              style={[se.scoreBox, active.i === i && active.side === 'you' && se.scoreBoxOn]}
+              onPress={() => setActive({ i, side: 'you' })}
+            >
+              <Text style={se.scoreText}>{set.you || '–'}</Text>
+            </Pressable>
+            <Text style={[se.setLabel, { fontFamily: f.bodyMed }]}>{t('set_no', { n: i + 1 })}</Text>
+            <Pressable
+              style={[se.scoreBox, active.i === i && active.side === 'opp' && se.scoreBoxOn]}
+              onPress={() => setActive({ i, side: 'opp' })}
+            >
+              <Text style={se.scoreText}>{set.opp || '–'}</Text>
+            </Pressable>
+          </View>
+        ))}
+        {sets.length < maxSets ? (
+          <Pressable style={se.addSet} onPress={addSet}>
+            <Feather name="plus" size={14} color={color.court} />
+            <Text style={[se.addSetText, { fontFamily: f.bodyBold }]}>{t('add_set')}</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+
+      <View style={se.keypad}>
+        {KEYS.map((k) => (
+          <Pressable key={k} style={se.key} onPress={() => onKey(k)}>
+            {k === 'back' ? (
+              <Feather name="delete" size={18} color={color.ink} />
+            ) : (
+              <Text style={se.keyText}>{k}</Text>
+            )}
+          </Pressable>
+        ))}
+      </View>
+
+      <Btn label={submitLabel} kind={canSubmit ? 'court' : 'ghost'} onPress={handleSubmit} />
+    </View>
+  );
+}
+
+const se = StyleSheet.create({
+  header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.sm, marginBottom: space.sm },
+  headerLabel: { fontSize: 12, color: color.ink2 },
+  hint: { fontSize: 11, color: color.ink3, paddingHorizontal: space.sm, marginBottom: space.sm },
+  setRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
+  scoreBox: {
+    width: 72, height: 52, borderRadius: radius.module, backgroundColor: color.card,
+    borderWidth: 1.5, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
+  },
+  scoreBoxOn: { borderColor: color.court, backgroundColor: color.courtSoft },
+  scoreText: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 22, color: color.ink, writingDirection: 'ltr' },
+  setLabel: { fontSize: 11.5, color: color.ink3, textTransform: 'uppercase' },
+  addSet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.sm },
+  addSetText: { fontSize: 13, color: color.court },
+  keypad: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
+  key: {
+    width: '31%', height: 48, borderRadius: radius.btn, backgroundColor: color.card,
+    borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
+  },
+  keyText: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 18, color: color.ink },
+});
