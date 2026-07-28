@@ -197,6 +197,7 @@ const resources = {
     /* ---- auth: identifier + otp (stage 6) ---- */
     identifier_email_label: 'Email address',
     identifier_email_placeholder: 'you@example.com',
+    date_format_placeholder: 'YYYY-MM-DD',
     identifier_mobile_label: 'Mobile number',
     identifier_mobile_placeholder: '+1 555 000 0000',
     identifier_continue: 'Continue',
@@ -321,6 +322,7 @@ const resources = {
     sport_label: 'Sport', entries_label: 'Entries',
     entries_hint: 'No player directory yet — you’re entry #1; add others by pasting their user id.',
     entries_add_placeholder: 'Paste a user id', create_competition_btn: 'Create competition',
+    creating_ellipsis: '…',
     entries_solo_confirm_title: 'Create with just you?',
     entries_solo_confirm_body: 'No one else is entered yet — you can still create it and add real players once there’s a way to find them.',
     /* ---- stage 8.7: competition creation flow ---- */
@@ -612,6 +614,7 @@ const resources = {
     /* ---- auth: identifier + otp (stage 6) ---- */
     identifier_email_label: 'آدرس ایمیل',
     identifier_email_placeholder: 'you@example.com',
+    date_format_placeholder: 'YYYY-MM-DD',
     identifier_mobile_label: 'شماره موبایل',
     identifier_mobile_placeholder: '+98 912 000 0000',
     identifier_continue: 'ادامه',
@@ -736,6 +739,7 @@ const resources = {
     sport_label: 'رشته ورزشی', entries_label: 'شرکت‌کننده‌ها',
     entries_hint: 'هنوز دایرکتوری بازیکنی وجود ندارد — تو شرکت‌کننده شماره ۱ هستی؛ بقیه را با آی‌دی کاربری‌شان اضافه کن.',
     entries_add_placeholder: 'آی‌دی کاربری را وارد کن', create_competition_btn: 'ساخت مسابقه',
+    creating_ellipsis: '…',
     entries_solo_confirm_title: 'فقط با خودت ساخته شود؟',
     entries_solo_confirm_body: 'هنوز کس دیگری ثبت‌نام نکرده — می‌توانی الان بسازی و وقتی راهی برای پیدا کردن بازیکن‌ها بود، آن‌ها را اضافه کنی.',
     /* ---- stage 8.7: competition creation flow ---- */
@@ -1027,6 +1031,7 @@ const resources = {
     /* ---- auth: identifier + otp (stage 6) ---- */
     identifier_email_label: 'البريد الإلكتروني',
     identifier_email_placeholder: 'you@example.com',
+    date_format_placeholder: 'YYYY-MM-DD',
     identifier_mobile_label: 'رقم الجوال',
     identifier_mobile_placeholder: '+971 50 000 0000',
     identifier_continue: 'متابعة',
@@ -1150,6 +1155,7 @@ const resources = {
     sport_label: 'الرياضة', entries_label: 'المشاركون',
     entries_hint: 'لا يوجد دليل لاعبين بعد — أنت المشارك الأول؛ أضف الآخرين بلصق معرّف المستخدم الخاص بهم.',
     entries_add_placeholder: 'الصق معرّف المستخدم', create_competition_btn: 'إنشاء المسابقة',
+    creating_ellipsis: '…',
     entries_solo_confirm_title: 'الإنشاء بك وحدك؟',
     entries_solo_confirm_body: 'لم ينضم أحد آخر بعد — يمكنك إنشاؤها الآن وإضافة لاعبين حقيقيين لاحقًا عندما تتوفر طريقة للعثور عليهم.',
     /* ---- stage 8.7: competition creation flow ---- */
@@ -1441,6 +1447,7 @@ const resources = {
     /* ---- auth: identifier + otp (stage 6) ---- */
     identifier_email_label: 'E-posta adresi',
     identifier_email_placeholder: 'sen@ornek.com',
+    date_format_placeholder: 'YYYY-MM-DD',
     identifier_mobile_label: 'Telefon numarası',
     identifier_mobile_placeholder: '+90 500 000 0000',
     identifier_continue: 'Devam et',
@@ -1564,6 +1571,7 @@ const resources = {
     sport_label: 'Spor', entries_label: 'Katılımcılar',
     entries_hint: 'Henüz oyuncu dizini yok — 1. katılımcı sensin; diğerlerini kullanıcı kimliklerini yapıştırarak ekle.',
     entries_add_placeholder: 'Kullanıcı kimliğini yapıştır', create_competition_btn: 'Müsabaka oluştur',
+    creating_ellipsis: '…',
     entries_solo_confirm_title: 'Sadece seninle mi oluşturulsun?',
     entries_solo_confirm_body: 'Henüz başka kimse katılmadı — yine de oluşturabilir, oyuncuları bulmanın bir yolu olduğunda gerçek oyuncular ekleyebilirsin.',
     /* ---- stage 8.7: competition creation flow ---- */
@@ -1855,6 +1863,7 @@ const resources = {
     /* ---- auth: identifier + otp (stage 6) ---- */
     identifier_email_label: 'E-Mail-Adresse',
     identifier_email_placeholder: 'du@beispiel.de',
+    date_format_placeholder: 'YYYY-MM-DD',
     identifier_mobile_label: 'Mobilnummer',
     identifier_mobile_placeholder: '+49 151 00000000',
     identifier_continue: 'Weiter',
@@ -1979,6 +1988,7 @@ const resources = {
     sport_label: 'Sportart', entries_label: 'Teilnehmer',
     entries_hint: 'Noch kein Spielerverzeichnis — du bist Teilnehmer 1; weitere fügst du über ihre Nutzer-ID hinzu.',
     entries_add_placeholder: 'Nutzer-ID einfügen', create_competition_btn: 'Wettbewerb erstellen',
+    creating_ellipsis: '…',
     entries_solo_confirm_title: 'Nur mit dir erstellen?',
     entries_solo_confirm_body: 'Noch niemand sonst ist eingetragen — du kannst trotzdem erstellen und echte Spieler hinzufügen, sobald es eine Möglichkeit gibt, sie zu finden.',
     /* ---- stage 8.7: competition creation flow ---- */

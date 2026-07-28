@@ -54,34 +54,34 @@ any test suite did (a bracket bye-assignment bug, and the
 entryA/entryB-vs-reporter-relative score contract gap) — both fixed and
 then covered by regression tests.
 
-## Format coverage (of the 18-format catalog, v2 §2.2)
+## Format coverage (of the 18-format catalog, v2 §2.2) — updated Stage 8.7
 
 | Format | Status |
 |---|---|
-| Ladder | **Fully built** — the whole v2.3 §2 rules engine, thoroughly tested (this was the explicit priority) |
+| Ladder | **Fully built** — the whole v2.3 §2 rules engine, thoroughly tested |
 | Single Elimination | **Fully built** — seeding, byes, round advancement, champion |
 | Round Robin | **Fully built** |
 | Group Stage + Knockout | **Fully built** — pool + bracket composition, snake-seeded groups |
-| Double Elimination | Config shape exists (`bracketResetOnFinal`); loser-bracket routing **not engine-wired** |
-| Compass Draw | Config shape exists (`compassDirections`); **not engine-wired** |
-| Consolation Draw | Config shape exists (`consolationEntryRounds`); **not engine-wired** |
-| Feed-in Draw | Config shape exists (`feedInRounds`); **not engine-wired** |
-| Swiss | Config shape exists (typed in `PoolRules`); **not engine-wired** |
-| League | Not built — reuses Round Robin's fields per the doc, needs season-scheduling logic |
-| Box League | Not built — reuses Round Robin's fields per the doc, needs box-cycle logic |
-| Team Competition | Not built — needs the `rubbers`/tie-decision engine logic |
-| Mini Tournament | Not built — is a Single-Elim/Round-Robin preset per the doc, trivial once prioritized |
-| Challenge Series | Not built — is Ladder's rules minus `resultUpdateMode` plus points, per the doc |
-| Custom | Not built — no fixed rules form by design; needs the stage-composition UI's backend counterpart |
+| League | **Built (Stage 8.7)** — `seedLeague()`, a `pool` Stage under the hood; season-scheduling fields are stored but no auto-schedule generator runs yet (`autoGenerateSchedule` is accepted, not acted on) |
+| Box League | **Built (Stage 8.7)** — `seedBoxLeague()` splits entries into rating-banded `pool` Stages, one per box, for the current cycle; cross-cycle promote/relegate rollover is a documented fast-follow, not built (no automatic or organizer-triggered "advance cycle" endpoint exists yet) |
+| Team Competition | **Built (Stage 8.7)** — `seedTeam()`; ties paced by a `bracket` or `pool` Stage (organizer's `structureType` choice), each real tie gets nested rubber `Fixture`s via `parentFixtureId`. Rubbers for bracket rounds beyond the first are not created until that round's ties resolve (a documented fast-follow, same shape as the existing bracket-advance boundary below) |
+| Challenge Series | **Built (Stage 8.7)** — a `LadderRules.variant: 'challengeSeries'`, not a separate FormatType; swaps position-swap for a cumulative points StandingPolicy (reuses `recomputePoolStandings`, no new engine code) |
+| Mini Tournament | **Built (Stage 8.7)** — a pure preset (organizer's choice of Single-Elim `bracket` or `roundRobin` `pool`, no new fields), same engine as those two |
+| Custom | **Built (Stage 8.7)** — `CompetitionsService.createCustom()`: `stages[0]` is seeded for real via the existing per-type seeding functions; `stages[1..]` are placeholder Stages + a `ProgressionRule` linking them, populated once the prior stage's condition is met (organizer-triggered advance — the same pattern Group+Knockout already used for its knockout phase, now generalized) |
+| Double Elimination | Config shape exists (`bracketResetOnFinal`) and is now **creatable via the UI (Stage 8.7)**, but loser-bracket routing is **still not engine-wired** — `seedBracket()` doesn't branch on `variant` at all beyond `groupKnockout`, so a "Double Elimination" competition currently seeds and plays out as a plain single-elimination bracket. This predates Stage 8.7 (already documented here); Stage 8.7's brief scoped only the shared creation form for the Bracket family, not new bracket engine logic — so this gap is now UI-reachable where it was previously blocked by a disabled tile |
+| Compass Draw | Same as Double Elimination — config shape (`compassDirections`) creatable via the UI, routing **not engine-wired** |
+| Consolation Draw | Same as Double Elimination — config shape (`consolationEntryRounds`) creatable via the UI, routing **not engine-wired** |
+| Feed-in Draw | Same as Double Elimination — config shape (`feedInRounds`) creatable via the UI, routing **not engine-wired** |
+| Swiss | Config shape exists (`PoolRules` variant `swiss`) and is creatable via the UI (Stage 8.7); pairing still falls back to the same all-pairs Round Robin draw as `roundRobin` (no per-round adaptive pairing) and the Buchholz tiebreaker is a stub — both predate Stage 8.7 |
 
-`resolveFormatRulesConfig()` rejects `formatType: swiss`/`team` (and any
-other un-wired format) with a clear 400, rather than silently mis-seeding
-them — a real guard, not a documentation-only boundary. Bringing the
-remaining 11 formats up is a scoped, incremental task per format: the
-config shapes and validation are largely ready (`api/src/competitions/
-format-rules/`); each needs its own seeding logic
-(`api/src/competitions/seeding.service.ts`) and, where relevant, its own
-progression logic (`progression.service.ts`).
+`resolveFormatRulesConfig()` now covers all nine format families (League/
+Box/Team added Stage 8.7; `custom` is handled separately by
+`CompetitionsService.createCustom()`, never reaching this function). The
+remaining gap is exclusively the four Bracket sub-variants' routing logic
+and Swiss's adaptive pairing/Buchholz — pure engine work, no schema or
+creation-flow changes needed; tracked as a fast-follow, not a Stage 8.7
+regression (the config/UI was always going to ship ahead of that engine
+work per the stage brief's own scope guard).
 
 ## Stage 8 resolved every stub below
 
@@ -239,3 +239,60 @@ remediation plan (`VERIFICATION-REPORT.md`):
   `matchTiebreakDecider`, `pointsToWin`, `winBy2`) both consumers actually
   need — adding a fourth sport is one new table entry, not a branch
   anywhere else. Behavior is unchanged; only the dispatch mechanism moved.
+
+## Stage 8.7 additions — League/Box/Team/Custom/Challenge Series schema + engine, `GET /me/communities-managed`
+
+- **`FormatType` enum**: `league`, `box`, `custom` added (`team` and
+  `swiss` already existed; `swiss` as a top-level formatType stays
+  unused/vestigial — Swiss is `{ formatType: 'pool', variant: 'swiss' }`,
+  per `resolve.ts`).
+- **New format-rules files**, each with a `default*Rules()` preset
+  matching v2.4's field tables exactly: `league-rules.ts`,
+  `box-league-rules.ts`, `team-rules.ts` (`rubbers` default resolved from
+  `SportConfig.entryShapes.team`, a data table added to `prisma/seed.ts`
+  per sport — padel is all-doubles, tennis/pickleball are 2 singles + 1
+  doubles — never a sport conditional). `ladder-rules.ts` gained an
+  optional `variant?: 'standard' | 'challengeSeries'` +
+  `pointsPerWin`/`pointsPerLoss`.
+- **`seeding.service.ts`**: `seedLeague()`/`seedBoxLeague()`/`seedTeam()`.
+  Box League seeds one `pool` Stage per rating-banded box (via the
+  existing `assignGroups()` snake-draft helper); Team seeds ties via
+  either the existing bracket or round-robin pairing logic depending on
+  `structureType`, then creates nested rubber `Fixture`s
+  (`parentFixtureId`) per real (non-bye) tie — the schema's self-
+  referential Fixture nesting, unused since Stage 7, used for the first
+  time.
+- **`competitions.service.ts`**: `createCustom()` — a parallel path to
+  `create()` for `formatType: 'custom'`. Seeds `stages[0]` for real via
+  the existing per-type seeding dispatch; `stages[1..]` are created as
+  placeholder Stage rows + a `ProgressionRule` linking them to the
+  previous stage, using the organizer-supplied `fromCondition`
+  (`top-n-exit`/`winner-advances`) — generalizes the pattern
+  `ProgressionService`'s `endLadderCycleWithTopNKnockout`/
+  `advancePoolToKnockout` already used for Ladder's end-of-cycle and
+  Group+Knockout's knockout phase, rather than inventing a new one.
+- **`results.service.ts`**: one new branch — `stage.type === 'ladder' &&
+  ladderRules.variant === 'challengeSeries'` calls
+  `standings.recomputePoolStandings()` (already stage-type-agnostic)
+  instead of `applyLadderMatchResult()`'s position-swap. No changes to
+  the existing swap/cascade path.
+- **`GET /me/communities-managed`** (`MeAggregatesService.
+  getMyManagedCommunities()`) — communities where the caller has an
+  active `manager` Membership. Backs the frontend creation flow's entry
+  gate (Stage 8.7 frontend: only an active community manager can reach
+  the format picker).
+- **Migration** `20260727200932_format_types_league_box_team_custom` —
+  the `FormatType` enum addition; no other schema changes (every other
+  Stage 8.7 field lives in the existing `formatRulesConfig`/
+  `scoringFormatConfig` JSON columns).
+- Tests: 5 new e2e cases in `competitions.e2e-spec.ts` (League, Box
+  League, Team incl. rubber-count assertions, Challenge Series' points
+  StandingPolicy, Custom's stages[0]-only creation) — 89/89 unit + 81/81
+  e2e (76 baseline + 5 new).
+- **Known, unchanged gaps** (pre-existing, not touched this stage): the
+  four Bracket sub-variants' routing logic (double-elim loser bracket,
+  compass/consolation/feed-in routing) and Swiss's adaptive pairing +
+  Buchholz tiebreaker remain stubs — see the Format coverage table
+  above. Box League's cross-cycle promote/relegate rollover and League's
+  `autoGenerateSchedule` are accepted config with no engine behavior yet
+  (documented fast-follows, same pattern as the above).

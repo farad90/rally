@@ -306,7 +306,7 @@ export default function NewCompetition() {
           </>
         ) : null}
 
-        <TextField label={t('start_date_label')} value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" />
+        <TextField label={t('start_date_label')} value={startDate} onChangeText={setStartDate} placeholder={t('date_format_placeholder')} />
         <TextField label={t('venue_label')} value={venue} onChangeText={setVenue} placeholder={t('venue_placeholder')} />
 
         <Text style={st.sectionLabel}>{t('entries_label')}</Text>
@@ -452,7 +452,7 @@ export default function NewCompetition() {
 
       {error ? <Text style={st.errorText}>{error}</Text> : null}
       <View style={{ marginTop: space.lg }}>
-        <Btn label={submitting ? '…' : t('create_competition_btn')} kind={!submitting ? 'court' : 'ghost'} onPress={onCreate} />
+        <Btn label={submitting ? t('creating_ellipsis') : t('create_competition_btn')} kind={!submitting ? 'court' : 'ghost'} onPress={onCreate} />
       </View>
     </Screen>
   );

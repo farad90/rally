@@ -511,8 +511,8 @@ export function LeagueRulesForm({ value, onChange }: { value: Record<string, unk
         <WalkoverFields value={value} onChange={onChange} />
       </RulesSection>
       <RulesSection title={t('charter_field_season_start')}>
-        <TextField label={t('charter_field_season_start')} value={(value.seasonStartDate as string) ?? ''} onChangeText={(seasonStartDate) => onChange({ seasonStartDate })} placeholder="YYYY-MM-DD" />
-        <TextField label={t('charter_field_season_end')} value={(value.seasonEndDate as string) ?? ''} onChangeText={(seasonEndDate) => onChange({ seasonEndDate })} placeholder="YYYY-MM-DD" />
+        <TextField label={t('charter_field_season_start')} value={(value.seasonStartDate as string) ?? ''} onChangeText={(seasonStartDate) => onChange({ seasonStartDate })} placeholder={t('date_format_placeholder')} />
+        <TextField label={t('charter_field_season_end')} value={(value.seasonEndDate as string) ?? ''} onChangeText={(seasonEndDate) => onChange({ seasonEndDate })} placeholder={t('date_format_placeholder')} />
         <NumberRow label={t('charter_field_matchdays_per_week')} value={(value.matchdaysPerWeek as number) ?? 1} onChange={(matchdaysPerWeek) => onChange({ matchdaysPerWeek })} />
         <ToggleRow label={t('charter_field_auto_generate_schedule')} value={value.autoGenerateSchedule !== false} onChange={(autoGenerateSchedule) => onChange({ autoGenerateSchedule })} />
       </RulesSection>

@@ -64,6 +64,34 @@ replaced with the authenticated user's real id in the Stage 7.5 wiring
 pass — `chat.ts`/`explore.tsx` use the real session id throughout. See
 `AUTH-DONE.md` for the current auth surface.
 
+## Stage 8.7 (Competition Creation Completion) — done 2026-07-28
+
+Replaces the Stage 7.5 defaults-only creation screen. [app/competition/new.tsx](app/competition/new.tsx)
+is now a 5-step wizard: format tile picker (all 15 tiles / 9 families,
+grouped, all real) → basics (name/sport/community/dates/entries — the
+entry point is role-gated: only shown once `GET /me/communities-managed`
+returns at least one community, since every competition here belongs to
+one) → rules (one form per family) → registration (open/invite/approval,
+capacity, waitlist) → review (changed-from-defaults diff, everything else
+collapsed). One new domain file, [src/components/competition-forms.tsx](src/components/competition-forms.tsx),
+holds every family's rule form plus the shared field primitives
+(`SelectRow`/`NumberRow`/`ToggleRow`/`MultiSelectRow`) and per-format
+default mirrors (must stay in sync with `api/src/competitions/format-rules/*.ts`
+if the backend's field tables ever change). Ladder/Bracket/Pool field
+labels intentionally reuse the charter document's existing
+`charter_field_*`/`charter_val_*` i18n keys (`src/components/charter.tsx`)
+rather than a parallel set — one source of truth for that terminology.
+League/Box League/Team/Custom's fields are new keys, added to all five
+locales in the same commit per the CLAUDE.md i18n rule.
+
+**Deviation Stage 9 must account for:** no competition-detail viewer was
+built for any format besides Ladder (the "No competition-detail route"
+deviation above still stands — `BracketView`/`TableView`/`RoundListView`/
+`TieSheetView` from v2 §2.4 remain unbuilt). Stage 8.7 only had to prove
+each format *creates* correctly (confirmed live for all 9 families); an
+organizer's non-ladder competitions are list-only after creation until a
+future stage builds those renderers.
+
 ## For Stage 7 (backend)
 
 - `PartnerRequest`, `CoachProfile`, `ClubSummary`, `EventSummary`, `VenueSummary`
