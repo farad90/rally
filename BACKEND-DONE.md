@@ -54,7 +54,7 @@ any test suite did (a bracket bye-assignment bug, and the
 entryA/entryB-vs-reporter-relative score contract gap) — both fixed and
 then covered by regression tests.
 
-## Format coverage (of the 18-format catalog, v2 §2.2) — updated Stage 8.7
+## Format coverage (of the 18-format catalog, v2 §2.2) — updated Stage 8.8
 
 | Format | Status |
 |---|---|
@@ -63,25 +63,24 @@ then covered by regression tests.
 | Round Robin | **Fully built** |
 | Group Stage + Knockout | **Fully built** — pool + bracket composition, snake-seeded groups |
 | League | **Built (Stage 8.7)** — `seedLeague()`, a `pool` Stage under the hood; season-scheduling fields are stored but no auto-schedule generator runs yet (`autoGenerateSchedule` is accepted, not acted on) |
-| Box League | **Built (Stage 8.7)** — `seedBoxLeague()` splits entries into rating-banded `pool` Stages, one per box, for the current cycle; cross-cycle promote/relegate rollover is a documented fast-follow, not built (no automatic or organizer-triggered "advance cycle" endpoint exists yet) |
+| Box League | **Fully built (cross-cycle rollover added Stage 8.8)** — `seedBoxLeague()` splits entries into rating-banded `pool` Stages per box for cycle 1; `ProgressionService.closeBoxLeagueCycle()` computes final standings, promotes/relegates between adjacent boxes (pure math in `engine/box-rollover.ts`, unit-tested directly), and creates the next cycle's boxes — old cycles are archived (untouched, still readable) rather than overwritten. Manual endpoint (`POST /competitions/:id/box-league/close-cycle`, organizer-only) plus a self-perpetuating BullMQ scheduled job (`box-rollover/`, mirrors `deadlines/`'s pattern) |
 | Team Competition | **Built (Stage 8.7)** — `seedTeam()`; ties paced by a `bracket` or `pool` Stage (organizer's `structureType` choice), each real tie gets nested rubber `Fixture`s via `parentFixtureId`. Rubbers for bracket rounds beyond the first are not created until that round's ties resolve (a documented fast-follow, same shape as the existing bracket-advance boundary below) |
 | Challenge Series | **Built (Stage 8.7)** — a `LadderRules.variant: 'challengeSeries'`, not a separate FormatType; swaps position-swap for a cumulative points StandingPolicy (reuses `recomputePoolStandings`, no new engine code) |
 | Mini Tournament | **Built (Stage 8.7)** — a pure preset (organizer's choice of Single-Elim `bracket` or `roundRobin` `pool`, no new fields), same engine as those two |
 | Custom | **Built (Stage 8.7)** — `CompetitionsService.createCustom()`: `stages[0]` is seeded for real via the existing per-type seeding functions; `stages[1..]` are placeholder Stages + a `ProgressionRule` linking them, populated once the prior stage's condition is met (organizer-triggered advance — the same pattern Group+Knockout already used for its knockout phase, now generalized) |
-| Double Elimination | Config shape exists (`bracketResetOnFinal`) and is now **creatable via the UI (Stage 8.7)**, but loser-bracket routing is **still not engine-wired** — `seedBracket()` doesn't branch on `variant` at all beyond `groupKnockout`, so a "Double Elimination" competition currently seeds and plays out as a plain single-elimination bracket. This predates Stage 8.7 (already documented here); Stage 8.7's brief scoped only the shared creation form for the Bracket family, not new bracket engine logic — so this gap is now UI-reachable where it was previously blocked by a disabled tile |
-| Compass Draw | Same as Double Elimination — config shape (`compassDirections`) creatable via the UI, routing **not engine-wired** |
-| Consolation Draw | Same as Double Elimination — config shape (`consolationEntryRounds`) creatable via the UI, routing **not engine-wired** |
-| Feed-in Draw | Same as Double Elimination — config shape (`feedInRounds`) creatable via the UI, routing **not engine-wired** |
-| Swiss | Config shape exists (`PoolRules` variant `swiss`) and is creatable via the UI (Stage 8.7); pairing still falls back to the same all-pairs Round Robin draw as `roundRobin` (no per-round adaptive pairing) and the Buchholz tiebreaker is a stub — both predate Stage 8.7 |
+| Double Elimination | **Fully built (Stage 8.8)** — `seedBracket()` dispatches on `variant`; winners bracket (a normal single-elim draw) + losers bracket (shaped by the shared `engine/backdraw.ts` construction, every winners round as a feed source — verified against the standard 8-team double-elim structure) + a grand-final stage created on demand once both brackets produce a champion, honoring `bracketResetOnFinal` |
+| Compass Draw | **Fully built (Stage 8.8)** — a chain, not a hub: East is the main bracket; each subsequent configured direction is a fresh independent single-elim bracket seeded from the previous direction's round-1 losers only (`ProgressionService.maybeSpawnNextCompassDirection`). Topology wasn't fully pinned by v2.4 §2.3 — this chained convention is the applied default, documented in the stage 8.8 plan |
+| Consolation Draw | **Fully built (Stage 8.8)** — one `main` + one `backdraw` stage, the backdraw shaped by `engine/backdraw.ts` fed from `consolationEntryRounds` (default `[1]`, degenerates to a plain bracket) |
+| Feed-in Draw | **Fully built (Stage 8.8)** — same `backdraw.ts` construction as Consolation, fed from `feedInRounds` (default `[1,2]`) — the staggered-entry case, where round-2 losers join the backdraw at the computed round once its survivor count matches |
+| Swiss | Config shape exists (`PoolRules` variant `swiss`) and is creatable via the UI (Stage 8.7); pairing still falls back to the same all-pairs Round Robin draw as `roundRobin` (no per-round adaptive pairing) and the Buchholz tiebreaker is a stub — both predate Stage 8.7, untouched by Stage 8.8 (out of its scope) |
 
-`resolveFormatRulesConfig()` now covers all nine format families (League/
+`resolveFormatRulesConfig()` covers all nine format families (League/
 Box/Team added Stage 8.7; `custom` is handled separately by
-`CompetitionsService.createCustom()`, never reaching this function). The
-remaining gap is exclusively the four Bracket sub-variants' routing logic
-and Swiss's adaptive pairing/Buchholz — pure engine work, no schema or
-creation-flow changes needed; tracked as a fast-follow, not a Stage 8.7
-regression (the config/UI was always going to ship ahead of that engine
-work per the stage brief's own scope guard).
+`CompetitionsService.createCustom()`, never reaching this function). As
+of Stage 8.8 every format family in the catalog has real engine behavior
+except Swiss's adaptive pairing/Buchholz tiebreaker, which remains a
+documented, pre-existing stub out of Stage 8.8's scope (it wasn't part of
+the bracket-family/box-league work this stage was scoped to).
 
 ## Stage 8 resolved every stub below
 
@@ -296,3 +295,94 @@ remediation plan (`VERIFICATION-REPORT.md`):
   above. Box League's cross-cycle promote/relegate rollover and League's
   `autoGenerateSchedule` are accepted config with no engine behavior yet
   (documented fast-follows, same pattern as the above).
+
+## Stage 8.8 additions — bracket-family engine truth + Box League rollover
+
+Closed the two gaps Stage 8.7 explicitly deferred: the four Bracket
+sub-variants' routing and Box League's cross-cycle rollover. No new
+`FormatType`/`Stage.type`/Prisma models — everything composes on the
+existing five primitives, via `Stage.config` JSON bookkeeping only
+(zero migrations this stage).
+
+- **`engine/backdraw.ts`** (new) — the one shared "backdraw" construction
+  Double Elimination's losers bracket, Consolation, and Feed-in all
+  reduce to at different feed-round configurations: given `drawSize` and
+  a set of winners-round "feed sources", computes the backdraw's static
+  round shape and the slot-level routing (which backdraw match a
+  winners-round loser drops into, how backdraw winners advance). Verified
+  against the standard 8-team double-elim losers bracket shape (2/2/1/1
+  matches across 4 rounds) and conservation (entrants − 1 = total
+  matches) as the primary correctness checks. Unit-tested directly
+  (`backdraw.spec.ts`, 17 cases).
+- **`seeding.service.ts`**: `seedBracket()` now dispatches on
+  `rules.variant` internally (never a `formatType`/`variant` branch
+  upstream). Double Elimination creates `winners`+`losers` stages up
+  front (losers pre-shelled via `backdraw.ts` with every winners round as
+  a feed source); Compass creates only the first configured direction
+  (later directions spawn lazily); Consolation/Feed-in create `main`+
+  `backdraw` stages. The pre-8.8 single-elim shell-building code (round-1
+  pairings + later-round shells + bye auto-resolution) was extracted into
+  a shared, now-public `createSingleEliminationShells()` — reused by
+  plain Single Elim, DE's winners bracket, and each Compass direction; no
+  duplicated bracket-shell logic anywhere in the file.
+- **`progression.service.ts`**: `advanceBracketFixture` (replaces
+  `advanceBracketWinner` as `ResultsService`'s call site, now also
+  receiving the loser) dispatches purely on
+  `Stage.config.bracketSection` — winner advance, loser routing into the
+  paired losers/backdraw stage, on-demand grand-final creation, and
+  `bracketResetOnFinal`'s reset-match handling for DE; round-1-loser
+  collection + lazy next-direction spawning for Compass. New
+  `closeBoxLeagueCycle()`/`closeBoxLeagueCycleSystem()` (see below).
+- **`engine/box-rollover.ts`** (new) — pure promote/relegate math (top
+  `promoteCount` of each non-top box up, bottom `relegateCount` of each
+  non-bottom box down, everyone else stays; top box has no promotion
+  target, bottom box has no relegation target; a box smaller than
+  promoteCount + relegateCount degrades gracefully without
+  double-counting an entry). Unit-tested directly (7 cases) — the first
+  spec file `progression.service.ts` has ever had.
+- **`seeding.service.ts`**: `seedBoxLeague()` tags each box Stage with
+  `cycleNumber: 1`. New `createBoxCycleStage()` builds a cycle from a
+  *previous* cycle's Entry ids — **copies** the Entry rows (same pattern
+  `ProgressionService.createBracketFromEntries` already used for Ladder's
+  `topNKnockout`), because `StandingEntry.entryId` is globally unique — a
+  new cycle can't attach a second `StandingEntry` to the same Entry row.
+  This differs from the bracket family's Entry-sharing (which never
+  creates `StandingEntry` rows), a real constraint discovered mid-
+  implementation, not a design inconsistency.
+- **`closeBoxLeagueCycle`** (`POST /competitions/:id/box-league/close-
+  cycle`, organizer-only, checked against `Competition.createdByUserId`)
+  computes final per-box standings (`recomputePoolStandings`, defensive
+  re-check), runs the promote/relegate math, creates the next cycle's box
+  Stages, and records one `ProgressionRule` audit edge per box. Old
+  Stages are left untouched — archived by default, still readable via
+  `GET /competitions/:id`.
+- **`box-rollover/`** (new module, mirrors `deadlines/`'s BullMQ pattern
+  exactly) — scheduled at Box League creation time for `cycleLengthDays`
+  out. The processor re-checks the current cycle before acting: if a
+  manual close-cycle already advanced past what it expected, it re-arms
+  against the actual current cycle (rather than dying), so automatic
+  rollover keeps working after a manual close; on a normal fire it
+  performs the rollover itself and immediately schedules the next
+  cycle's end — only the very first job (scheduled from
+  `CompetitionsService.create()`) needs an external trigger.
+- **Grep guard**: `grep -rn "formatType ===" api/src/competitions/
+  seeding.service.ts progression.service.ts results/results.service.ts`
+  returns zero hits — all bracket-family and box-rollover dispatch is on
+  `Stage.type`/`Stage.config` structural data, mirroring the `sport ===`
+  guard's discipline.
+- Tests: `backdraw.spec.ts` (17 cases), `box-rollover.spec.ts` (7 cases),
+  5 new e2e `describe` blocks (Double Elimination — full 8-draw
+  simulation incl. a forced bracket-reset; Compass — East/West with
+  West's seeding verified; Consolation; Feed-in — the staggered-entry
+  path; Box League cycle rollover — promote/relegate assertions +
+  archived-cycle readability + a non-organizer 403 check) —
+  113/113 unit (89 baseline + 24 new) + 86/86 e2e (81 baseline + 5 new).
+- Found and fixed a pre-existing flaky e2e test in passing (unrelated to
+  this stage's own work): the Stage 8.7 Challenge Series test used
+  `seedingMethod` (a `BracketRules` field) instead of `LadderRules`'
+  actual `initialSeeding` field, so it silently kept the default
+  `randomDraw` seeding and failed ~50% of the time depending on random
+  seed order. Fixed to `initialSeeding: 'organizerManualSeed'`.
+- **Known, unchanged gap**: Swiss's adaptive pairing + Buchholz
+  tiebreaker remain stubs — genuinely out of this stage's scope (not part
+  of the bracket family or Box League).

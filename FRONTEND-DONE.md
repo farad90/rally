@@ -84,13 +84,69 @@ rather than a parallel set — one source of truth for that terminology.
 League/Box League/Team/Custom's fields are new keys, added to all five
 locales in the same commit per the CLAUDE.md i18n rule.
 
-**Deviation Stage 9 must account for:** no competition-detail viewer was
-built for any format besides Ladder (the "No competition-detail route"
-deviation above still stands — `BracketView`/`TableView`/`RoundListView`/
-`TieSheetView` from v2 §2.4 remain unbuilt). Stage 8.7 only had to prove
-each format *creates* correctly (confirmed live for all 9 families); an
-organizer's non-ladder competitions are list-only after creation until a
-future stage builds those renderers.
+**Deviation resolved in Stage 8.8** (see below): the "No competition-detail
+route" deviation above and the missing `BracketView`/`TableView`/
+`RoundListView`/`TieSheetView` renderers no longer stand.
+
+## Stage 8.8 (Competition Detail Viewers) — done 2026-07-28
+
+New [app/competition/[id].tsx](app/competition/[id].tsx) — one route for
+every format family, replacing the Stage 5/8.7 "list-only, Ladder-only
+inline expand" gap. Confirmed before building that `BracketView`/
+`TableView`/`RoundListView`/`TieSheetView` genuinely never existed
+anywhere in the codebase (only `LadderView` ever shipped, per the
+deviation note above and `VERIFICATION-REPORT.md`'s Stage 8.7 resolution)
+— this was real new work, not a rewrite of something reusable. The four
+new renderers live in [src/components/competition-views.tsx](src/components/competition-views.tsx),
+built in real RN (`@/theme/tokens`, i18n, logical style props,
+`IBMPlexMono` numerals) using `docs/prototypes/rally-competition-page.jsx`
+(a JSX/Tailwind mockup, not part of the codebase) purely as a visual
+blueprint. `LadderView` is unchanged, reused as-is.
+
+Dispatch in `[id].tsx` is entirely by `Stage.type` plus the
+`bracketSection`/`boxLeague`/`compassDirection`/`cycleNumber` bookkeeping
+the Stage 8.8 backend work tags onto `Stage.config` — never by
+`formatType`/variant string comparisons (mirrors the backend's own
+composition rule, see `BACKEND-DONE.md`'s Stage 8.8 section). Entry
+lookups are competition-wide, not `stage.entries` alone, since the
+bracket family shares one Entry set across its winners/losers/final or
+compass-chain stages.
+
+The bracket views' round-to-round flow is pinned LTR under RTL, the same
+treatment CLAUDE.md already mandates for scoreboards/set-scores — a
+bracket draw is the same category of direction-independent structured
+content, and pinning it guarantees the connector shapes never mirror
+incorrectly (one code path, not two to keep in sync). Verified live in
+fa/RTL: one Double Elimination bracket (winners/losers/grand final,
+Persian round labels), Compass (East/West direction tabs, West correctly
+seeded from East's round-1 losers), Box League (per-box tables + a cycle
+selector, including switching to an archived cycle and seeing it still
+correctly show the pre-rollover box membership with an "Archived" badge),
+Team (`TieSheetView` with 3 labeled rubbers), and a 2-stage Custom
+(round robin → knockout) — all rendered correctly with zero console
+errors, Persian digits, Jalali dates, and Vazirmatn active throughout.
+
+`src/components/competition.tsx`'s Playing/Organizing rows now navigate
+to the new route instead of the old ladder-only inline expand.
+`src/api/types.ts`'s `FixtureStatus` was fixed to match the real Prisma
+enum (`pending/scheduled/played/walkover/voided`) — it had drifted to
+fictitious `reported/confirmed/disputed` values that don't exist on the
+backend.
+
+**New deviation surfaced, not fixed (documented boundary):** the
+detail screen's Fixtures section is read-only — the only score-reporting
+surface in the app is chat-driven (`src/store/chat.ts`'s `postScore`,
+tied to a conversation), which doesn't exist for bracket/pool/team/box
+fixtures. Building a new reporting UI was out of this stage's "adapt
+existing data" scope. Also, `Alert.alert`'s confirmation step (used by
+the Box League "Close cycle" button, same pattern as
+`community/[id].tsx`'s leave-confirmation) doesn't fire on React Native
+Web — a pre-existing, app-wide web-target limitation, not new this stage.
+Registration state on the detail header renders read-only (mode/capacity/
+waitlist) — there is no backend endpoint for a player to join/leave an
+existing competition (entries are only set at creation time today), so a
+functional join/leave action would need new backend work beyond this
+stage's scope.
 
 ## For Stage 7 (backend)
 
