@@ -15,6 +15,7 @@ import {
   nextSlot,
   totalRounds,
 } from './engine/bracket-seeding';
+import { buildBackdrawShape } from './engine/backdraw';
 import { assignGroups, buildRoundRobinPairings } from './engine/round-robin';
 
 export interface EntryInput {
@@ -113,104 +114,367 @@ export class SeedingService {
     });
   }
 
+  /**
+   * Public dispatcher — every entry point (CompetitionsService.create,
+   * createCustom) calls this one method for `formatType: 'bracket'`
+   * regardless of variant; variant-specific structure lives entirely here,
+   * not as `formatType`/variant branches upstream (stage 8.8 A-shared
+   * grep guard). Single Elimination (the default/no-variant case) is
+   * unchanged from its Stage 7 shape.
+   */
   async seedBracket(
     competitionId: string,
     entries: EntryInput[],
     rules: BracketRules,
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      const stage = await tx.stage.create({
+    if (rules.variant === 'double') {
+      return this.prisma.$transaction((tx) =>
+        this.seedDoubleElimination(tx, competitionId, entries, rules),
+      );
+    }
+    if (rules.variant === 'compass') {
+      return this.prisma.$transaction((tx) =>
+        this.seedCompass(tx, competitionId, entries, rules),
+      );
+    }
+    if (rules.variant === 'consolation' || rules.variant === 'feedIn') {
+      return this.prisma.$transaction((tx) =>
+        this.seedBracketWithBackdraw(tx, competitionId, entries, rules),
+      );
+    }
+    return this.prisma.$transaction((tx) =>
+      this.seedSingleElimination(tx, competitionId, entries, rules),
+    );
+  }
+
+  /**
+   * Full single-elimination draw shell-builder — round-1 pairings +
+   * empty shells for every later round + auto-resolved round-1 byes,
+   * propagated into round 2. Shared by plain Single Elimination, Double
+   * Elimination's winners bracket, each Compass direction, and Consolation/
+   * Feed-in's main bracket — the one place this structure is built (stage
+   * 8.8's composition-not-duplication design). Public so
+   * `ProgressionService` can call it too, for the Compass chain's lazily
+   * created direction stages.
+   */
+  async createSingleEliminationShells(
+    tx: Prisma.TransactionClient,
+    stageId: string,
+    orderedEntryIds: string[],
+    drawSize: number,
+    byePolicy: 'topSeedsFirst' | 'random',
+  ) {
+    const rounds = totalRounds(drawSize);
+    const round1 = buildFirstRoundPairings(orderedEntryIds, drawSize, byePolicy);
+
+    const roundFixtures: Record<
+      number,
+      { id: string; entryAId: string | null; entryBId: string | null }[]
+    > = {};
+
+    roundFixtures[1] = [];
+    for (const pairing of round1) {
+      const fixture = await tx.fixture.create({
+        data: {
+          stageId,
+          round: 1,
+          entryAId: pairing.slotA.entryId,
+          entryBId: pairing.slotB.entryId,
+          status: 'pending',
+        },
+      });
+      roundFixtures[1].push(fixture);
+    }
+    for (let round = 2; round <= rounds; round++) {
+      roundFixtures[round] = [];
+      const matchesInRound = drawSize / 2 ** round;
+      for (let i = 0; i < matchesInRound; i++) {
+        const fixture = await tx.fixture.create({
+          data: { stageId, round, status: 'pending' },
+        });
+        roundFixtures[round].push({
+          id: fixture.id,
+          entryAId: null,
+          entryBId: null,
+        });
+      }
+    }
+
+    for (let i = 0; i < roundFixtures[1].length; i++) {
+      const fixture = roundFixtures[1][i];
+      const isBye =
+        (fixture.entryAId && !fixture.entryBId) ||
+        (!fixture.entryAId && fixture.entryBId);
+      if (!isBye) continue;
+      const winnerEntryId = (fixture.entryAId ?? fixture.entryBId)!;
+      await tx.fixture.update({
+        where: { id: fixture.id },
+        data: { status: 'walkover' },
+      });
+      await tx.result.create({
+        data: {
+          fixtureId: fixture.id,
+          scoreJson: { walkover: true },
+          winnerEntryId,
+        },
+      });
+
+      if (rounds >= 2) {
+        const { nextMatchIndex, slot } = nextSlot(i);
+        const nextFixture = roundFixtures[2][nextMatchIndex];
+        await tx.fixture.update({
+          where: { id: nextFixture.id },
+          data:
+            slot === 'A'
+              ? { entryAId: winnerEntryId }
+              : { entryBId: winnerEntryId },
+        });
+      }
+    }
+
+    return roundFixtures;
+  }
+
+  private async seedSingleElimination(
+    tx: Prisma.TransactionClient,
+    competitionId: string,
+    entries: EntryInput[],
+    rules: BracketRules,
+  ) {
+    const drawSize = rules.drawSize ?? nextPowerOfTwo(entries.length);
+    const stage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.bracket,
+        order: 0,
+        config: { ...rules, drawSize } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const ordered = this.orderBySeeding(entries, rules.seedingMethod);
+    const createdEntries = await this.createEntries(stage.id, ordered, tx);
+    const orderedIds = createdEntries.map((e) => e.id);
+    await this.createSingleEliminationShells(
+      tx,
+      stage.id,
+      orderedIds,
+      drawSize,
+      rules.byePolicy,
+    );
+    return stage.id;
+  }
+
+  /**
+   * Double Elimination (v2.4 §2.2). Two stages up front — `winners`
+   * (order 0, a normal single-elim draw) and `losers` (order 1, shaped by
+   * the shared backdraw construction with EVERY winners round as a feed
+   * source, which is exactly what makes it a full double-elim losers
+   * bracket — see engine/backdraw.ts's header comment). Entries are
+   * created once, under the winners stage; losers-stage fixtures
+   * reference those same Entry rows directly (no copies) — the detail
+   * viewer and any competition-wide entry lookup must search across all
+   * of a competition's stages, not assume a fixture's entries live on its
+   * own stage. The grand final stage is NOT created here — it depends on
+   * both brackets resolving, so `ProgressionService` creates it on demand.
+   */
+  private async seedDoubleElimination(
+    tx: Prisma.TransactionClient,
+    competitionId: string,
+    entries: EntryInput[],
+    rules: BracketRules,
+  ) {
+    const drawSize = rules.drawSize ?? nextPowerOfTwo(entries.length);
+    const winnersRounds = totalRounds(drawSize);
+    const feedRounds = Array.from({ length: winnersRounds }, (_, i) => i + 1);
+
+    const winnersStage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.bracket,
+        order: 0,
+        config: {
+          ...rules,
+          drawSize,
+          bracketSection: 'winners',
+          backdrawFeedRounds: feedRounds,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const ordered = this.orderBySeeding(entries, rules.seedingMethod);
+    const createdEntries = await this.createEntries(
+      winnersStage.id,
+      ordered,
+      tx,
+    );
+    const orderedIds = createdEntries.map((e) => e.id);
+    await this.createSingleEliminationShells(
+      tx,
+      winnersStage.id,
+      orderedIds,
+      drawSize,
+      rules.byePolicy,
+    );
+
+    const losersStage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.bracket,
+        order: 1,
+        config: {
+          ...rules,
+          drawSize,
+          bracketSection: 'losers',
+          backdrawFeedRounds: feedRounds,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const shape = buildBackdrawShape(drawSize, feedRounds);
+    for (const r of shape) {
+      for (let i = 0; i < r.matches; i++) {
+        await tx.fixture.create({
+          data: { stageId: losersStage.id, round: r.round, status: 'pending' },
+        });
+      }
+    }
+    // Round-1 byes in the winners bracket produce no loser (a bye isn't a
+    // loss) — nothing to route into the losers bracket for those matches;
+    // no special handling needed here beyond the shell creation above.
+
+    return winnersStage.id;
+  }
+
+  /**
+   * Compass Draw (v2.4 §2.3). A CHAIN, not a hub — East is the main
+   * bracket; each subsequent *configured* direction (in the order given
+   * by `compassDirections`, East forced first if present) is a fresh,
+   * independent single-elim bracket seeded only from the round-1 losers
+   * of the *previous* direction in the chain. Only East is seeded here;
+   * later directions are created lazily by `ProgressionService` once
+   * their feed direction's round-1 losers are fully known — same
+   * "shells now, fill as results confirm" posture as every other bracket
+   * variant. Chain metadata (`compassChain`/`compassChainIndex`) lives on
+   * each direction stage's config so ProgressionService can resolve "what
+   * comes next" without re-reading the creation DTO.
+   */
+  private async seedCompass(
+    tx: Prisma.TransactionClient,
+    competitionId: string,
+    entries: EntryInput[],
+    rules: BracketRules,
+  ) {
+    const configured =
+      rules.compassDirections && rules.compassDirections.length
+        ? rules.compassDirections
+        : (['East', 'West'] as const);
+    const chain = configured.includes('East')
+      ? ['East', ...configured.filter((d) => d !== 'East')]
+      : [...configured];
+
+    const drawSize = rules.drawSize ?? nextPowerOfTwo(entries.length);
+    const eastStage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.bracket,
+        order: 0,
+        config: {
+          ...rules,
+          drawSize,
+          bracketSection: 'compass',
+          compassDirection: chain[0],
+          compassChain: chain,
+          compassChainIndex: 0,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const ordered = this.orderBySeeding(entries, rules.seedingMethod);
+    const createdEntries = await this.createEntries(eastStage.id, ordered, tx);
+    const orderedIds = createdEntries.map((e) => e.id);
+    await this.createSingleEliminationShells(
+      tx,
+      eastStage.id,
+      orderedIds,
+      drawSize,
+      rules.byePolicy,
+    );
+
+    return eastStage.id;
+  }
+
+  /**
+   * Consolation Draw and Feed-in Draw (v2.4 §2.4/§2.5) — the same
+   * mechanism at different feed-round configs: one `main` bracket (order
+   * 0, a normal single-elim draw) plus one `backdraw` stage (order 1)
+   * shaped by the shared backdraw construction, fed from
+   * `consolationEntryRounds` (default `[1]`, degenerates to a plain
+   * bracket) or `feedInRounds` (default `[1,2]`, the staggered case).
+   * Unlike Double Elimination, the backdraw's own champion is a separate
+   * placement — it never merges back into a grand final with the main
+   * bracket's winner.
+   */
+  private async seedBracketWithBackdraw(
+    tx: Prisma.TransactionClient,
+    competitionId: string,
+    entries: EntryInput[],
+    rules: BracketRules,
+  ) {
+    const drawSize = rules.drawSize ?? nextPowerOfTwo(entries.length);
+    const feedRounds =
+      rules.variant === 'feedIn'
+        ? rules.feedInRounds ?? [1, 2]
+        : rules.consolationEntryRounds ?? [1];
+
+    const mainStage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.bracket,
+        order: 0,
+        config: {
+          ...rules,
+          drawSize,
+          bracketSection: 'main',
+          backdrawFeedRounds: feedRounds,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const ordered = this.orderBySeeding(entries, rules.seedingMethod);
+    const createdEntries = await this.createEntries(mainStage.id, ordered, tx);
+    const orderedIds = createdEntries.map((e) => e.id);
+    await this.createSingleEliminationShells(
+      tx,
+      mainStage.id,
+      orderedIds,
+      drawSize,
+      rules.byePolicy,
+    );
+
+    const shape = buildBackdrawShape(drawSize, feedRounds);
+    if (shape.length > 0) {
+      const backdrawStage = await tx.stage.create({
         data: {
           competitionId,
           type: StageType.bracket,
-          order: 0,
-          config: rules as unknown as Prisma.InputJsonValue,
+          order: 1,
+          config: {
+            ...rules,
+            drawSize,
+            bracketSection: 'backdraw',
+            backdrawFeedRounds: feedRounds,
+          } as unknown as Prisma.InputJsonValue,
         },
       });
-      const ordered = this.orderBySeeding(entries, rules.seedingMethod);
-      const createdEntries = await this.createEntries(stage.id, ordered, tx);
-
-      const drawSize = rules.drawSize ?? nextPowerOfTwo(createdEntries.length);
-      const rounds = totalRounds(drawSize);
-      const orderedIds = createdEntries.map((e) => e.id);
-      const round1 = buildFirstRoundPairings(
-        orderedIds,
-        drawSize,
-        rules.byePolicy,
-      );
-
-      // roundFixtures[r][i] = the i-th fixture (draw order) of round r.
-      const roundFixtures: Record<
-        number,
-        { id: string; entryAId: string | null; entryBId: string | null }[]
-      > = {};
-
-      roundFixtures[1] = [];
-      for (const pairing of round1) {
-        const fixture = await tx.fixture.create({
-          data: {
-            stageId: stage.id,
-            round: 1,
-            entryAId: pairing.slotA.entryId,
-            entryBId: pairing.slotB.entryId,
-            status: 'pending',
-          },
-        });
-        roundFixtures[1].push(fixture);
-      }
-      // Empty shells for rounds 2..N — filled in as earlier rounds resolve
-      // (byes below, real results via ProgressionService).
-      for (let round = 2; round <= rounds; round++) {
-        roundFixtures[round] = [];
-        const matchesInRound = drawSize / 2 ** round;
-        for (let i = 0; i < matchesInRound; i++) {
-          const fixture = await tx.fixture.create({
-            data: { stageId: stage.id, round, status: 'pending' },
-          });
-          roundFixtures[round].push({
-            id: fixture.id,
-            entryAId: null,
-            entryBId: null,
+      for (const r of shape) {
+        for (let i = 0; i < r.matches; i++) {
+          await tx.fixture.create({
+            data: {
+              stageId: backdrawStage.id,
+              round: r.round,
+              status: 'pending',
+            },
           });
         }
       }
+    }
 
-      // Auto-resolve round-1 byes (one real entry vs. an empty slot) and
-      // propagate the free winner straight into round 2.
-      for (let i = 0; i < roundFixtures[1].length; i++) {
-        const fixture = roundFixtures[1][i];
-        const isBye =
-          (fixture.entryAId && !fixture.entryBId) ||
-          (!fixture.entryAId && fixture.entryBId);
-        if (!isBye) continue;
-        const winnerEntryId = (fixture.entryAId ?? fixture.entryBId)!;
-        await tx.fixture.update({
-          where: { id: fixture.id },
-          data: { status: 'walkover' },
-        });
-        await tx.result.create({
-          data: {
-            fixtureId: fixture.id,
-            scoreJson: { walkover: true },
-            winnerEntryId,
-          },
-        });
-
-        if (rounds >= 2) {
-          const { nextMatchIndex, slot } = nextSlot(i);
-          const nextFixture = roundFixtures[2][nextMatchIndex];
-          await tx.fixture.update({
-            where: { id: nextFixture.id },
-            data:
-              slot === 'A'
-                ? { entryAId: winnerEntryId }
-                : { entryBId: winnerEntryId },
-          });
-        }
-      }
-
-      return stage.id;
-    });
+    return mainStage.id;
   }
 
   /** Plain all-play-all fixtures for a set of entries within one Stage — shared by seedPool's RR branch, seedLeague, and each box of seedBoxLeague. */

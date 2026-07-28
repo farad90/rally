@@ -332,6 +332,209 @@ describe('Competitions (e2e)', () => {
     });
   });
 
+  describe('Double Elimination', () => {
+    async function playAndConfirm(
+      fixtureId: string,
+      winnerToken: string,
+      loserToken: string,
+    ) {
+      await request(server())
+        .post(`/fixtures/${fixtureId}/result`)
+        .set('Authorization', `Bearer ${winnerToken}`)
+        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 1 }] })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${fixtureId}/result/confirm`)
+        .set('Authorization', `Bearer ${loserToken}`)
+        .expect(201);
+    }
+
+    async function getCompetition(id: string) {
+      const res = await request(server())
+        .get(`/competitions/${id}`)
+        .expect(200);
+      return res.body;
+    }
+
+    it('routes every winners-bracket loser into the losers bracket, produces a grand final, and honors bracketResetOnFinal', async () => {
+      const players = await makePlayers(8, 'DE');
+      const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
+
+      let competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Double Elim',
+        formatType: 'bracket',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          variant: 'double',
+          seedingMethod: 'organizerManualSeed',
+          byePolicy: 'topSeedsFirst',
+          bracketResetOnFinal: true,
+        },
+      });
+
+      const winnersStageId = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'winners',
+      ).id;
+      const entriesById = new Map(
+        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+      );
+      const tokenForEntry = (entryId: string) =>
+        tokenByUserId.get(
+          (entriesById.get(entryId) as { memberUserIds: string[] })
+            .memberUserIds[0],
+        )!;
+
+      // Winners bracket: entryA always wins, through to the WB champion
+      // (8 entries -> drawSize 8, no byes, 3 rounds).
+      for (let round = 1; round <= 3; round++) {
+        competition = await getCompetition(competition.id);
+        const winnersStage = competition.stages.find(
+          (s: { id: string }) => s.id === winnersStageId,
+        );
+        const roundFixtures = winnersStage.fixtures.filter(
+          (f: { round: number; status: string }) =>
+            f.round === round && f.status === 'pending',
+        );
+        for (const fx of roundFixtures) {
+          await playAndConfirm(
+            fx.id,
+            tokenForEntry(fx.entryAId),
+            tokenForEntry(fx.entryBId),
+          );
+        }
+      }
+
+      competition = await getCompetition(competition.id);
+      const losersStageId = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'losers',
+      ).id;
+      let losersStage = competition.stages.find(
+        (s: { id: string }) => s.id === losersStageId,
+      );
+      // Standard 8-team double-elim losers bracket: 4 rounds, 2/2/1/1 matches.
+      const lbRoundCounts = [1, 2, 3, 4].map(
+        (r) =>
+          losersStage.fixtures.filter((f: { round: number }) => f.round === r)
+            .length,
+      );
+      expect(lbRoundCounts).toEqual([2, 2, 1, 1]);
+
+      // Play the losers bracket to completion — entryA always wins here too.
+      for (let round = 1; round <= 4; round++) {
+        competition = await getCompetition(competition.id);
+        const stage = competition.stages.find(
+          (s: { id: string }) => s.id === losersStageId,
+        );
+        const roundFixtures = stage.fixtures.filter(
+          (f: {
+            round: number;
+            status: string;
+            entryAId: string | null;
+            entryBId: string | null;
+          }) =>
+            f.round === round &&
+            f.status === 'pending' &&
+            f.entryAId &&
+            f.entryBId,
+        );
+        for (const fx of roundFixtures) {
+          await playAndConfirm(
+            fx.id,
+            tokenForEntry(fx.entryAId),
+            tokenForEntry(fx.entryBId),
+          );
+        }
+      }
+
+      // Grand final should now exist: entryA = WB champion, entryB = LB champion.
+      competition = await getCompetition(competition.id);
+      const finalStage = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'final',
+      );
+      expect(finalStage).toBeDefined();
+      const finalMatch1 = finalStage.fixtures.find(
+        (f: { round: number }) => f.round === 1,
+      );
+      expect(finalMatch1.entryAId).not.toBeNull();
+      expect(finalMatch1.entryBId).not.toBeNull();
+
+      // Losers-side (entryB) wins the first final -> with bracketResetOnFinal
+      // true, a reset match must be created.
+      await playAndConfirm(
+        finalMatch1.id,
+        tokenForEntry(finalMatch1.entryBId),
+        tokenForEntry(finalMatch1.entryAId),
+      );
+
+      competition = await getCompetition(competition.id);
+      const finalStageAfter = competition.stages.find(
+        (s: { id: string }) => s.id === finalStage.id,
+      );
+      const resetMatch = finalStageAfter.fixtures.find(
+        (f: { round: number }) => f.round === 2,
+      );
+      expect(resetMatch).toBeDefined();
+      expect(resetMatch.entryAId).toBe(finalMatch1.entryAId);
+      expect(resetMatch.entryBId).toBe(finalMatch1.entryBId);
+
+      // Resolve the reset — the event ends, no further fixture is created.
+      await playAndConfirm(
+        resetMatch.id,
+        tokenForEntry(resetMatch.entryBId),
+        tokenForEntry(resetMatch.entryAId),
+      );
+      competition = await getCompetition(competition.id);
+      const finalStageFinal = competition.stages.find(
+        (s: { id: string }) => s.id === finalStage.id,
+      );
+      expect(
+        finalStageFinal.fixtures.filter((f: { round: number }) => f.round === 3),
+      ).toHaveLength(0);
+
+      // Routing completeness: every winners-bracket loser (7 total: 4 R1 +
+      // 2 R2 + 1 WB-final) appears exactly once among losers-bracket entries.
+      const winnersStageFinal = competition.stages.find(
+        (s: { id: string }) => s.id === winnersStageId,
+      );
+      const wbLosers = new Set<string>();
+      for (const f of winnersStageFinal.fixtures as {
+        status: string;
+        result: { winnerEntryId: string } | null;
+        entryAId: string | null;
+        entryBId: string | null;
+      }[]) {
+        if (f.status === 'walkover' || !f.result) continue;
+        const loserId =
+          f.result.winnerEntryId === f.entryAId ? f.entryBId! : f.entryAId!;
+        wbLosers.add(loserId);
+      }
+      expect(wbLosers.size).toBe(7);
+
+      losersStage = competition.stages.find(
+        (s: { id: string }) => s.id === losersStageId,
+      );
+      const lbEntryIds = new Set<string>();
+      for (const f of losersStage.fixtures as {
+        entryAId: string | null;
+        entryBId: string | null;
+      }[]) {
+        if (f.entryAId) lbEntryIds.add(f.entryAId);
+        if (f.entryBId) lbEntryIds.add(f.entryBId);
+      }
+      for (const loserId of wbLosers) {
+        expect(lbEntryIds.has(loserId)).toBe(true);
+      }
+    });
+  });
+
   describe('Round Robin pool', () => {
     it('generates every pairwise fixture and ranks standings by points then set ratio', async () => {
       const players = await makePlayers(4, 'Pool');

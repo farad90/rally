@@ -3,10 +3,40 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   buildFirstRoundPairings,
+  nextPowerOfTwo,
   nextSlot,
   totalRounds,
 } from './engine/bracket-seeding';
-import { defaultBracketRules } from './format-rules/bracket-rules';
+import {
+  backdrawEntryFor,
+  backdrawNextSlot,
+  buildBackdrawShape,
+} from './engine/backdraw';
+import {
+  BracketRules,
+  CompassDirection,
+  defaultBracketRules,
+} from './format-rules/bracket-rules';
+import { SeedingService } from './seeding.service';
+
+/** What a bracket-family Stage's `config` JSON carries beyond BracketRules
+ *  itself — Stage 8.8's routing metadata, never a new Prisma column (see
+ *  the plan's "zero migrations" note). `bracketSection` is the one field
+ *  every routing decision dispatches on — never `formatType`/`variant`. */
+interface BracketStageConfig extends BracketRules {
+  drawSize: number;
+  bracketSection?:
+    | 'winners'
+    | 'losers'
+    | 'final'
+    | 'main'
+    | 'backdraw'
+    | 'compass';
+  backdrawFeedRounds?: number[];
+  compassChain?: CompassDirection[];
+  compassChainIndex?: number;
+  compassDirection?: CompassDirection;
+}
 
 /**
  * ProgressionRule evaluation (v2 §2.1) — routes entries between stages/
@@ -19,27 +49,105 @@ import { defaultBracketRules } from './format-rules/bracket-rules';
  */
 @Injectable()
 export class ProgressionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly seeding: SeedingService,
+  ) {}
 
-  /** Call after a bracket fixture's result is confirmed — advances the winner into round+1. */
+  /**
+   * Call after a bracket fixture's result is confirmed. Dispatches purely
+   * on the fixture's Stage's `bracketSection` (never on `formatType`/
+   * `variant` — stage 8.8's A-shared grep guard): undefined/no section is
+   * the pre-8.8 plain single-elimination case (Single Elim, Team's bracket
+   * structure, Mini Tournament preset) — winner-only advance, unchanged
+   * behavior. The variant-aware sections below are new in stage 8.8.
+   */
+  async advanceBracketFixture(
+    fixtureId: string,
+    winnerEntryId: string,
+    loserEntryId: string,
+  ) {
+    const fixture = await this.prisma.fixture.findUniqueOrThrow({
+      where: { id: fixtureId },
+      include: { stage: true },
+    });
+    if (fixture.round == null) return;
+    const config = fixture.stage.config as unknown as BracketStageConfig;
+    const section = config.bracketSection;
+
+    if (section === 'losers' || section === 'backdraw') {
+      await this.advanceWithinBackdraw(fixture, winnerEntryId, config, section);
+      return;
+    }
+    if (section === 'final') {
+      await this.resolveGrandFinal(fixture, winnerEntryId, config);
+      return;
+    }
+
+    // 'winners' / 'main' / 'compass' / undefined all advance the winner
+    // within their own stage the same way (standard bracket round-to-round).
+    await this.advanceWithinStage(
+      fixture.stageId,
+      fixture.round,
+      winnerEntryId,
+      fixtureId,
+    );
+
+    if (section === 'winners' || section === 'main') {
+      await this.routeLoserIntoBackdrawStage(
+        fixture,
+        loserEntryId,
+        config,
+        section === 'winners' ? 'losers' : 'backdraw',
+      );
+    }
+    if (section === 'compass' && fixture.round === 1) {
+      await this.maybeSpawnNextCompassDirection(fixture.stageId);
+    }
+  }
+
+  /** Kept as a thin back-compat alias — `ResultsService` now calls
+   *  `advanceBracketFixture` with both winner and loser; nothing else
+   *  references this name. */
   async advanceBracketWinner(fixtureId: string, winnerEntryId: string) {
     const fixture = await this.prisma.fixture.findUniqueOrThrow({
       where: { id: fixtureId },
     });
-    if (fixture.round == null) return;
+    const loserEntryId =
+      winnerEntryId === fixture.entryAId
+        ? fixture.entryBId
+        : fixture.entryAId;
+    await this.advanceBracketFixture(
+      fixtureId,
+      winnerEntryId,
+      loserEntryId ?? '',
+    );
+  }
 
+  /** Standard round-to-round advance within a single bracket stage —
+   *  unchanged from the pre-8.8 implementation, just extracted so every
+   *  `bracketSection` that behaves like a plain single-elim round
+   *  (winners/main/compass/undefined) can share it. Needs the fixture id
+   *  to locate its position within the round, since match order is
+   *  `createdAt asc`, not a stored index. */
+  private async advanceWithinStage(
+    stageId: string,
+    round: number,
+    winnerEntryId: string,
+    fixtureId: string,
+  ) {
     const roundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: fixture.round },
+      where: { stageId, round },
       orderBy: { createdAt: 'asc' },
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixtureId);
     if (matchIndex === -1) return;
 
     const nextRoundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: fixture.round + 1 },
+      where: { stageId, round: round + 1 },
       orderBy: { createdAt: 'asc' },
     });
-    if (nextRoundFixtures.length === 0) return; // fixture.round was the final
+    if (nextRoundFixtures.length === 0) return; // this round was the final
 
     const { nextMatchIndex, slot } = nextSlot(matchIndex);
     const nextFixture = nextRoundFixtures[nextMatchIndex];
@@ -52,10 +160,295 @@ export class ProgressionService {
           ? { entryAId: winnerEntryId }
           : { entryBId: winnerEntryId },
     });
-    // A resulting bye in the next fixture (both feeders already resolved to
-    // one real entry each, one of them from an earlier bye) isn't
-    // auto-resolved here — only at initial seeding time. Documented scope
-    // boundary in BACKEND-PROGRESS.md; rare for realistic entry counts.
+  }
+
+  /** Where the loser of winners/main-stage round `wbRound`, match
+   *  `matchIndex` enters the paired losers/backdraw stage. */
+  private async routeLoserIntoBackdrawStage(
+    fixture: { id: string; stageId: string; round: number | null; stage: { competitionId: string } },
+    loserEntryId: string,
+    config: BracketStageConfig,
+    targetSection: 'losers' | 'backdraw',
+  ) {
+    if (fixture.round == null) return;
+    const roundFixtures = await this.prisma.fixture.findMany({
+      where: { stageId: fixture.stageId, round: fixture.round },
+      orderBy: { createdAt: 'asc' },
+    });
+    const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
+    if (matchIndex === -1) return;
+
+    const shape = buildBackdrawShape(
+      config.drawSize,
+      config.backdrawFeedRounds ?? [],
+    );
+    const entry = backdrawEntryFor(shape, fixture.round, matchIndex);
+    if (!entry) return; // this round isn't configured as a feed source
+
+    const stages = await this.prisma.stage.findMany({
+      where: { competitionId: fixture.stage.competitionId },
+    });
+    const targetStage = stages.find(
+      (s) =>
+        (s.config as unknown as BracketStageConfig).bracketSection ===
+        targetSection,
+    );
+    if (!targetStage) return;
+
+    const targetRoundFixtures = await this.prisma.fixture.findMany({
+      where: { stageId: targetStage.id, round: entry.round },
+      orderBy: { createdAt: 'asc' },
+    });
+    const target = targetRoundFixtures[entry.matchIndex];
+    if (!target) return;
+    await this.prisma.fixture.update({
+      where: { id: target.id },
+      data:
+        entry.slot === 'A'
+          ? { entryAId: loserEntryId }
+          : { entryBId: loserEntryId },
+    });
+
+    if (targetSection === 'losers') {
+      await this.maybeCreateGrandFinal(fixture.stage.competitionId);
+    }
+  }
+
+  /** Advances a winner within the losers (DE) or backdraw
+   *  (Consolation/Feed-in) stage itself, via the same backdraw shape. */
+  private async advanceWithinBackdraw(
+    fixture: {
+      id: string;
+      stageId: string;
+      round: number | null;
+      stage: { competitionId: string; config: unknown };
+    },
+    winnerEntryId: string,
+    config: BracketStageConfig,
+    section: 'losers' | 'backdraw',
+  ) {
+    if (fixture.round == null) return;
+    const roundFixtures = await this.prisma.fixture.findMany({
+      where: { stageId: fixture.stageId, round: fixture.round },
+      orderBy: { createdAt: 'asc' },
+    });
+    const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
+    if (matchIndex === -1) return;
+
+    const shape = buildBackdrawShape(
+      config.drawSize,
+      config.backdrawFeedRounds ?? [],
+    );
+    const next = backdrawNextSlot(shape, fixture.round, matchIndex);
+    if (!next) {
+      // This was the backdraw's own final — for Double Elimination that's
+      // the losers-bracket champion, which may now be ready to meet the
+      // winners-bracket champion in the grand final. Consolation/Feed-in's
+      // backdraw champion is a standalone placement — nothing merges.
+      if (section === 'losers') {
+        await this.maybeCreateGrandFinal(fixture.stage.competitionId);
+      }
+      return;
+    }
+
+    const nextRoundFixtures = await this.prisma.fixture.findMany({
+      where: { stageId: fixture.stageId, round: next.round },
+      orderBy: { createdAt: 'asc' },
+    });
+    const target = nextRoundFixtures[next.matchIndex];
+    if (!target) return;
+    await this.prisma.fixture.update({
+      where: { id: target.id },
+      data:
+        next.slot === 'A'
+          ? { entryAId: winnerEntryId }
+          : { entryBId: winnerEntryId },
+    });
+  }
+
+  /** Once both a winners-bracket and a losers-bracket champion exist for a
+   *  Double Elimination competition, creates the grand-final stage — order
+   *  2, `bracketSection: 'final'`, entryA = winners champion, entryB =
+   *  losers champion. Idempotent (checked via `alreadyExists`). */
+  private async maybeCreateGrandFinal(competitionId: string) {
+    const stages = await this.prisma.stage.findMany({
+      where: { competitionId },
+      include: { fixtures: { include: { result: true } } },
+    });
+    const winnersStage = stages.find(
+      (s) =>
+        (s.config as unknown as BracketStageConfig).bracketSection ===
+        'winners',
+    );
+    const losersStage = stages.find(
+      (s) =>
+        (s.config as unknown as BracketStageConfig).bracketSection ===
+        'losers',
+    );
+    if (!winnersStage || !losersStage) return;
+    const alreadyExists = stages.some(
+      (s) =>
+        (s.config as unknown as BracketStageConfig).bracketSection ===
+        'final',
+    );
+    if (alreadyExists) return;
+
+    const championOf = (stage: (typeof stages)[number]) => {
+      const rounds = stage.fixtures
+        .map((f) => f.round)
+        .filter((r): r is number => r != null);
+      if (rounds.length === 0) return null;
+      const finalRound = Math.max(...rounds);
+      const finalFixture = stage.fixtures.find((f) => f.round === finalRound);
+      return finalFixture?.result?.confirmedByUserId
+        ? finalFixture.result.winnerEntryId
+        : null;
+    };
+
+    const winnersChampion = championOf(winnersStage);
+    const losersChampion = championOf(losersStage);
+    if (!winnersChampion || !losersChampion) return;
+
+    const config = winnersStage.config as unknown as BracketStageConfig;
+    const finalStage = await this.prisma.stage.create({
+      data: {
+        competitionId,
+        type: 'bracket',
+        order: 2,
+        config: {
+          ...config,
+          bracketSection: 'final',
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    await this.prisma.fixture.create({
+      data: {
+        stageId: finalStage.id,
+        round: 1,
+        entryAId: winnersChampion,
+        entryBId: losersChampion,
+        status: 'pending',
+      },
+    });
+  }
+
+  /** Grand-final confirm handler. `finalFixture.round === 1` is the first
+   *  meeting; entryA is always the winners-bracket side (set that way at
+   *  creation). If the losers-side finalist (entryB) wins and
+   *  `bracketResetOnFinal` is true, creates the reset match (round 2) —
+   *  which always decides the event regardless of its own outcome, so a
+   *  round-2 confirm here is a no-op beyond having already advanced. */
+  private async resolveGrandFinal(
+    finalFixture: {
+      id: string;
+      stageId: string;
+      round: number | null;
+      entryAId: string | null;
+    },
+    winnerEntryId: string,
+    config: BracketStageConfig,
+  ) {
+    if (finalFixture.round !== 1) return;
+    const winnersSideWon = winnerEntryId === finalFixture.entryAId;
+    if (winnersSideWon || !config.bracketResetOnFinal) return;
+
+    const existingReset = await this.prisma.fixture.count({
+      where: { stageId: finalFixture.stageId, round: 2 },
+    });
+    if (existingReset > 0) return;
+
+    const original = await this.prisma.fixture.findUniqueOrThrow({
+      where: { id: finalFixture.id },
+    });
+    await this.prisma.fixture.create({
+      data: {
+        stageId: finalFixture.stageId,
+        round: 2,
+        entryAId: original.entryAId,
+        entryBId: original.entryBId,
+        status: 'pending',
+      },
+    });
+  }
+
+  /** Compass chain — once a direction's round 1 is fully resolved
+   *  (confirmed or walkover), spawns the next configured direction as a
+   *  fresh independent single-elim bracket seeded from this round's real
+   *  losers (byes produce no loser). Idempotent via `alreadyExists`. */
+  private async maybeSpawnNextCompassDirection(stageId: string) {
+    const stage = await this.prisma.stage.findUniqueOrThrow({
+      where: { id: stageId },
+    });
+    const config = stage.config as unknown as BracketStageConfig;
+    const chain = config.compassChain;
+    const idx = config.compassChainIndex;
+    if (!chain || idx == null || idx + 1 >= chain.length) return;
+
+    const round1 = await this.prisma.fixture.findMany({
+      where: { stageId, round: 1 },
+      include: { result: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const allResolved = round1.every(
+      (f) => f.status === 'walkover' || !!f.result?.confirmedByUserId,
+    );
+    if (!allResolved) return;
+
+    const stages = await this.prisma.stage.findMany({
+      where: { competitionId: stage.competitionId },
+    });
+    const alreadyExists = stages.some((s) => {
+      const c = s.config as unknown as BracketStageConfig;
+      return c.bracketSection === 'compass' && c.compassChainIndex === idx + 1;
+    });
+    if (alreadyExists) return;
+
+    const loserIds = round1
+      .filter((f) => f.status !== 'walkover' && f.result)
+      .map((f) =>
+        f.result!.winnerEntryId === f.entryAId ? f.entryBId! : f.entryAId!,
+      )
+      .filter((id): id is string => !!id);
+    if (loserIds.length === 0) return;
+
+    const loserEntries = await this.prisma.entry.findMany({
+      where: { id: { in: loserIds } },
+    });
+    const orderedIds = [...loserEntries]
+      .sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
+      .map((e) => e.id);
+    const drawSize = nextPowerOfTwo(orderedIds.length);
+    const nextDirection = chain[idx + 1];
+
+    const nextStage = await this.prisma.stage.create({
+      data: {
+        competitionId: stage.competitionId,
+        type: 'bracket',
+        order: idx + 2,
+        config: {
+          ...config,
+          drawSize,
+          bracketSection: 'compass',
+          compassDirection: nextDirection,
+          compassChainIndex: idx + 1,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    await this.seeding.createSingleEliminationShells(
+      this.prisma as unknown as Prisma.TransactionClient,
+      nextStage.id,
+      orderedIds,
+      drawSize,
+      config.byePolicy ?? 'topSeedsFirst',
+    );
+    await this.prisma.progressionRule.create({
+      data: {
+        fromStageId: stageId,
+        fromCondition: { type: 'round1-losers-chain' },
+        toStageId: nextStage.id,
+        toAction: 'compassChain',
+      },
+    });
   }
 
   /** Copies `entryIds` (in seed order) into a fresh bracket Stage under the same competition. */

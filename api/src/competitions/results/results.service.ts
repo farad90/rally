@@ -159,7 +159,11 @@ export class ResultsService {
         );
       }
     } else if (stage.type === 'bracket') {
-      await this.progression.advanceBracketWinner(fixtureId, winnerEntryId);
+      await this.progression.advanceBracketFixture(
+        fixtureId,
+        winnerEntryId,
+        loserEntryId,
+      );
     } else if (stage.type === 'pool') {
       await this.standings.recomputePoolStandings(
         stage.id,
