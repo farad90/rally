@@ -58,10 +58,10 @@ const FORMAT_FAMILIES: FormatFamily[] = [
   ] },
   { key: 'family_bracket_title', tiles: [
     { key: 'format_single_elim', descKey: 'format_single_elim_desc', icon: 'git-merge', formatType: 'bracket', variant: 'single' },
-    { key: 'format_double_elim', descKey: 'format_double_elim_desc', icon: 'git-merge', formatType: 'bracket', variant: 'double', unavailable: true },
-    { key: 'format_compass', descKey: 'format_compass_desc', icon: 'compass', formatType: 'bracket', variant: 'compass', unavailable: true },
-    { key: 'format_consolation', descKey: 'format_consolation_desc', icon: 'shuffle', formatType: 'bracket', variant: 'consolation', unavailable: true },
-    { key: 'format_feed_in', descKey: 'format_feed_in_desc', icon: 'corner-down-right', formatType: 'bracket', variant: 'feedIn', unavailable: true },
+    { key: 'format_double_elim', descKey: 'format_double_elim_desc', icon: 'git-merge', formatType: 'bracket', variant: 'double' },
+    { key: 'format_compass', descKey: 'format_compass_desc', icon: 'compass', formatType: 'bracket', variant: 'compass' },
+    { key: 'format_consolation', descKey: 'format_consolation_desc', icon: 'shuffle', formatType: 'bracket', variant: 'consolation' },
+    { key: 'format_feed_in', descKey: 'format_feed_in_desc', icon: 'corner-down-right', formatType: 'bracket', variant: 'feedIn' },
   ] },
   { key: 'family_pool_title', tiles: [
     { key: 'format_round_robin', descKey: 'format_round_robin_desc', icon: 'repeat', formatType: 'pool', variant: 'roundRobin' },
