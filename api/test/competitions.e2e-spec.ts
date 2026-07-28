@@ -107,6 +107,29 @@ describe('Competitions (e2e)', () => {
     return stage.entries.find((e) => e.name === playerName)!.id;
   }
 
+  async function playAndConfirm(
+    fixtureId: string,
+    winnerToken: string,
+    loserToken: string,
+  ) {
+    await request(server())
+      .post(`/fixtures/${fixtureId}/result`)
+      .set('Authorization', `Bearer ${winnerToken}`)
+      .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 1 }] })
+      .expect(201);
+    await request(server())
+      .post(`/fixtures/${fixtureId}/result/confirm`)
+      .set('Authorization', `Bearer ${loserToken}`)
+      .expect(201);
+  }
+
+  async function getCompetition(id: string) {
+    const res = await request(server())
+      .get(`/competitions/${id}`)
+      .expect(200);
+    return res.body;
+  }
+
   describe('Ladder', () => {
     let players: Player[];
     let competition: {
@@ -333,29 +356,6 @@ describe('Competitions (e2e)', () => {
   });
 
   describe('Double Elimination', () => {
-    async function playAndConfirm(
-      fixtureId: string,
-      winnerToken: string,
-      loserToken: string,
-    ) {
-      await request(server())
-        .post(`/fixtures/${fixtureId}/result`)
-        .set('Authorization', `Bearer ${winnerToken}`)
-        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 1 }] })
-        .expect(201);
-      await request(server())
-        .post(`/fixtures/${fixtureId}/result/confirm`)
-        .set('Authorization', `Bearer ${loserToken}`)
-        .expect(201);
-    }
-
-    async function getCompetition(id: string) {
-      const res = await request(server())
-        .get(`/competitions/${id}`)
-        .expect(200);
-      return res.body;
-    }
-
     it('routes every winners-bracket loser into the losers bracket, produces a grand final, and honors bracketResetOnFinal', async () => {
       const players = await makePlayers(8, 'DE');
       const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
@@ -535,6 +535,392 @@ describe('Competitions (e2e)', () => {
     });
   });
 
+  describe('Compass', () => {
+    it('chains West off exactly East\'s round-1 losers, and West reaches its own final', async () => {
+      const players = await makePlayers(8, 'Cmp');
+      const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
+
+      let competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Compass',
+        formatType: 'bracket',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          variant: 'compass',
+          seedingMethod: 'organizerManualSeed',
+          byePolicy: 'topSeedsFirst',
+          compassDirections: ['East', 'West'],
+        },
+      });
+
+      const eastStageId = competition.stages.find(
+        (s: { config: { bracketSection?: string; compassDirection?: string } }) =>
+          s.config.bracketSection === 'compass' &&
+          s.config.compassDirection === 'East',
+      ).id;
+      const entriesById = new Map(
+        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+      );
+      const tokenForEntry = (entryId: string) =>
+        tokenByUserId.get(
+          (entriesById.get(entryId) as { memberUserIds: string[] })
+            .memberUserIds[0],
+        )!;
+
+      // Only the configured directions are created — no North/South tile exists.
+      expect(
+        competition.stages.filter(
+          (s: { config: { bracketSection?: string } }) =>
+            s.config.bracketSection === 'compass',
+        ),
+      ).toHaveLength(1); // West doesn't exist yet — created lazily below
+
+      const east = competition.stages.find(
+        (s: { id: string }) => s.id === eastStageId,
+      );
+      const round1 = east.fixtures.filter(
+        (f: { round: number; status: string }) =>
+          f.round === 1 && f.status === 'pending',
+      );
+      expect(round1).toHaveLength(4);
+      for (const fx of round1) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+
+      competition = await getCompetition(competition.id);
+      const westStage = competition.stages.find(
+        (s: { config: { bracketSection?: string; compassDirection?: string } }) =>
+          s.config.bracketSection === 'compass' &&
+          s.config.compassDirection === 'West',
+      );
+      expect(westStage).toBeDefined();
+
+      const westEntryIds = new Set<string>();
+      for (const f of westStage.fixtures as {
+        entryAId: string | null;
+        entryBId: string | null;
+      }[]) {
+        if (f.entryAId) westEntryIds.add(f.entryAId);
+        if (f.entryBId) westEntryIds.add(f.entryBId);
+      }
+      expect(westEntryIds.size).toBe(4);
+
+      const eastAfter = competition.stages.find(
+        (s: { id: string }) => s.id === eastStageId,
+      );
+      const eastR1Losers = new Set<string>();
+      for (const f of eastAfter.fixtures.filter(
+        (f: { round: number }) => f.round === 1,
+      ) as {
+        result: { winnerEntryId: string } | null;
+        entryAId: string | null;
+        entryBId: string | null;
+      }[]) {
+        const loserId =
+          f.result!.winnerEntryId === f.entryAId ? f.entryBId! : f.entryAId!;
+        eastR1Losers.add(loserId);
+      }
+      expect([...westEntryIds].sort()).toEqual([...eastR1Losers].sort());
+
+      // West (drawSize 4, 2 rounds) reaches its own final.
+      const westRound1 = westStage.fixtures.filter(
+        (f: { round: number; status: string }) =>
+          f.round === 1 && f.status === 'pending',
+      );
+      expect(westRound1).toHaveLength(2);
+      for (const fx of westRound1) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+      competition = await getCompetition(competition.id);
+      const westAfter = competition.stages.find(
+        (s: { id: string }) => s.id === westStage.id,
+      );
+      const westFinal = westAfter.fixtures.find(
+        (f: { round: number }) => f.round === 2,
+      );
+      expect(westFinal.entryAId).not.toBeNull();
+      expect(westFinal.entryBId).not.toBeNull();
+      await playAndConfirm(
+        westFinal.id,
+        tokenForEntry(westFinal.entryAId),
+        tokenForEntry(westFinal.entryBId),
+      );
+      // West is a standalone bracket — no grand final merges it with East.
+      const finalCompetition = await getCompetition(competition.id);
+      expect(
+        finalCompetition.stages.some(
+          (s: { config: { bracketSection?: string } }) =>
+            s.config.bracketSection === 'final',
+        ),
+      ).toBe(false);
+    });
+  });
+
+  describe('Consolation', () => {
+    it('feeds round-1 losers into a single consolation bracket that reaches its own final', async () => {
+      const players = await makePlayers(8, 'Cons');
+      const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
+
+      let competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Consolation',
+        formatType: 'bracket',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          variant: 'consolation',
+          seedingMethod: 'organizerManualSeed',
+          byePolicy: 'topSeedsFirst',
+          consolationEntryRounds: [1],
+        },
+      });
+
+      const mainStageId = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'main',
+      ).id;
+      const entriesById = new Map(
+        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+      );
+      const tokenForEntry = (entryId: string) =>
+        tokenByUserId.get(
+          (entriesById.get(entryId) as { memberUserIds: string[] })
+            .memberUserIds[0],
+        )!;
+
+      const backdrawStage = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'backdraw',
+      );
+      expect(backdrawStage).toBeDefined();
+      // consolationEntryRounds: [1] on an 8-draw reduces to a plain bracket: 2 rounds, 2/1 matches.
+      expect(
+        [1, 2].map(
+          (r) =>
+            backdrawStage.fixtures.filter((f: { round: number }) => f.round === r)
+              .length,
+        ),
+      ).toEqual([2, 1]);
+
+      const main = competition.stages.find(
+        (s: { id: string }) => s.id === mainStageId,
+      );
+      const round1 = main.fixtures.filter(
+        (f: { round: number; status: string }) =>
+          f.round === 1 && f.status === 'pending',
+      );
+      for (const fx of round1) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+
+      competition = await getCompetition(competition.id);
+      const backdrawAfter = competition.stages.find(
+        (s: { id: string }) => s.id === backdrawStage.id,
+      );
+      const r1 = backdrawAfter.fixtures.filter(
+        (f: { round: number }) => f.round === 1,
+      );
+      expect(
+        r1.every(
+          (f: { entryAId: string | null; entryBId: string | null }) =>
+            f.entryAId && f.entryBId,
+        ),
+      ).toBe(true);
+      for (const fx of r1) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+      competition = await getCompetition(competition.id);
+      const backdrawFinal = competition.stages
+        .find((s: { id: string }) => s.id === backdrawStage.id)
+        .fixtures.find((f: { round: number }) => f.round === 2);
+      expect(backdrawFinal.entryAId).not.toBeNull();
+      expect(backdrawFinal.entryBId).not.toBeNull();
+      await playAndConfirm(
+        backdrawFinal.id,
+        tokenForEntry(backdrawFinal.entryAId),
+        tokenForEntry(backdrawFinal.entryBId),
+      );
+      const finalCompetition = await getCompetition(competition.id);
+      expect(
+        finalCompetition.stages.some(
+          (s: { config: { bracketSection?: string } }) =>
+            s.config.bracketSection === 'final',
+        ),
+      ).toBe(false); // standalone placement, never merges with the main bracket
+    });
+  });
+
+  describe('Feed-in', () => {
+    it('stages round-1 and round-2 losers into the backdraw at the correct rounds and reaches a final', async () => {
+      const players = await makePlayers(8, 'Feed');
+      const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
+
+      let competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Feed-in',
+        formatType: 'bracket',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          variant: 'feedIn',
+          seedingMethod: 'organizerManualSeed',
+          byePolicy: 'topSeedsFirst',
+          feedInRounds: [1, 2],
+        },
+      });
+
+      const mainStageId = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'main',
+      ).id;
+      const entriesById = new Map(
+        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+      );
+      const tokenForEntry = (entryId: string) =>
+        tokenByUserId.get(
+          (entriesById.get(entryId) as { memberUserIds: string[] })
+            .memberUserIds[0],
+        )!;
+
+      const backdrawStage = competition.stages.find(
+        (s: { config: { bracketSection?: string } }) =>
+          s.config.bracketSection === 'backdraw',
+      );
+      // feedInRounds [1,2] on an 8-draw: staggered shape 2/2/1 across 3 rounds.
+      expect(
+        [1, 2, 3].map(
+          (r) =>
+            backdrawStage.fixtures.filter((f: { round: number }) => f.round === r)
+              .length,
+        ),
+      ).toEqual([2, 2, 1]);
+
+      // Round 1 of the main bracket (4 matches) — losers seed the backdraw's round 1.
+      let main = competition.stages.find(
+        (s: { id: string }) => s.id === mainStageId,
+      );
+      const r1 = main.fixtures.filter(
+        (f: { round: number; status: string }) =>
+          f.round === 1 && f.status === 'pending',
+      );
+      for (const fx of r1) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+
+      competition = await getCompetition(competition.id);
+      let backdraw = competition.stages.find(
+        (s: { id: string }) => s.id === backdrawStage.id,
+      );
+      expect(
+        backdraw.fixtures
+          .filter((f: { round: number }) => f.round === 1)
+          .every(
+            (f: { entryAId: string | null; entryBId: string | null }) =>
+              f.entryAId && f.entryBId,
+          ),
+      ).toBe(true);
+      // Round 2 of the backdraw not yet fillable (main round 2 hasn't played,
+      // and backdraw round 1 hasn't been played to feed round 2's slotA either).
+      expect(
+        backdraw.fixtures
+          .filter((f: { round: number }) => f.round === 2)
+          .some(
+            (f: { entryAId: string | null; entryBId: string | null }) =>
+              f.entryAId || f.entryBId,
+          ),
+      ).toBe(false);
+
+      // Play the backdraw's round 1 — its winners feed round 2's slot A
+      // (the survivor side of the staggered drop round).
+      for (const fx of backdraw.fixtures.filter(
+        (f: { round: number }) => f.round === 1,
+      )) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+
+      // Round 2 of the main bracket (2 matches) — losers seed the backdraw's round 2 (staggered entry, slot B).
+      main = competition.stages.find((s: { id: string }) => s.id === mainStageId);
+      const r2 = main.fixtures.filter(
+        (f: { round: number; status: string }) =>
+          f.round === 2 && f.status === 'pending',
+      );
+      for (const fx of r2) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+
+      competition = await getCompetition(competition.id);
+      backdraw = competition.stages.find(
+        (s: { id: string }) => s.id === backdrawStage.id,
+      );
+      expect(
+        backdraw.fixtures
+          .filter((f: { round: number }) => f.round === 2)
+          .every(
+            (f: { entryAId: string | null; entryBId: string | null }) =>
+              f.entryAId && f.entryBId,
+          ),
+      ).toBe(true);
+
+      // Play the backdraw's round 2, then round 3 (its final).
+      for (const fx of backdraw.fixtures.filter(
+        (f: { round: number }) => f.round === 2,
+      )) {
+        await playAndConfirm(
+          fx.id,
+          tokenForEntry(fx.entryAId),
+          tokenForEntry(fx.entryBId),
+        );
+      }
+      competition = await getCompetition(competition.id);
+      backdraw = competition.stages.find(
+        (s: { id: string }) => s.id === backdrawStage.id,
+      );
+      const final = backdraw.fixtures.find(
+        (f: { round: number }) => f.round === 3,
+      );
+      expect(final.entryAId).not.toBeNull();
+      expect(final.entryBId).not.toBeNull();
+    });
+  });
+
   describe('Round Robin pool', () => {
     it('generates every pairwise fixture and ranks standings by points then set ratio', async () => {
       const players = await makePlayers(4, 'Pool');
@@ -696,7 +1082,16 @@ describe('Competitions (e2e)', () => {
           memberUserIds: [p.userId],
           name: p.name,
         })),
-        formatRulesConfig: { variant: 'challengeSeries' },
+        formatRulesConfig: {
+          variant: 'challengeSeries',
+          // Deterministic seeding: default 'randomDraw' made this test
+          // flaky (Cs2 challenging Cs1 needs Cs2 seeded below Cs1, since
+          // challengeReachDown defaults to 0 and randomDraw put them in
+          // either order ~50/50) — pre-existing bug, unrelated to stage
+          // 8.8's bracket/box-league work, fixed in passing. LadderRules'
+          // field is `initialSeeding`, not Bracket's `seedingMethod`.
+          initialSeeding: 'organizerManualSeed',
+        },
       });
       expect(competition.stages[0].config.variant).toBe('challengeSeries');
       const stageId = competition.stages[0].id;
