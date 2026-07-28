@@ -18,10 +18,12 @@ interface CommunityState {
   activeMembers: Record<string, Membership[]>;
   requestedMembers: Record<string, Membership[]>;
   searchResults: Community[];
+  managed: Community[];
 
   fetchCommunity: (id: string) => Promise<Community>;
   fetchMembers: (id: string) => Promise<void>;
   searchCommunities: (search?: string, sport?: string) => Promise<Community[]>;
+  fetchManagedCommunities: () => Promise<Community[]>;
   join: (id: string) => Promise<Membership>;
   leave: (id: string) => Promise<void>;
 }
@@ -31,6 +33,7 @@ export const useCommunityStore = create<CommunityState>((set) => ({
   activeMembers: {},
   requestedMembers: {},
   searchResults: [],
+  managed: [],
 
   fetchCommunity: async (id) => {
     const community = await apiFetch<Community>(`/communities/${id}`);
@@ -57,6 +60,13 @@ export const useCommunityStore = create<CommunityState>((set) => ({
     const results = await apiFetch<Community[]>(`/communities${qs ? `?${qs}` : ''}`);
     set({ searchResults: results });
     return results;
+  },
+
+  /** Stage 8.7 — communities where the caller is an active manager, gating the competition-creation entry point. */
+  fetchManagedCommunities: async () => {
+    const managed = await apiFetch<Community[]>('/me/communities-managed');
+    set({ managed });
+    return managed;
   },
 
   join: async (id) => {

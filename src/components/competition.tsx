@@ -27,10 +27,10 @@ const FORMAT_KEYS: FormatFilter[] = ['fmt_all', 'fmt_ladders', 'fmt_tournaments'
 function matchesFormat(c: MyCompetitionSummary, format: FormatFilter): boolean {
   if (format === 'fmt_all') return true;
   if (format === 'fmt_ladders') return c.formatType === 'ladder';
-  if (format === 'fmt_tournaments') return c.formatType === 'bracket' || c.formatType === 'pool';
-  // fmt_leagues/fmt_team/fmt_box have no wired formatType yet (deliverable
-  // 4c gates their creation) — correctly empty rather than showing
-  // something that can't exist yet.
+  if (format === 'fmt_tournaments') return c.formatType === 'bracket' || c.formatType === 'pool' || c.formatType === 'custom';
+  if (format === 'fmt_leagues') return c.formatType === 'league';
+  if (format === 'fmt_team') return c.formatType === 'team';
+  if (format === 'fmt_box') return c.formatType === 'box';
   return false;
 }
 
@@ -187,7 +187,7 @@ function Playing({ items }: { items: MyCompetitionSummary[] }) {
 function Organizing({ items }: { items: MyCompetitionSummary[] }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  if (items.length === 0) return null;
+  const router = useRouter();
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('organizing_title')}</Text>
@@ -204,6 +204,13 @@ function Organizing({ items }: { items: MyCompetitionSummary[] }) {
               </View>
             </View>
           ))}
+          <Pressable
+            style={[st.orgRow, items.length > 0 && st.needsRowDivider]}
+            onPress={() => router.push('/competition/new')}
+          >
+            <View style={st.orgIcon}><Feather name="plus" size={15} color={color.court} /></View>
+            <Text style={[st.playingName, { fontFamily: f.bodyBold, color: color.court }]}>{t('create_organizing_cta')}</Text>
+          </Pressable>
         </View>
       </Card>
     </>
