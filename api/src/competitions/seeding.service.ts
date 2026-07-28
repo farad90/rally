@@ -818,25 +818,208 @@ export class SeedingService {
 
       for (const tie of tieFixtures) {
         if (!tie.entryAId || !tie.entryBId) continue; // bye — no rubbers to play
-        let rubberIndex = 0;
-        for (const rubber of rules.rubbers) {
-          for (let i = 0; i < rubber.count; i++) {
-            rubberIndex += 1;
-            await tx.fixture.create({
-              data: {
-                stageId: stage.id,
-                parentFixtureId: tie.id,
-                round: rubberIndex,
-                entryAId: tie.entryAId,
-                entryBId: tie.entryBId,
-                status: 'pending',
-              },
-            });
-          }
-        }
+        await this.createRubbersForTie(tx, stage.id, tie, rules);
       }
 
       return stage.id;
     });
+  }
+
+  /** Extracted out of `seedTeam`'s inline loop (stage 8.9) so registration
+   *  join-backfill can create a newly-joined team's tie rubbers via the
+   *  exact same code, not a re-implementation. `round` is the rubber's
+   *  1-based index within the tie — deliberately independent of the tie's
+   *  own `round` numbering; every dispatch that reads fixtures by
+   *  `{stageId, round}` for bracket/pool progression filters
+   *  `parentFixtureId: null` specifically because rubber rounds and tie
+   *  rounds share the same numbering space (stage 8.9's bug fix, see
+   *  progression.service.ts/standings.service.ts). */
+  private async createRubbersForTie(
+    tx: Prisma.TransactionClient,
+    stageId: string,
+    tie: { id: string; entryAId: string | null; entryBId: string | null },
+    rules: TeamRules,
+  ) {
+    if (!tie.entryAId || !tie.entryBId) return;
+    let rubberIndex = 0;
+    for (const rubber of rules.rubbers) {
+      for (let i = 0; i < rubber.count; i++) {
+        rubberIndex += 1;
+        await tx.fixture.create({
+          data: {
+            stageId,
+            parentFixtureId: tie.id,
+            round: rubberIndex,
+            entryAId: tie.entryAId,
+            entryBId: tie.entryBId,
+            status: 'pending',
+          },
+        });
+      }
+    }
+  }
+
+  /* ==================================================================== */
+  /* Stage 8.9 registration — join backfill. `RegistrationService` creates */
+  /* the (already-active) `Entry` row itself — entries have no per-stage-  */
+  /* type shape difference, only fixtures/standings do — and calls one of  */
+  /* these to generate that entry's fixtures/standing per its stage's      */
+  /* structural shape. One function per shape: a pool-family stage (RR/    */
+  /* League/Box/Swiss/Team-pool — pair the newcomer against every existing */
+  /* active entry) or a bracket-family stage (fill an existing bye slot;   */
+  /* Team-bracket additionally creates the newly-filled tie's rubbers).    */
+  /* Ladder's late-join is StandingsService.insertLateJoinEntry, not here  */
+  /* — it has no fixtures to generate at join time (fixtures come from     */
+  /* challenges). The same functions serve approval-mode activation and    */
+  /* waitlist promotion — both are just "activate this already-created     */
+  /* entry later", identical backfill to a plain open join.                */
+  /* ==================================================================== */
+
+  /** Pairs `entryId` against every other `active` entry already in a
+   *  pool-family stage (RR/League/Box/Swiss/Team-pool) — the join-time
+   *  extension of `createRoundRobinFixtures`, scoped to one newcomer
+   *  instead of an all-pairs draw. */
+  async addEntryToPoolStage(
+    stageId: string,
+    entryId: string,
+    legs: 'single' | 'double',
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.entry.findMany({
+        where: { stageId, status: 'active', id: { not: entryId } },
+      });
+      for (const opponent of existing) {
+        await tx.fixture.create({
+          data: {
+            stageId,
+            round: null,
+            entryAId: entryId,
+            entryBId: opponent.id,
+            status: 'pending',
+          },
+        });
+        if (legs === 'double') {
+          await tx.fixture.create({
+            data: {
+              stageId,
+              round: null,
+              entryAId: opponent.id,
+              entryBId: entryId,
+              status: 'pending',
+            },
+          });
+        }
+      }
+      const standingCount = await tx.standingEntry.count({ where: { stageId } });
+      await tx.standingEntry.create({
+        data: { stageId, entryId, rank: standingCount + 1, points: 0, record: {} },
+      });
+    });
+  }
+
+  /** Team-pool join — same pairing as `addEntryToPoolStage`, plus rubbers
+   *  for each newly-created tie via the shared `createRubbersForTie`. */
+  async addTeamEntryToPoolStage(
+    stageId: string,
+    entryId: string,
+    rules: TeamRules,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.entry.findMany({
+        where: { stageId, status: 'active', id: { not: entryId } },
+      });
+      for (const opponent of existing) {
+        const tie = await tx.fixture.create({
+          data: {
+            stageId,
+            round: null,
+            entryAId: entryId,
+            entryBId: opponent.id,
+            status: 'pending',
+          },
+        });
+        await this.createRubbersForTie(tx, stageId, tie, rules);
+      }
+      const standingCount = await tx.standingEntry.count({ where: { stageId } });
+      await tx.standingEntry.create({
+        data: { stageId, entryId, rank: standingCount + 1, points: 0, record: {} },
+      });
+    });
+  }
+
+  /**
+   * Finds an unresolved round-1 bye fixture in a bracket-family stage
+   * (one null entry slot, `status: 'walkover'`) whose auto-advanced
+   * winner hasn't yet played a real match downstream, and fills it with
+   * `entryId` — the literal reverse of `createSingleEliminationShells`'s
+   * bye-resolution: reverts the fixture to `pending`, deletes its
+   * walkover `Result`, and un-propagates the slot it fed into round 2.
+   * Returns `false` if no safe bye slot exists (the draw is effectively
+   * full — a stated default: bracket draws have no generic "insert a
+   * player" operation beyond reclaiming an open bye).
+   */
+  async fillBracketByeIfAvailable(stageId: string, entryId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const round1 = await tx.fixture.findMany({
+        where: { stageId, round: 1, parentFixtureId: null },
+        include: { result: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      const byeIndex = round1.findIndex(
+        (f) =>
+          f.status === 'walkover' &&
+          ((f.entryAId && !f.entryBId) || (!f.entryAId && f.entryBId)),
+      );
+      if (byeIndex === -1) return false;
+      const bye = round1[byeIndex];
+      const autoWinnerId = (bye.entryAId ?? bye.entryBId)!;
+
+      const round2 = await tx.fixture.findMany({
+        where: { stageId, round: 2, parentFixtureId: null },
+        include: { result: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (round2.length > 0) {
+        const { nextMatchIndex } = nextSlot(byeIndex);
+        const downstream = round2[nextMatchIndex];
+        if (downstream?.result) return false; // already played for real — unsafe to revert
+        if (downstream) {
+          await tx.fixture.update({
+            where: { id: downstream.id },
+            data:
+              downstream.entryAId === autoWinnerId
+                ? { entryAId: null }
+                : downstream.entryBId === autoWinnerId
+                  ? { entryBId: null }
+                  : {},
+          });
+        }
+      }
+
+      await tx.result.delete({ where: { fixtureId: bye.id } });
+      await tx.fixture.update({
+        where: { id: bye.id },
+        data: {
+          status: 'pending',
+          entryAId: bye.entryAId ? bye.entryAId : entryId,
+          entryBId: bye.entryBId ? bye.entryBId : entryId,
+        },
+      });
+      return true;
+    });
+  }
+
+  /** Public wrapper around `createRubbersForTie` for a tie that was just
+   *  filled by `fillBracketByeIfAvailable` (Team-bracket join) — the
+   *  caller (`RegistrationService`) looks the tie fixture up itself since
+   *  it needs its id regardless. */
+  async createRubbersForExistingTie(
+    stageId: string,
+    tie: { id: string; entryAId: string | null; entryBId: string | null },
+    rules: TeamRules,
+  ) {
+    await this.prisma.$transaction((tx) =>
+      this.createRubbersForTie(tx, stageId, tie, rules),
+    );
   }
 }

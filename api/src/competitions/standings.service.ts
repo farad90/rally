@@ -54,6 +54,51 @@ export class StandingsService {
     }
   }
 
+  /**
+   * Stage 8.9 registration — Ladder's `lateJoinPolicy` (v2.3 §2.2), applied
+   * for real for the first time (previously documented-but-unenforced,
+   * since no join-after-creation path existed). `appendToBottom` is a
+   * plain insert at the worst rank; `insertByRating` finds where the new
+   * entry's rating fits among current entries' ratings and shifts
+   * everyone from that point down by one — same shift mechanics
+   * `applyLadderResult`'s cascade mode already uses, just insertion
+   * instead of a result-driven move.
+   */
+  async insertLateJoinEntry(
+    stageId: string,
+    newEntryId: string,
+    policy: 'appendToBottom' | 'insertByRating',
+    newEntryRating: number | null,
+  ) {
+    const standings = await this.prisma.standingEntry.findMany({
+      where: { stageId },
+      orderBy: { rank: 'asc' },
+    });
+
+    let insertAt = standings.length; // default: append to bottom
+    if (policy === 'insertByRating' && newEntryRating != null) {
+      const entries = await this.prisma.entry.findMany({
+        where: { id: { in: standings.map((s) => s.entryId) } },
+      });
+      const ratingByEntryId = new Map(entries.map((e) => [e.id, e.rating]));
+      insertAt = standings.findIndex((s) => {
+        const rating = ratingByEntryId.get(s.entryId);
+        return rating != null && rating < newEntryRating;
+      });
+      if (insertAt === -1) insertAt = standings.length;
+    }
+
+    for (let i = standings.length - 1; i >= insertAt; i--) {
+      await this.prisma.standingEntry.update({
+        where: { id: standings[i].id },
+        data: { rank: i + 2 },
+      });
+    }
+    await this.prisma.standingEntry.create({
+      data: { stageId, entryId: newEntryId, rank: insertAt + 1, points: 0, record: {} },
+    });
+  }
+
   async recomputePoolStandings(
     stageId: string,
     rules: Pick<
@@ -61,8 +106,15 @@ export class StandingsService {
       'pointsPerWin' | 'pointsPerLoss' | 'tiebreakerOrder'
     >,
   ) {
+    // parentFixtureId: null — excludes Team ties' nested rubber Fixtures
+    // (same collision the round-based bracket queries in
+    // progression.service.ts guard against, stage 8.9 fix).
     const fixtures = await this.prisma.fixture.findMany({
-      where: { stageId, status: { in: ['played', 'walkover'] } },
+      where: {
+        stageId,
+        status: { in: ['played', 'walkover'] },
+        parentFixtureId: null,
+      },
       include: { result: true },
     });
     const standings = await this.prisma.standingEntry.findMany({

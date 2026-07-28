@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, StageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   buildFirstRoundPairings,
@@ -19,6 +19,8 @@ import {
   defaultBracketRules,
 } from './format-rules/bracket-rules';
 import { BoxLeagueRules } from './format-rules/box-league-rules';
+import { LadderRules, PoolRules } from './format-rules/resolve';
+import { TeamRules } from './format-rules/team-rules';
 import { SeedingService } from './seeding.service';
 import { StandingsService } from './standings.service';
 
@@ -149,15 +151,22 @@ export class ProgressionService {
     winnerEntryId: string,
     fixtureId: string,
   ) {
+    // parentFixtureId: null — Team ties' nested rubber Fixtures live on
+    // this same stageId with their own round numbering (rubberIndex,
+    // 1/2/3...) which collides with tie round numbers; excluding child
+    // fixtures here is what keeps a rubber's own round-to-round math from
+    // ever being mistaken for a tie's (stage 8.9 fix — rubbers never
+    // reached a confirmed result before this stage, so this path was
+    // never actually exercised for Team).
     const roundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId, round },
+      where: { stageId, round, parentFixtureId: null },
       orderBy: { createdAt: 'asc' },
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixtureId);
     if (matchIndex === -1) return;
 
     const nextRoundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId, round: round + 1 },
+      where: { stageId, round: round + 1, parentFixtureId: null },
       orderBy: { createdAt: 'asc' },
     });
     if (nextRoundFixtures.length === 0) return; // this round was the final
@@ -185,7 +194,7 @@ export class ProgressionService {
   ) {
     if (fixture.round == null) return;
     const roundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: fixture.round },
+      where: { stageId: fixture.stageId, round: fixture.round, parentFixtureId: null },
       orderBy: { createdAt: 'asc' },
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
@@ -209,7 +218,7 @@ export class ProgressionService {
     if (!targetStage) return;
 
     const targetRoundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: targetStage.id, round: entry.round },
+      where: { stageId: targetStage.id, round: entry.round, parentFixtureId: null },
       orderBy: { createdAt: 'asc' },
     });
     const target = targetRoundFixtures[entry.matchIndex];
@@ -242,7 +251,7 @@ export class ProgressionService {
   ) {
     if (fixture.round == null) return;
     const roundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: fixture.round },
+      where: { stageId: fixture.stageId, round: fixture.round, parentFixtureId: null },
       orderBy: { createdAt: 'asc' },
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
@@ -265,7 +274,7 @@ export class ProgressionService {
     }
 
     const nextRoundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: next.round },
+      where: { stageId: fixture.stageId, round: next.round, parentFixtureId: null },
       orderBy: { createdAt: 'asc' },
     });
     const target = nextRoundFixtures[next.matchIndex];
@@ -694,13 +703,16 @@ export class ProgressionService {
     const standingsByBox = await Promise.all(
       currentBoxes.map((box) =>
         this.prisma.standingEntry.findMany({
-          where: { stageId: box.id },
+          where: { stageId: box.id, entry: { status: 'active' } },
           orderBy: { rank: 'asc' },
         }),
       ),
     );
 
     const n = currentBoxes.length;
+    // Stage 8.9 — a withdrawn Entry keeps its historical StandingEntry row
+    // (never deleted) but is excluded from rollover math here so it's
+    // never promoted/relegated into a new cycle's box.
     const boxStandingIds = standingsByBox.map((entries) =>
       entries.map((s) => s.entryId),
     );
@@ -745,5 +757,196 @@ export class ProgressionService {
       }
       return newStageIds.filter((id): id is string => !!id);
     });
+  }
+
+  /**
+   * Stage 8.9 — single dispatch point for "a fixture's result is now
+   * decided — bring standings/bracket state in line". Extracted from
+   * `ResultsService.confirmResult`'s own inline dispatch so there's one
+   * implementation shared by a real player-confirmed result, a
+   * system-derived Team tie result (`maybeResolveTeamTie`), and a
+   * withdrawal-triggered walkover (`awardWalkover`) — never duplicated.
+   */
+  async applyStageProgression(
+    stage: {
+      id: string;
+      type: StageType;
+      config: unknown;
+      competitionId: string;
+    },
+    fixtureId: string,
+    winnerEntryId: string,
+    loserEntryId: string,
+  ) {
+    if (stage.type === 'ladder') {
+      const ladderRules = stage.config as unknown as LadderRules;
+      if (ladderRules.variant === 'challengeSeries') {
+        await this.standings.recomputePoolStandings(stage.id, {
+          pointsPerWin: ladderRules.pointsPerWin ?? 3,
+          pointsPerLoss: ladderRules.pointsPerLoss ?? 0,
+          tiebreakerOrder: ['headToHead', 'setRatio', 'gameRatio', 'random'],
+        });
+      } else {
+        await this.standings.applyLadderMatchResult(
+          stage.id,
+          winnerEntryId,
+          loserEntryId,
+          ladderRules,
+        );
+      }
+    } else if (stage.type === 'bracket') {
+      await this.advanceBracketFixture(fixtureId, winnerEntryId, loserEntryId);
+    } else if (stage.type === 'pool') {
+      await this.standings.recomputePoolStandings(
+        stage.id,
+        stage.config as unknown as PoolRules,
+      );
+    }
+  }
+
+  /**
+   * Team tie-result derivation (v2.4 §5) — once enough rubbers under
+   * `tieFixtureId` are decided (confirmed result or walkover) to satisfy
+   * `TeamRules.tieDecisionRule`, synthesizes the tie's own `Result` and
+   * runs it through `applyStageProgression` exactly like a normal
+   * confirmed fixture — no-op if not yet decided. `mostRubbersWon` gets
+   * an early-decision shortcut (a clinched majority, even with rubbers
+   * unplayed, per the brief's "don't require all rubbers played if
+   * already mathematically decided"); `aggregateSets`/`aggregateGames`
+   * require every rubber played, since an "already guaranteed" shortcut
+   * for those would need to know each rubber's maximum possible remaining
+   * sets/games under the scoring format — a documented boundary, not a
+   * silently dropped case.
+   */
+  async maybeResolveTeamTie(tieFixtureId: string) {
+    const tie = await this.prisma.fixture.findUniqueOrThrow({
+      where: { id: tieFixtureId },
+      include: {
+        stage: true,
+        result: true,
+        childFixtures: { include: { result: true } },
+      },
+    });
+    if (tie.result) return; // already decided
+    if (!tie.entryAId || !tie.entryBId) return;
+    const rules = tie.stage.config as unknown as TeamRules;
+    const totalRubbers = tie.childFixtures.length;
+    if (totalRubbers === 0) return;
+    const decidedRubbers = tie.childFixtures.filter(
+      (r) => !!r.result || r.status === 'walkover',
+    );
+
+    // Rubber fixtures are always created with the tie's own entryA/entryB
+    // orientation (seeding.service.ts's createRubbersForTie) — no
+    // reorientation needed when accumulating the tie score.
+    let scoreA = 0;
+    let scoreB = 0;
+    for (const r of decidedRubbers) {
+      const winnerId =
+        r.result?.winnerEntryId ??
+        (r.status === 'walkover' ? (r.entryAId ?? r.entryBId) : null);
+      if (winnerId === tie.entryAId) scoreA++;
+      else if (winnerId === tie.entryBId) scoreB++;
+    }
+
+    let decided = decidedRubbers.length === totalRubbers;
+    if (!decided && rules.tieDecisionRule === 'mostRubbersWon') {
+      const majority = Math.floor(totalRubbers / 2) + 1;
+      decided = scoreA >= majority || scoreB >= majority;
+    }
+    if (!decided) return;
+    if (scoreA === scoreB) return; // fully played but tied — no decisive winner to derive
+
+    const winnerEntryId = scoreA > scoreB ? tie.entryAId : tie.entryBId;
+    const loserEntryId =
+      winnerEntryId === tie.entryAId ? tie.entryBId : tie.entryAId;
+
+    await this.prisma.result.create({
+      data: {
+        fixtureId: tie.id,
+        scoreJson: {
+          rubbers: decidedRubbers.map((r) => ({
+            rubberFixtureId: r.id,
+            winnerEntryId:
+              r.result?.winnerEntryId ??
+              (r.status === 'walkover' ? (r.entryAId ?? r.entryBId) : null),
+          })),
+        } as unknown as Prisma.InputJsonValue,
+        winnerEntryId,
+      },
+    });
+    await this.prisma.fixture.update({
+      where: { id: tie.id },
+      data: { status: 'played' },
+    });
+    await this.applyStageProgression(tie.stage, tie.id, winnerEntryId!, loserEntryId!);
+  }
+
+  /**
+   * Stage 8.9 registration — creates (or reuses, if already decided) a
+   * walkover `Result` awarding `winnerEntryId` and runs it through the
+   * same progression dispatch a real confirmed result would. Used by
+   * registration withdrawal to forfeit a withdrawn entry's undecided
+   * fixtures; also the natural primitive any future no-show/timeout
+   * automation would reuse (none exists yet — `walkoverPolicy` is still
+   * unread outside this method, a documented pre-existing gap).
+   */
+  async awardWalkover(
+    fixtureId: string,
+    winnerEntryId: string,
+    loserEntryId: string,
+  ) {
+    const fixture = await this.prisma.fixture.findUniqueOrThrow({
+      where: { id: fixtureId },
+      include: { stage: true, result: true },
+    });
+    if (fixture.result) return; // already decided — nothing to overwrite
+    await this.prisma.result.create({
+      data: {
+        fixtureId,
+        scoreJson: { walkover: true } as unknown as Prisma.InputJsonValue,
+        winnerEntryId,
+      },
+    });
+    await this.prisma.fixture.update({
+      where: { id: fixtureId },
+      data: { status: 'walkover' },
+    });
+    if (fixture.parentFixtureId) {
+      await this.maybeResolveTeamTie(fixture.parentFixtureId);
+    } else {
+      await this.applyStageProgression(
+        fixture.stage,
+        fixtureId,
+        winnerEntryId,
+        loserEntryId,
+      );
+    }
+  }
+
+  /**
+   * Stage 8.9 registration — withdraws `entryId` from `stageId`: any of
+   * its currently undecided fixtures (`pending`/`scheduled`, no `Result`
+   * yet) are awarded to the opponent via `awardWalkover`. Fixtures the
+   * entry already won or lost are left untouched (historical). Ladder has
+   * no pre-generated fixtures to walk over — its withdrawal handling
+   * (cancelling open challenges, excluding from reach) lives in
+   * `RegistrationService`/`ChallengesService` instead, not here.
+   */
+  async withdrawEntryFixtures(stageId: string, entryId: string) {
+    const fixtures = await this.prisma.fixture.findMany({
+      where: {
+        stageId,
+        OR: [{ entryAId: entryId }, { entryBId: entryId }],
+        status: { in: ['pending', 'scheduled'] },
+        result: null,
+      },
+    });
+    for (const fixture of fixtures) {
+      if (!fixture.entryAId || !fixture.entryBId) continue; // no opponent to award to
+      const opponentId =
+        fixture.entryAId === entryId ? fixture.entryBId : fixture.entryAId;
+      await this.awardWalkover(fixture.id, opponentId, entryId);
+    }
   }
 }

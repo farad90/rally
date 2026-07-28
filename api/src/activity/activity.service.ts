@@ -45,6 +45,7 @@ export interface ActivityCardData {
   challenger?: ActivityCardParticipant;
   challenged?: ActivityCardParticipant;
   respondBy?: string;
+  joined?: ActivityCardParticipant;
 }
 
 export interface FeedPage {
@@ -59,10 +60,13 @@ type ActivityWithRelations = Prisma.ActivityGetPayload<{
 // The only Activity types with both a real create() call site and a card
 // component to render them (see buildCardData's doc comment) — the Home
 // feed and this list share the exact same set for the same reason.
+// `tournamentRegistration` (stage 8.9) was declared in the enum since
+// Stage 7 but had zero call sites until registration join/leave shipped.
 const SUPPORTED_FEED_TYPES: ActivityType[] = [
   'matchResult',
   'challengeIssued',
   'challengeAccepted',
+  'tournamentRegistration',
 ];
 
 // Every payload key across the supported types above that points at an
@@ -73,6 +77,7 @@ const ENTRY_PAYLOAD_KEYS = [
   'loserEntryId',
   'challengerEntryId',
   'challengedEntryId',
+  'entryId',
 ] as const;
 
 function randomEventCode(): string {
@@ -183,11 +188,12 @@ export class ActivityService {
   }
 
   /**
-   * Only `matchResult`/`challengeIssued`/`challengeAccepted` are supported
-   * here — the three activity types with both a real `create()` call site
-   * (results.service.ts, challenges.service.ts) AND a clean 1:1 existing
-   * card component (MatchResultCard/ChallengeCard/AcceptedCard in
-   * src/components/feed.tsx) to reuse. Deliberately NOT `rankingChanged`
+   * `matchResult`/`challengeIssued`/`challengeAccepted`/
+   * `tournamentRegistration` are supported here — activity types with both
+   * a real `create()` call site (results.service.ts, challenges.service.ts,
+   * registration.service.ts) AND a clean 1:1 existing card component
+   * (MatchResultCard/ChallengeCard/AcceptedCard/TournamentRegistrationCard
+   * in src/components/feed.tsx) to reuse. Deliberately NOT `rankingChanged`
    * (its payload is a near-duplicate of the matchResult created alongside
    * it for the same fixture — posting both would double-post the same
    * match) or `membershipJoined` (no existing card visual, and a
@@ -225,6 +231,11 @@ export class ActivityService {
         (payload.scoreJson as { sets?: Array<{ a: number; b: number }> })
           ?.sets ?? [];
       return { ...base, winner, loser, sets };
+    }
+
+    if (activity.type === 'tournamentRegistration') {
+      const joined = await this.resolveParticipant(payload.entryId as string);
+      return { ...base, joined };
     }
 
     if (

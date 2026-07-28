@@ -133,8 +133,13 @@ export class ChallengesService {
     entryId: string,
   ): Promise<string[]> {
     const { rules } = await this.loadStageAndRules(stageId);
+    // Stage 8.9 — a withdrawn entry (registration leave, after fixtures
+    // exist) is permanently excluded from reach/challengeability, same as
+    // an on-leave entry is temporarily excluded. Reach distance is
+    // computed among active entries only, so ranks compress dynamically
+    // once a withdrawal removes someone from the reachable pool.
     const standings = await this.prisma.standingEntry.findMany({
-      where: { stageId },
+      where: { stageId, entry: { status: 'active' } },
       orderBy: { rank: 'asc' },
     });
     const order = standings.map((s) => s.entryId);
@@ -381,6 +386,50 @@ export class ChallengesService {
       where: { id: challengeId },
       data: { status: 'expired', respondedAt: new Date() },
     });
+  }
+
+  /**
+   * Stage 8.9 registration — cancels every still-pending Challenge
+   * involving a withdrawing ladder entry (system-triggered, not a
+   * player-initiated `cancelChallenge`, so no `userId` membership check).
+   * An already-accepted challenge's Fixture, if unplayed, is voided
+   * rather than walked over — a mid-ladder withdrawal isn't the same as
+   * a no-show, so it doesn't award the opponent a counted win.
+   */
+  async withdrawFromLadder(stageId: string, entryId: string) {
+    const pending = await this.prisma.challenge.findMany({
+      where: {
+        stageId,
+        status: 'pending',
+        OR: [{ challengerEntryId: entryId }, { challengedEntryId: entryId }],
+      },
+    });
+    for (const challenge of pending) {
+      await this.prisma.challenge.update({
+        where: { id: challenge.id },
+        data: { status: 'cancelled', respondedAt: new Date() },
+      });
+    }
+    const accepted = await this.prisma.challenge.findMany({
+      where: {
+        stageId,
+        status: 'accepted',
+        OR: [{ challengerEntryId: entryId }, { challengedEntryId: entryId }],
+      },
+      include: { fixture: { include: { result: true } } },
+    });
+    for (const challenge of accepted) {
+      if (challenge.fixture && !challenge.fixture.result) {
+        await this.prisma.fixture.update({
+          where: { id: challenge.fixture.id },
+          data: { status: 'voided' },
+        });
+      }
+      await this.prisma.challenge.update({
+        where: { id: challenge.id },
+        data: { status: 'cancelled', respondedAt: new Date() },
+      });
+    }
   }
 
   async declareLeave(

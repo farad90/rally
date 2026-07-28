@@ -138,6 +138,19 @@ enum FixtureStatus {
   voided
 }
 
+// Stage 8.9 — registration join/leave state machine (v2.4's
+// registrationConfig mode/capacity/waitlist made real). `pending` =
+// awaiting organizer approval (approval mode, not yet counted toward
+// capacity/fixtures); `waitlisted` = capacity full, queued for
+// promotion; `withdrawn` = left after being active — kept, not deleted,
+// so historical Fixture/Result references stay valid.
+enum EntryStatus {
+  active
+  pending
+  waitlisted
+  withdrawn
+}
+
 enum ActivityType {
   matchResult
   challengeIssued
@@ -523,6 +536,11 @@ model Entry {
   // the frontend contract without a client-side join.
   name          String? // UGC — player/pair/team display name
   rating        Float?
+  // Stage 8.9 — registration state machine. `createdAt` orders waitlist
+  // promotion (earliest-queued goes first).
+  status        EntryStatus @default(active)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   fixturesAsA     Fixture[]       @relation("FixtureEntryA")
   fixturesAsB     Fixture[]       @relation("FixtureEntryB")
