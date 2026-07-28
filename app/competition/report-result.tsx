@@ -22,10 +22,12 @@ export default function ReportResult() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const { competitionId, fixtureId } = useLocalSearchParams<{ competitionId: string; fixtureId: string }>();
+  const { competitionId, fixtureId, mode } = useLocalSearchParams<{ competitionId: string; fixtureId: string; mode?: string }>();
+  const isOrganizerOverride = mode === 'organizer';
   const viewerUserId = useAuthStore((s) => s.user?.id);
   const competition = useCompetitionsStore((s) => s.byId[competitionId]);
   const submitFixtureResult = useCompetitionsStore((s) => s.submitFixtureResult);
+  const organizerOverrideResult = useCompetitionsStore((s) => s.organizerOverrideResult);
 
   const context = useMemo(() => {
     if (!competition) return null;
@@ -33,6 +35,12 @@ export default function ReportResult() {
     if (!fixture) return null;
     const entries = competition.stages.flatMap((st) => st.entries);
     const nameFor = (id: string | null) => entries.find((e) => e.id === id)?.name ?? '—';
+    if (isOrganizerOverride) {
+      // Stage 8.9 item 2.4 — the organizer isn't a participant, so there's
+      // no "you" side; both columns are labeled by entry name and the
+      // sets submitted are already entryA/entryB-relative.
+      return { fixture, youLabel: nameFor(fixture.entryAId), oppLabel: nameFor(fixture.entryBId) };
+    }
     const youIsA = viewerUserId
       ? (entries.find((e) => e.id === fixture.entryAId)?.memberUserIds ?? []).includes(viewerUserId)
       : true;
@@ -42,13 +50,17 @@ export default function ReportResult() {
       youLabel: t('you_tag'),
       oppLabel: nameFor(oppId),
     };
-  }, [competition, fixtureId, viewerUserId, t]);
+  }, [competition, fixtureId, viewerUserId, isOrganizerOverride, t]);
 
   if (!context) return null;
 
   const onSubmit = async (sets: { you: number; opp: number }[]) => {
     try {
-      await submitFixtureResult(context.fixture.id, sets);
+      if (isOrganizerOverride) {
+        await organizerOverrideResult(context.fixture.id, sets.map((s) => ({ a: s.you, b: s.opp })));
+      } else {
+        await submitFixtureResult(context.fixture.id, sets);
+      }
       router.back();
     } catch {
       // network/validation errors are already toasted by the api client
@@ -58,12 +70,16 @@ export default function ReportResult() {
   return (
     <View style={s.sheet}>
       <View style={s.handle} />
-      <Text style={[s.title, { fontFamily: f.display }]}>{t('report_score_title', { name: context.oppLabel })}</Text>
+      <Text style={[s.title, { fontFamily: f.display }]}>
+        {isOrganizerOverride
+          ? t('override_result_title', { a: context.youLabel, b: context.oppLabel })
+          : t('report_score_title', { name: context.oppLabel })}
+      </Text>
       <ScoreEntryForm
         youLabel={context.youLabel}
         oppLabel={context.oppLabel}
         scoringHint={scoringHintFor(competition?.scoringFormatConfig, t)}
-        submitLabel={t('submit_score')}
+        submitLabel={isOrganizerOverride ? t('override_result_btn') : t('submit_score')}
         onSubmit={onSubmit}
       />
     </View>

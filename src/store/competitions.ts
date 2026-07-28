@@ -47,6 +47,9 @@ interface CompetitionsState {
   submitFixtureResult: (fixtureId: string, sets: { you: number; opp: number }[]) => Promise<void>;
   confirmFixtureResult: (fixtureId: string) => Promise<void>;
   disputeFixtureResult: (fixtureId: string) => Promise<void>;
+  // Stage 8.9 item 2.4 — organizer-only, canonical entryA/entryB-relative
+  // sets (no "reporter" side, unlike submitFixtureResult's {you,opp}).
+  organizerOverrideResult: (fixtureId: string, sets: { a: number; b: number }[]) => Promise<void>;
 }
 
 export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
@@ -141,5 +144,8 @@ export const useCompetitionsStore = create<CompetitionsState>((set, get) => ({
   },
   disputeFixtureResult: async (fixtureId) => {
     await apiFetch(`/fixtures/${fixtureId}/result/dispute`, { method: 'POST', body: {} });
+  },
+  organizerOverrideResult: async (fixtureId, sets) => {
+    await apiFetch(`/fixtures/${fixtureId}/result/override`, { method: 'POST', body: { sets } });
   },
 }));

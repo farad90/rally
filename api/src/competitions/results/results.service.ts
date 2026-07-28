@@ -219,6 +219,16 @@ export class ResultsService {
         'No result has been reported for this fixture yet',
       );
     this.assertParticipant(fixture, userId);
+    // Stage 8.9 item 2 — a result that already confirmed has already
+    // propagated forward (standings recomputed, or a bracket round
+    // advanced on it). Reversing that cascade is out of this stage's
+    // scope, per organizerOverride's own scoped boundary below — so
+    // disputing stops being available at the same point overriding would.
+    if (fixture.result.confirmedByUserId) {
+      throw new BadRequestException(
+        'This result is already confirmed and has taken effect — ask the organizer to correct it directly if it needs a fresh result reported',
+      );
+    }
 
     await this.prisma.result.update({
       where: { fixtureId },
@@ -236,6 +246,80 @@ export class ResultsService {
       'notif_result_disputed',
       { fixtureId },
     );
+    return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
+  }
+
+  /**
+   * Organizer-only result override — for walkovers, no-shows, and
+   * disputes, bypassing the two-sided confirm entirely. Scoped
+   * boundary: only while the fixture has no result yet, or an
+   * unconfirmed/disputed one — a genuinely confirmed result has already
+   * propagated forward (standings/bracket), and reversing that cascade
+   * is out of this stage's scope (disputeResult enforces the same
+   * boundary, above). Takes canonical entryA/entryB-relative sets, not
+   * reporter-relative `{you,opp}` — there's no "reporter" for an
+   * organizer entering a result on someone else's behalf.
+   */
+  async organizerOverride(
+    fixtureId: string,
+    organizerUserId: string,
+    sets: SetScore[],
+  ) {
+    const fixture = await this.loadFixtureContext(fixtureId);
+    if (fixture.stage.competition.createdByUserId !== organizerUserId) {
+      throw new ForbiddenException(
+        'Only the competition organizer can override a result',
+      );
+    }
+    if (!fixture.entryAId || !fixture.entryBId) {
+      throw new BadRequestException('This fixture has no opponent yet');
+    }
+    if (fixture.result?.confirmedByUserId) {
+      throw new BadRequestException(
+        'This result is already confirmed and has taken effect — overriding a fixture is only possible before that point',
+      );
+    }
+
+    const scoringConfig = fixture.stage.competition
+      .scoringFormatConfig as unknown as ScoringFormatConfig;
+    const validated = validateScore(sets, scoringConfig);
+    const winnerEntryId =
+      validated.winner === 'a' ? fixture.entryAId : fixture.entryBId;
+    const loserEntryId =
+      winnerEntryId === fixture.entryAId ? fixture.entryBId : fixture.entryAId;
+
+    await this.prisma.result.upsert({
+      where: { fixtureId },
+      create: {
+        fixtureId,
+        scoreJson: { sets } as unknown as Prisma.InputJsonValue,
+        winnerEntryId,
+        reportedByUserId: organizerUserId,
+        confirmedByUserId: organizerUserId,
+      },
+      update: {
+        scoreJson: { sets } as unknown as Prisma.InputJsonValue,
+        winnerEntryId,
+        confirmedByUserId: organizerUserId,
+        disputedAt: null,
+      },
+    });
+    await this.prisma.fixture.update({
+      where: { id: fixtureId },
+      data: { status: 'played' },
+    });
+
+    if (fixture.parentFixtureId) {
+      await this.progression.maybeResolveTeamTie(fixture.parentFixtureId);
+    } else {
+      await this.progression.applyStageProgression(
+        fixture.stage,
+        fixtureId,
+        winnerEntryId!,
+        loserEntryId!,
+      );
+    }
+
     return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
   }
 }

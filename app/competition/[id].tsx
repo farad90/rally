@@ -711,7 +711,13 @@ function OrganizerActions({ competition, onChanged }: { competition: Competition
     .flatMap((s) => s.entries.filter((e) => e.status === 'waitlisted'))
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-  if (actions.length === 0 && pendingEntries.length === 0 && waitlistedEntries.length === 0) return null;
+  const disputedCount = competition.stages
+    .flatMap((s) => s.fixtures)
+    .filter((fx) => fx.result?.disputedAt).length;
+
+  if (actions.length === 0 && pendingEntries.length === 0 && waitlistedEntries.length === 0 && disputedCount === 0) {
+    return null;
+  }
 
   const run = async (action: (typeof actions)[number]) => {
     if (busy) return;
@@ -811,6 +817,50 @@ function OrganizerActions({ competition, onChanged }: { competition: Competition
           </View>
         </View>
       ) : null}
+
+      <DisputedResultsList competition={competition} />
+    </View>
+  );
+}
+
+/**
+ * Stage 8.9 item 2.4 — organizer-only "Disputed results" list, opening
+ * report-result in override mode (bypassing the two-sided confirm
+ * entirely — for walkovers, no-shows, and genuine disputes). Kept as its
+ * own small component rather than folded into OrganizerActions' `actions`
+ * array, since it needs per-fixture entries data OrganizerActions doesn't
+ * otherwise compute.
+ */
+function DisputedResultsList({ competition }: { competition: Competition }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const entries = allEntries(competition);
+  const disputed = competition.stages
+    .flatMap((s) => s.fixtures)
+    .filter((fx) => fx.result?.disputedAt);
+  if (disputed.length === 0) return null;
+  return (
+    <View style={{ marginTop: space.md }}>
+      <Text style={dv.subLabel}>{t('disputed_results_label')}</Text>
+      <View style={dv.card}>
+        {disputed.map((fx, i) => (
+          <View key={fx.id} style={[dv.fixtureRow, i > 0 && dv.rowDivider]}>
+            <Text numberOfLines={1} style={[dv.fixturePair, { fontFamily: f.body }]}>
+              {nameFor(entries, fx.entryAId) ?? '—'} <Text style={{ color: color.ink3 }}>{t('vs')}</Text> {nameFor(entries, fx.entryBId) ?? '—'}
+            </Text>
+            <Pressable
+              style={dv.smallBtn}
+              onPress={() => router.push({
+                pathname: '/competition/report-result',
+                params: { competitionId: competition.id, fixtureId: fx.id, mode: 'organizer' },
+              })}
+            >
+              <Text style={dv.smallBtnText}>{t('override_result_btn')}</Text>
+            </Pressable>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

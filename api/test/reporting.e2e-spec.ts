@@ -130,6 +130,90 @@ describe('Reporting (e2e)', () => {
     });
   });
 
+  describe('organizer override', () => {
+    it('resolves a dispute — the organizer can override with a fresh result, which then confirms and progresses', async () => {
+      const organizer = (await makePlayers(1, 'OvrOrg'))[0];
+      const players = await makePlayers(2, 'OvrPl');
+      const competition = await createCompetition(organizer.token, {
+        sportId: 'tennis',
+        name: 'E2E Override',
+        formatType: 'pool',
+        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        formatRulesConfig: { variant: 'roundRobin' },
+      });
+      const fixture = competition.stages[0].fixtures[0];
+      const entryA = fixture.entryAId;
+      const entryB = fixture.entryBId;
+
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/dispute`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .expect(201);
+
+      // Non-organizer cannot override.
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/override`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .send({ sets: [{ a: 6, b: 2 }, { a: 6, b: 3 }] })
+        .expect(403);
+
+      const overrideWinner = entryB === fixture.entryBId ? entryB : entryA;
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/override`)
+        .set('Authorization', `Bearer ${organizer.token}`)
+        .send({ sets: [{ a: 3, b: 6 }, { a: 2, b: 6 }] }) // entryB wins
+        .expect(201);
+
+      const after = await getCompetition(competition.id);
+      const stage = after.stages[0];
+      const fx = stage.fixtures.find((f: { id: string }) => f.id === fixture.id);
+      expect(fx.status).toBe('played');
+      expect(fx.result.confirmedByUserId).toBe(organizer.userId);
+      expect(fx.result.disputedAt).toBeFalsy();
+      expect(fx.result.winnerEntryId).toBe(overrideWinner);
+      const winnerStanding = stage.standingEntries.find((s: { entryId: string }) => s.entryId === entryB);
+      expect(winnerStanding.record.wins).toBe(1);
+    });
+
+    it('refuses to override a result that has already confirmed', async () => {
+      const organizer = (await makePlayers(1, 'OvrOrg2'))[0];
+      const players = await makePlayers(2, 'OvrPl2');
+      const competition = await createCompetition(organizer.token, {
+        sportId: 'tennis',
+        name: 'E2E Override Confirmed',
+        formatType: 'pool',
+        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        formatRulesConfig: { variant: 'roundRobin' },
+      });
+      const fixture = competition.stages[0].fixtures[0];
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .expect(201);
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/confirm`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .expect(201);
+
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/dispute`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .expect(400);
+
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/override`)
+        .set('Authorization', `Bearer ${organizer.token}`)
+        .send({ sets: [{ a: 6, b: 2 }] })
+        .expect(400);
+    });
+  });
+
   describe('Team tie resolution', () => {
     it('a tie resolves once mostRubbersWon is clinched, without every rubber being played, and correctly advances the bracket', async () => {
       const players = await makePlayers(4, 'RptTm');
