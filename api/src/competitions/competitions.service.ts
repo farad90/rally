@@ -12,6 +12,8 @@ import { CreateCompetitionDto } from './dto/create-competition.dto';
 import { SportId } from './format-rules/types';
 import { ActivityService } from '../activity/activity.service';
 import { TelegramCharterPosterService } from '../notifications/telegram-charter-poster';
+import { BoxRolloverService } from './box-rollover/box-rollover.service';
+import { BoxLeagueRules } from './format-rules/box-league-rules';
 
 @Injectable()
 export class CompetitionsService {
@@ -20,6 +22,7 @@ export class CompetitionsService {
     private readonly seeding: SeedingService,
     private readonly activity: ActivityService,
     private readonly charterPoster: TelegramCharterPosterService,
+    private readonly boxRollover: BoxRolloverService,
   ) {}
 
   async create(userId: string, dto: CreateCompetitionDto) {
@@ -96,6 +99,12 @@ export class CompetitionsService {
         formatRulesConfig as never,
       );
       stageId = stageIds[0];
+      const boxRules = formatRulesConfig as unknown as BoxLeagueRules;
+      await this.boxRollover.scheduleCycleEnd(
+        competition.id,
+        1,
+        new Date(Date.now() + boxRules.cycleLengthDays * 86_400_000),
+      );
     } else if (dto.formatType === 'team') {
       stageId = await this.seeding.seedTeam(
         competition.id,

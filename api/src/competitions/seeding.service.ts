@@ -646,6 +646,13 @@ export class SeedingService {
             config: {
               ...rules,
               boxIndex,
+              boxLeague: true,
+              // Stage 8.8 A5 — tags this Stage's cycle generation so
+              // ProgressionService.closeBoxLeagueCycle can find "the
+              // current cycle's boxes" for a competition without a new
+              // Prisma column. Older cycles are never overwritten, just
+              // outnumbered by a higher cycleNumber — archived-by-default.
+              cycleNumber: 1,
             } as unknown as Prisma.InputJsonValue,
           },
         });
@@ -666,6 +673,61 @@ export class SeedingService {
       }
       return stageIds;
     });
+  }
+
+  /**
+   * Creates one box's Stage for a Box League cycle from a PREVIOUS cycle's
+   * Entry ids. Unlike the bracket family (which shares Entry rows across
+   * stages), `StandingEntry.entryId` is globally unique — one Entry can
+   * only ever have one current StandingEntry row — so each new cycle needs
+   * its own Entry copies, exactly the same pattern
+   * `ProgressionService.createBracketFromEntries` already uses for
+   * Ladder's `topNKnockout` composition. The previous cycle's Entry rows
+   * (and their StandingEntry) are left untouched — that's what makes the
+   * old cycle's standings still readable/archived.
+   */
+  async createBoxCycleStage(
+    tx: Prisma.TransactionClient,
+    competitionId: string,
+    boxIndex: number,
+    sourceEntryIds: string[],
+    rules: BoxLeagueRules,
+    cycleNumber: number,
+  ) {
+    const stage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.pool,
+        order: boxIndex,
+        config: {
+          ...rules,
+          boxIndex,
+          boxLeague: true,
+          cycleNumber,
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    const copiedEntries: { id: string }[] = [];
+    for (const sourceId of sourceEntryIds) {
+      const original = await tx.entry.findUniqueOrThrow({
+        where: { id: sourceId },
+      });
+      const copy = await tx.entry.create({
+        data: {
+          stageId: stage.id,
+          type: original.type,
+          memberUserIds: original.memberUserIds as object,
+          seed: original.seed,
+          name: original.name,
+          rating: original.rating,
+        },
+      });
+      copiedEntries.push(copy);
+    }
+    const copiedIds = copiedEntries.map((e) => e.id);
+    await this.createRoundRobinFixtures(tx, stage.id, copiedIds, rules.legs);
+    await this.createStandingEntries(tx, stage.id, copiedEntries);
+    return stage.id;
   }
 
   /**

@@ -921,6 +921,127 @@ describe('Competitions (e2e)', () => {
     });
   });
 
+  describe('Box League cycle rollover', () => {
+    it('promotes/relegates between boxes on manual close-cycle, and archives the old cycle', async () => {
+      const players = await makePlayers(8, 'Box');
+      const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
+
+      let competition = await createCompetition(players[0].token, {
+        sportId: 'tennis',
+        name: 'E2E Box League',
+        formatType: 'box',
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          boxSize: 4,
+          promoteCount: 1,
+          relegateCount: 1,
+          legs: 'single',
+        },
+      });
+
+      const boxes = [0, 1].map((boxIndex) =>
+        competition.stages.find(
+          (s: { config: { boxIndex?: number; cycleNumber?: number } }) =>
+            s.config.boxIndex === boxIndex && s.config.cycleNumber === 1,
+        ),
+      );
+      expect(boxes[0].entries).toHaveLength(4);
+      expect(boxes[1].entries).toHaveLength(4);
+
+      // Deterministic dominance ranking within each box: lower index in
+      // the box's own entry list always wins -> strict rank order 1..4.
+      const rankOf: Record<string, number> = {};
+      for (const box of boxes) {
+        (box.entries as { id: string }[]).forEach((e, i) => {
+          rankOf[e.id] = i;
+        });
+      }
+      const tokenForEntry = (entryId: string) => {
+        for (const box of boxes) {
+          const e = (box.entries as { id: string; memberUserIds: string[] }[]).find(
+            (x) => x.id === entryId,
+          );
+          if (e) return tokenByUserId.get(e.memberUserIds[0])!;
+        }
+        throw new Error('entry not found');
+      };
+
+      for (const box of boxes) {
+        for (const fx of box.fixtures as {
+          id: string;
+          entryAId: string;
+          entryBId: string;
+        }[]) {
+          const winnerId =
+            rankOf[fx.entryAId] < rankOf[fx.entryBId] ? fx.entryAId : fx.entryBId;
+          const loserId = winnerId === fx.entryAId ? fx.entryBId : fx.entryAId;
+          await playAndConfirm(fx.id, tokenForEntry(winnerId), tokenForEntry(loserId));
+        }
+      }
+
+      // Non-organizer cannot close the cycle.
+      await request(server())
+        .post(`/competitions/${competition.id}/box-league/close-cycle`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .expect(403);
+
+      // Organizer (competition creator) can.
+      await request(server())
+        .post(`/competitions/${competition.id}/box-league/close-cycle`)
+        .set('Authorization', `Bearer ${players[0].token}`)
+        .expect(201);
+
+      competition = await getCompetition(competition.id);
+      const cycle1Boxes = competition.stages.filter(
+        (s: { config: { boxLeague?: boolean; cycleNumber?: number } }) =>
+          s.config.boxLeague && s.config.cycleNumber === 1,
+      );
+      const cycle2Boxes = competition.stages.filter(
+        (s: { config: { boxLeague?: boolean; cycleNumber?: number } }) =>
+          s.config.boxLeague && s.config.cycleNumber === 2,
+      );
+      // Old cycle is archived, not deleted.
+      expect(cycle1Boxes).toHaveLength(2);
+      expect(cycle2Boxes).toHaveLength(2);
+
+      const newBox0 = cycle2Boxes.find(
+        (s: { config: { boxIndex?: number } }) => s.config.boxIndex === 0,
+      );
+      const newBox1 = cycle2Boxes.find(
+        (s: { config: { boxIndex?: number } }) => s.config.boxIndex === 1,
+      );
+
+      // Rank-3 (index 3, worst) of box0's original 4 relegates down;
+      // rank-0 (index 0, best) of box1's original 4 promotes up. New-cycle
+      // Entry rows are copies (different ids — StandingEntry.entryId is
+      // globally unique, so a cycle can't reuse the previous cycle's
+      // Entry rows), matched here by name (the copy carries it verbatim).
+      const box0Names = (boxes[0].entries as { id: string; name: string }[]).map(
+        (e) => e.name,
+      );
+      const box1Names = (boxes[1].entries as { id: string; name: string }[]).map(
+        (e) => e.name,
+      );
+      const newBox0Names = (newBox0.entries as { name: string }[])
+        .map((e) => e.name)
+        .sort();
+      const newBox1Names = (newBox1.entries as { name: string }[])
+        .map((e) => e.name)
+        .sort();
+
+      expect(newBox0Names).toEqual(
+        [box0Names[0], box0Names[1], box0Names[2], box1Names[0]].sort(),
+      );
+      expect(newBox1Names).toEqual(
+        [box1Names[1], box1Names[2], box1Names[3], box0Names[3]].sort(),
+      );
+    });
+  });
+
   describe('Round Robin pool', () => {
     it('generates every pairwise fixture and ranks standings by points then set ratio', async () => {
       const players = await makePlayers(4, 'Pool');

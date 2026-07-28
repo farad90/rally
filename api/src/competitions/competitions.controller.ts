@@ -53,4 +53,13 @@ export class CompetitionsController {
   ) {
     return this.progression.advancePoolToKnockout(stageId, advancingPerGroup);
   }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/box-league/close-cycle')
+  closeBoxLeagueCycle(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.progression.closeBoxLeagueCycle(id, user.userId);
+  }
 }

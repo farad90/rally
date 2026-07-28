@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -12,12 +12,24 @@ import {
   backdrawNextSlot,
   buildBackdrawShape,
 } from './engine/backdraw';
+import { computeBoxRollover } from './engine/box-rollover';
 import {
   BracketRules,
   CompassDirection,
   defaultBracketRules,
 } from './format-rules/bracket-rules';
+import { BoxLeagueRules } from './format-rules/box-league-rules';
 import { SeedingService } from './seeding.service';
+import { StandingsService } from './standings.service';
+
+/** What a Box League box Stage's `config` JSON carries beyond
+ *  BoxLeagueRules itself — same zero-migration bookkeeping pattern as
+ *  BracketStageConfig below. */
+interface BoxStageConfig extends BoxLeagueRules {
+  boxIndex: number;
+  boxLeague: true;
+  cycleNumber: number;
+}
 
 /** What a bracket-family Stage's `config` JSON carries beyond BracketRules
  *  itself — Stage 8.8's routing metadata, never a new Prisma column (see
@@ -52,6 +64,7 @@ export class ProgressionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly seeding: SeedingService,
+    private readonly standings: StandingsService,
   ) {}
 
   /**
@@ -612,5 +625,125 @@ export class ProgressionService {
     });
 
     return bracketStageId;
+  }
+
+  /**
+   * Box League cross-cycle rollover (v2.4 §4.2, stage 8.8 A5). Organizer-
+   * triggered (manual endpoint below); the scheduled-job variant in
+   * `box-rollover/` calls this same method. Computes final standings per
+   * box of the current cycle, promotes/relegates between adjacent boxes,
+   * and creates the next cycle's box Stages — old Stages are left
+   * untouched (archived-by-default, nothing deleted or overwritten).
+   *
+   * Boxes are ordered top-to-bottom by `boxIndex` (0 = top box). Top box
+   * has no promotion target (promotees stay); bottom box has no
+   * relegation target (relegatees stay) — handles "first cycle has no
+   * rollover source" and "no promotion above the top box" directly. No
+   * withdrawal/status concept exists on Entry today (see the plan's
+   * scoping note) — every currently-registered Entry is treated as
+   * active; uneven box sizes after promote/relegate degrade gracefully
+   * via the same box-forming tolerance `seedBoxLeague` already has.
+   */
+  async closeBoxLeagueCycle(competitionId: string, userId: string) {
+    const competition = await this.prisma.competition.findUniqueOrThrow({
+      where: { id: competitionId },
+    });
+    if (competition.createdByUserId !== userId) {
+      throw new ForbiddenException(
+        'Only the competition organizer can close a Box League cycle',
+      );
+    }
+    return this.closeBoxLeagueCycleSystem(competitionId);
+  }
+
+  /** Same rollover, no organizer check — the scheduled job
+   *  (`box-rollover/`) fires on a timer, not on behalf of a specific
+   *  request, so there's no `userId` to check against. */
+  async closeBoxLeagueCycleSystem(competitionId: string) {
+    const allStages = await this.prisma.stage.findMany({
+      where: { competitionId },
+    });
+    const boxStages = allStages.filter(
+      (s) => (s.config as unknown as BoxStageConfig).boxLeague === true,
+    );
+    if (boxStages.length === 0) {
+      throw new Error('This competition has no Box League boxes');
+    }
+    const currentCycle = Math.max(
+      ...boxStages.map((s) => (s.config as unknown as BoxStageConfig).cycleNumber),
+    );
+    const currentBoxes = boxStages
+      .filter(
+        (s) =>
+          (s.config as unknown as BoxStageConfig).cycleNumber === currentCycle,
+      )
+      .sort(
+        (a, b) =>
+          (a.config as unknown as BoxStageConfig).boxIndex -
+          (b.config as unknown as BoxStageConfig).boxIndex,
+      );
+
+    const rules = currentBoxes[0].config as unknown as BoxStageConfig;
+
+    // Defensive re-check — results should already have kept standings
+    // current, but a rollover is a good moment to be sure.
+    for (const box of currentBoxes) {
+      await this.standings.recomputePoolStandings(box.id, rules);
+    }
+
+    const standingsByBox = await Promise.all(
+      currentBoxes.map((box) =>
+        this.prisma.standingEntry.findMany({
+          where: { stageId: box.id },
+          orderBy: { rank: 'asc' },
+        }),
+      ),
+    );
+
+    const n = currentBoxes.length;
+    const boxStandingIds = standingsByBox.map((entries) =>
+      entries.map((s) => s.entryId),
+    );
+    const { nextBoxMembers, promotedOutOf, relegatedOutOf, stayedIn } =
+      computeBoxRollover(boxStandingIds, rules.promoteCount, rules.relegateCount);
+
+    const nextCycle = currentCycle + 1;
+
+    return this.prisma.$transaction(async (tx) => {
+      const newStageIds: (string | null)[] = [];
+      for (let i = 0; i < n; i++) {
+        if (nextBoxMembers[i].length === 0) {
+          newStageIds.push(null);
+          continue;
+        }
+        const newStageId = await this.seeding.createBoxCycleStage(
+          tx,
+          competitionId,
+          i,
+          nextBoxMembers[i],
+          rules,
+          nextCycle,
+        );
+        newStageIds.push(newStageId);
+      }
+      for (let i = 0; i < n; i++) {
+        const newStageId = newStageIds[i];
+        if (!newStageId) continue;
+        await tx.progressionRule.create({
+          data: {
+            fromStageId: currentBoxes[i].id,
+            fromCondition: {
+              type: 'box-cycle-rollover',
+              promoted: promotedOutOf[i],
+              relegated: relegatedOutOf[i],
+              stayed: stayedIn[i],
+            },
+            toStageId: newStageId,
+            toAction: 'boxCycleRollover',
+          },
+        });
+      }
+      return newStageIds.filter((id): id is string => !!id);
+    });
   }
 }
