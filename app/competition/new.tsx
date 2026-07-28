@@ -43,6 +43,12 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 interface FormatTile {
   key: string; descKey: string; icon: keyof typeof Feather.glyphMap;
   formatType: FormatType; variant?: string; preset?: 'mini' | 'challengeSeries';
+  /** Stage 8.8 honesty guard — set only for bracket variants whose engine
+   *  still executes as plain single-elimination underneath (see Item 0 in
+   *  VERIFICATION-REPORT.md's Stage 8.7 resolution). Tile stays visible,
+   *  just non-selectable, until its engine work lands and its variant is
+   *  re-enabled individually. */
+  unavailable?: boolean;
 }
 interface FormatFamily { key: string; tiles: FormatTile[] }
 
@@ -52,10 +58,10 @@ const FORMAT_FAMILIES: FormatFamily[] = [
   ] },
   { key: 'family_bracket_title', tiles: [
     { key: 'format_single_elim', descKey: 'format_single_elim_desc', icon: 'git-merge', formatType: 'bracket', variant: 'single' },
-    { key: 'format_double_elim', descKey: 'format_double_elim_desc', icon: 'git-merge', formatType: 'bracket', variant: 'double' },
-    { key: 'format_compass', descKey: 'format_compass_desc', icon: 'compass', formatType: 'bracket', variant: 'compass' },
-    { key: 'format_consolation', descKey: 'format_consolation_desc', icon: 'shuffle', formatType: 'bracket', variant: 'consolation' },
-    { key: 'format_feed_in', descKey: 'format_feed_in_desc', icon: 'corner-down-right', formatType: 'bracket', variant: 'feedIn' },
+    { key: 'format_double_elim', descKey: 'format_double_elim_desc', icon: 'git-merge', formatType: 'bracket', variant: 'double', unavailable: true },
+    { key: 'format_compass', descKey: 'format_compass_desc', icon: 'compass', formatType: 'bracket', variant: 'compass', unavailable: true },
+    { key: 'format_consolation', descKey: 'format_consolation_desc', icon: 'shuffle', formatType: 'bracket', variant: 'consolation', unavailable: true },
+    { key: 'format_feed_in', descKey: 'format_feed_in_desc', icon: 'corner-down-right', formatType: 'bracket', variant: 'feedIn', unavailable: true },
   ] },
   { key: 'family_pool_title', tiles: [
     { key: 'format_round_robin', descKey: 'format_round_robin_desc', icon: 'repeat', formatType: 'pool', variant: 'roundRobin' },
@@ -164,6 +170,7 @@ export default function NewCompetition() {
   };
 
   const onPickFormat = (t: FormatTile) => {
+    if (t.unavailable) return;
     setTile(t);
     setTouched(true);
     applyTileDefaults(t, sportId);
@@ -259,10 +266,20 @@ export default function NewCompetition() {
             <Text style={[st.familyTitle, { fontFamily: f.bodyBold }]}>{t(family.key)}</Text>
             <View style={st.grid}>
               {family.tiles.map((ft) => (
-                <Pressable key={ft.key} style={[st.tile, shadow.card]} onPress={() => onPickFormat(ft)}>
-                  <Feather name={ft.icon} size={20} color={color.court} />
-                  <Text numberOfLines={2} style={[st.tileLabel, { fontFamily: f.bodyBold }]}>{t(ft.key)}</Text>
+                <Pressable
+                  key={ft.key}
+                  style={[st.tile, shadow.card, ft.unavailable && st.tileDisabled]}
+                  onPress={() => onPickFormat(ft)}
+                  disabled={ft.unavailable}
+                >
+                  <Feather name={ft.icon} size={20} color={ft.unavailable ? color.ink3 : color.court} />
+                  <Text numberOfLines={2} style={[st.tileLabel, { fontFamily: f.bodyBold }, ft.unavailable && st.tileLabelDisabled]}>{t(ft.key)}</Text>
                   <Text numberOfLines={2} style={[st.tileDesc, { fontFamily: f.body }]}>{t(ft.descKey)}</Text>
+                  {ft.unavailable ? (
+                    <View style={st.comingSoonBadge}>
+                      <Text style={st.comingSoonText}>{t('coming_soon')}</Text>
+                    </View>
+                  ) : null}
                 </Pressable>
               ))}
             </View>
@@ -486,6 +503,13 @@ const st = StyleSheet.create({
   },
   tileLabel: { fontSize: 13, color: color.ink },
   tileDesc: { fontSize: 11, color: color.ink3, lineHeight: 15 },
+  tileDisabled: { opacity: 0.55 },
+  tileLabelDisabled: { color: color.ink2 },
+  comingSoonBadge: {
+    position: 'absolute', top: space.sm, end: space.sm,
+    backgroundColor: color.paper, borderRadius: radius.tag, paddingVertical: 2, paddingHorizontal: 6,
+  },
+  comingSoonText: { fontSize: 9, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.4 },
 
   gateWrap: { alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.xxl, gap: space.md },
   gateTitle: { fontSize: 16, color: color.ink, textAlign: 'center' },
