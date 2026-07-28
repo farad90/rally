@@ -15,7 +15,6 @@ import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Card, Chip, ChipRow, useFonts2 } from '@/components/ui';
-import { LadderView } from '@/components/ladder';
 import { findPerson, latestMessage, useChatStore } from '@/store/chat';
 import { useCompetitionsStore } from '@/store/competitions';
 import { MyCompetitionSummary } from '@/api/types';
@@ -141,29 +140,23 @@ function NeedsYou() {
 function PlayingCompetitionCard({ competition }: { competition: MyCompetitionSummary }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const [expanded, setExpanded] = useState(false);
-  // Only ladder-stage competitions render inline — bracket/pool renderers
-  // are still unbuilt (same documented gap as Stage 5).
-  const ladderStage = competition.stages.find((s) => s.type === 'ladder');
+  const router = useRouter();
 
   return (
-    <>
-      <Pressable onPress={() => ladderStage && setExpanded((e) => !e)}>
-        <Card>
-          <View style={{ padding: space.md }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold, flex: 1 }]}>{competition.name}</Text>
-              {ladderStage ? <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={color.ink3} /> : null}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
-              <View style={st.miniChip}><Text style={st.miniChipText}>{t(`sport_${competition.sportId}`)}</Text></View>
-              <View style={st.miniChip}><Text style={st.miniChipText}>{t(`fmt_engine_${competition.formatType}`)}</Text></View>
-            </View>
+    <Pressable onPress={() => router.push({ pathname: '/competition/[id]', params: { id: competition.id } })}>
+      <Card>
+        <View style={{ padding: space.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold, flex: 1 }]}>{competition.name}</Text>
+            <Feather name="chevron-right" size={16} color={color.ink3} />
           </View>
-        </Card>
-      </Pressable>
-      {expanded && ladderStage ? <LadderView competitionId={competition.id} stageId={ladderStage.id} /> : null}
-    </>
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+            <View style={st.miniChip}><Text style={st.miniChipText}>{t(`sport_${competition.sportId}`)}</Text></View>
+            <View style={st.miniChip}><Text style={st.miniChipText}>{t(`fmt_engine_${competition.formatType}`)}</Text></View>
+          </View>
+        </View>
+      </Card>
+    </Pressable>
   );
 }
 
@@ -194,7 +187,11 @@ function Organizing({ items }: { items: MyCompetitionSummary[] }) {
       <Card>
         <View style={{ padding: space.md, gap: space.md }}>
           {items.map((org, i) => (
-            <View key={org.id} style={[st.orgRow, i > 0 && st.needsRowDivider]}>
+            <Pressable
+              key={org.id}
+              style={[st.orgRow, i > 0 && st.needsRowDivider]}
+              onPress={() => router.push({ pathname: '/competition/[id]', params: { id: org.id } })}
+            >
               <View style={st.orgIcon}><Feather name="settings" size={15} color={color.amber} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold }]}>{org.name}</Text>
@@ -202,7 +199,8 @@ function Organizing({ items }: { items: MyCompetitionSummary[] }) {
                   {t(`sport_${org.sportId}`)} · {t(`fmt_engine_${org.formatType}`)}
                 </Text>
               </View>
-            </View>
+              <Feather name="chevron-right" size={16} color={color.ink3} />
+            </Pressable>
           ))}
           <Pressable
             style={[st.orgRow, items.length > 0 && st.needsRowDivider]}

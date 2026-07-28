@@ -114,7 +114,11 @@ export interface WireMessage {
 export type EntryType = 'player' | 'pair' | 'team';
 export type FormatType = 'ladder' | 'bracket' | 'pool' | 'swiss' | 'team' | 'league' | 'box' | 'custom';
 export type StageType = 'bracket' | 'pool' | 'ladder' | 'swiss';
-export type FixtureStatus = 'pending' | 'scheduled' | 'reported' | 'confirmed' | 'disputed' | 'voided';
+// Matches the real Prisma `FixtureStatus` enum exactly (was previously out
+// of sync with fictitious 'reported'/'confirmed'/'disputed' values that
+// don't exist on the backend — confirmation state actually lives on
+// `Result.confirmedByUserId`, not a separate Fixture status).
+export type FixtureStatus = 'pending' | 'scheduled' | 'played' | 'walkover' | 'voided';
 
 export interface Entry {
   id: string;
@@ -180,6 +184,12 @@ export interface Stage {
   standingEntries: StandingEntry[];
 }
 
+export interface RegistrationConfig {
+  mode: 'open' | 'invite' | 'approval';
+  capacity?: number;
+  waitlist: boolean;
+}
+
 export interface Competition {
   id: string;
   communityId: string | null;
@@ -187,6 +197,7 @@ export interface Competition {
   name: string;
   formatType: FormatType;
   createdByUserId: string;
+  registrationConfig?: RegistrationConfig;
   createdAt: string;
   updatedAt: string;
   stages: Stage[];

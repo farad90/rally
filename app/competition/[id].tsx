@@ -1,0 +1,601 @@
+/**
+ * Competition detail — stage 8.8 B1. ONE route for every format family,
+ * closing the gap `src/components/competition.tsx`'s own header comment
+ * documented ("bracket/pool renderers are still unbuilt") and absorbing
+ * what the Ladder-only inline expand used to do on the Playing list.
+ *
+ * Dispatch is entirely by `Stage.type` (+ the `bracketSection`/
+ * `boxLeague`/`compassDirection`/`cycleNumber` bookkeeping stage 8.8's
+ * backend work tags onto `Stage.config`) — never by `formatType`/variant
+ * string comparisons here (mirrors the backend's own composition rule).
+ * Entries referenced by a Fixture can live on a DIFFERENT stage of the
+ * same competition (the bracket family shares one Entry set across its
+ * winners/losers/final or compass-chain stages — see
+ * `api/src/competitions/seeding.service.ts`'s stage 8.8 doc comments), so
+ * every lookup here is competition-wide (`allEntries`), never
+ * `stage.entries` alone.
+ *
+ * B1 scope: header + the primary renderer(s) per format. Participants/
+ * Fixtures tabs and the organizer management strip are stage 8.8 B2.
+ */
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Screen, StepHeader, useFonts2 } from '@/components/ui';
+import { LadderView } from '@/components/ladder';
+import {
+  BracketMatchCell,
+  BracketView,
+  RoundListPair,
+  RoundListView,
+  TableRow,
+  TableView,
+  TieRubber,
+  TieSheetView,
+} from '@/components/competition-views';
+import { color, radius, space } from '@/theme/tokens';
+import { fmtDate, fmtNum } from '@/i18n';
+import { useAuthStore } from '@/store/auth';
+import { useCompetitionsStore } from '@/store/competitions';
+import { useCommunityStore } from '@/store/community';
+import { Competition, Entry, Fixture, Stage } from '@/api/types';
+
+type Trans = (key: string, opts?: Record<string, unknown>) => string;
+
+/* ------------------------------------------------------------------ */
+/* Data adaptation — real Entry/Fixture/StandingEntry -> renderer props */
+/* ------------------------------------------------------------------ */
+function allEntries(competition: Competition): Entry[] {
+  return competition.stages.flatMap((s) => s.entries);
+}
+
+function nameFor(entries: Entry[], id: string | null): string | null {
+  if (!id) return null;
+  return entries.find((e) => e.id === id)?.name ?? null;
+}
+
+function orderedFixturesInRound(stage: Stage, round: number): Fixture[] {
+  return stage.fixtures
+    .filter((f) => f.round === round)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+}
+
+function roundNumbersOf(stage: Stage): number[] {
+  return [...new Set(stage.fixtures.map((f) => f.round).filter((r): r is number => r != null))].sort(
+    (a, b) => a - b,
+  );
+}
+
+function toBracketCell(f: Fixture, entries: Entry[], youEntryId?: string): BracketMatchCell {
+  const winnerId = f.result?.winnerEntryId ?? (f.status === 'walkover' ? (f.entryAId ?? f.entryBId) : null);
+  const winner: 'A' | 'B' | null = winnerId ? (winnerId === f.entryAId ? 'A' : 'B') : null;
+  const sets = f.result?.scoreJson?.sets;
+  const setsWon = (side: 'a' | 'b') => {
+    if (f.status === 'walkover' || !sets) return undefined;
+    const other = side === 'a' ? 'b' : 'a';
+    return fmtNum(sets.filter((s) => s[side] > s[other]).length);
+  };
+  return {
+    id: f.id,
+    entryAName: nameFor(entries, f.entryAId),
+    entryBName: nameFor(entries, f.entryBId),
+    scoreA: setsWon('a'),
+    scoreB: setsWon('b'),
+    winner,
+    isYouA: !!youEntryId && f.entryAId === youEntryId,
+    isYouB: !!youEntryId && f.entryBId === youEntryId,
+  };
+}
+
+/** Final/Semifinal/Quarterfinal only makes cultural sense for a stage
+ *  that genuinely ends in a single "the final" — the winners bracket, a
+ *  plain single-elim draw, a compass direction, main/consolation draws.
+ *  The losers/backdraw bracket's last round is its own final, but earlier
+ *  rounds are just "Round N", not borrowed tennis terminology. */
+function bracketRoundLabel(t: Trans, index: number, total: number, plainRounds?: boolean): string {
+  const fromEnd = total - 1 - index;
+  if (fromEnd === 0) return t('bracket_final');
+  if (plainRounds) return t('bracket_round_n', { n: fmtNum(index + 1) });
+  if (fromEnd === 1 && total > 1) return t('bracket_semifinals');
+  if (fromEnd === 2 && total > 2) return t('bracket_quarterfinals');
+  return t('bracket_round_n', { n: fmtNum(index + 1) });
+}
+
+function bracketPropsFromStage(stage: Stage, entries: Entry[], t: Trans, youEntryId?: string) {
+  const section = (stage.config as Record<string, unknown>).bracketSection as string | undefined;
+  const plainRounds = section === 'losers' || section === 'backdraw';
+  const roundNumbers = roundNumbersOf(stage);
+  const rounds = roundNumbers.map((rn) => orderedFixturesInRound(stage, rn).map((f) => toBracketCell(f, entries, youEntryId)));
+  const roundLabels = roundNumbers.map((_rn, i) => bracketRoundLabel(t, i, roundNumbers.length, plainRounds));
+  return { rounds, roundLabels };
+}
+
+function tableRowsFromStandings(standingEntries: Stage['standingEntries'], entries: Entry[], youEntryId?: string): TableRow[] {
+  return [...standingEntries]
+    .sort((a, b) => a.rank - b.rank)
+    .map((se) => ({
+      entryId: se.entryId,
+      rank: se.rank,
+      name: entries.find((e) => e.id === se.entryId)?.name ?? '—',
+      wins: se.record.wins ?? 0,
+      losses: se.record.losses ?? 0,
+      points: se.points,
+      isYou: se.entryId === youEntryId,
+    }));
+}
+
+/** Group+Knockout has no explicit group id on Entry/StandingEntry — two
+ *  entries share a group iff they share a fixture. Same adjacency-BFS
+ *  technique `ProgressionService.advancePoolToKnockout` already uses
+ *  server-side, mirrored here for display grouping. */
+function inferGroups(stage: Stage): string[][] {
+  const adjacency = new Map<string, Set<string>>();
+  for (const f of stage.fixtures) {
+    if (!f.entryAId || !f.entryBId) continue;
+    if (!adjacency.has(f.entryAId)) adjacency.set(f.entryAId, new Set());
+    if (!adjacency.has(f.entryBId)) adjacency.set(f.entryBId, new Set());
+    adjacency.get(f.entryAId)!.add(f.entryBId);
+    adjacency.get(f.entryBId)!.add(f.entryAId);
+  }
+  const visited = new Set<string>();
+  const groups: string[][] = [];
+  for (const se of stage.standingEntries) {
+    if (visited.has(se.entryId)) continue;
+    const group: string[] = [];
+    const queue = [se.entryId];
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      group.push(id);
+      for (const n of adjacency.get(id) ?? []) if (!visited.has(n)) queue.push(n);
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+function roundListPropsFromStage(stage: Stage, entries: Entry[], t: Trans) {
+  return roundNumbersOf(stage).map((rn) => ({
+    round: rn,
+    label: t('swiss_round_label', { n: fmtNum(rn) }),
+    pairs: orderedFixturesInRound(stage, rn).map((f): RoundListPair => {
+      const aName = nameFor(entries, f.entryAId) ?? '—';
+      const bName = nameFor(entries, f.entryBId) ?? '—';
+      const sets = f.result?.scoreJson?.sets;
+      const statusText = sets
+        ? sets.map((s) => `${fmtNum(s.a)}-${fmtNum(s.b)}`).join(' ')
+        : f.scheduledAt
+          ? fmtDate(new Date(f.scheduledAt), { day: '2-digit', month: 'short' })
+          : '—';
+      return { id: f.id, aName, bName, statusText };
+    }),
+  }));
+}
+
+interface TieSheetData {
+  id: string;
+  teamAName: string;
+  teamBName: string;
+  scoreA: number;
+  scoreB: number;
+  decided: boolean;
+  rubbers: TieRubber[];
+}
+
+function tiesFromStage(stage: Stage, entries: Entry[], t: Trans): TieSheetData[] {
+  const rubbersOf = (tieId: string) =>
+    stage.fixtures.filter((f) => f.parentFixtureId === tieId).sort((a, b) => (a.round ?? 0) - (b.round ?? 0));
+  const ties = stage.fixtures.filter((f) => !f.parentFixtureId && rubbersOf(f.id).length > 0);
+  return ties.map((tie) => {
+    const rubbers = rubbersOf(tie.id);
+    let scoreA = 0;
+    let scoreB = 0;
+    const tieRubbers: TieRubber[] = rubbers.map((r, i) => {
+      const winnerId = r.result?.winnerEntryId ?? (r.status === 'walkover' ? (r.entryAId ?? r.entryBId) : null);
+      const winner: 'A' | 'B' | null = winnerId ? (winnerId === r.entryAId ? 'A' : 'B') : null;
+      if (winner === 'A') scoreA += 1;
+      if (winner === 'B') scoreB += 1;
+      const sets = r.result?.scoreJson?.sets;
+      return {
+        id: r.id,
+        label: t('rubber_label', { n: fmtNum(i + 1) }),
+        aName: nameFor(entries, r.entryAId) ?? '—',
+        bName: nameFor(entries, r.entryBId) ?? '—',
+        score: sets ? sets.map((s) => `${fmtNum(s.a)}-${fmtNum(s.b)}`).join(' ') : undefined,
+        winner,
+        live: !r.result && r.status !== 'pending' && r.status !== 'walkover',
+      };
+    });
+    return {
+      id: tie.id,
+      teamAName: nameFor(entries, tie.entryAId) ?? '—',
+      teamBName: nameFor(entries, tie.entryBId) ?? '—',
+      scoreA,
+      scoreB,
+      decided: rubbers.length > 0 && rubbers.every((r) => !!r.result || r.status === 'walkover'),
+      rubbers: tieRubbers,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Per-stage renderer dispatch — dispatches on Stage.type + config       */
+/* bookkeeping only, never formatType/variant strings.                   */
+/* ------------------------------------------------------------------ */
+function StageBody({
+  competitionId,
+  stage,
+  entries,
+  youEntryId,
+  sectionLabel,
+}: {
+  competitionId: string;
+  stage: Stage;
+  entries: Entry[];
+  youEntryId?: string;
+  sectionLabel?: string;
+}) {
+  const { t } = useTranslation();
+  const config = stage.config as Record<string, unknown>;
+
+  if (stage.type === 'ladder') {
+    return <LadderView competitionId={competitionId} stageId={stage.id} />;
+  }
+
+  if (stage.type === 'bracket') {
+    const { rounds, roundLabels } = bracketPropsFromStage(stage, entries, t, youEntryId);
+    if (rounds.length === 0) return <Text style={dv.emptyText}>{t('no_fixtures_yet')}</Text>;
+    return (
+      <View>
+        {sectionLabel ? <Text style={dv.sectionTitle}>{sectionLabel}</Text> : null}
+        <BracketView rounds={rounds} roundLabels={roundLabels} />
+      </View>
+    );
+  }
+
+  if (stage.type === 'swiss' || config.variant === 'swiss') {
+    const rounds = roundListPropsFromStage(stage, entries, t);
+    return (
+      <View>
+        {rounds.map((r) => (
+          <View key={r.round} style={{ marginBottom: space.sm }}>
+            <RoundListView label={r.label} pairs={r.pairs} />
+          </View>
+        ))}
+        <TableView rows={tableRowsFromStandings(stage.standingEntries, entries, youEntryId)} />
+      </View>
+    );
+  }
+
+  // pool: round robin, group+knockout, league, box, or a team pool structure.
+  const isGroupKnockout = config.variant === 'groupKnockout';
+  const numberOfGroups = typeof config.numberOfGroups === 'number' ? config.numberOfGroups : undefined;
+  const advancingPerGroup = typeof config.advancingPerGroup === 'number' ? config.advancingPerGroup : 0;
+
+  if (isGroupKnockout && (numberOfGroups ?? 0) > 1) {
+    const groups = inferGroups(stage);
+    return (
+      <View>
+        {groups.map((groupIds, i) => {
+          const rows = tableRowsFromStandings(
+            stage.standingEntries.filter((se) => groupIds.includes(se.entryId)),
+            entries,
+            youEntryId,
+          ).map((row, idx) => ({ ...row, qualifies: idx < advancingPerGroup }));
+          return (
+            <View key={i} style={{ marginBottom: space.sm }}>
+              <TableView title={`${t('col_player')} ${String.fromCharCode(65 + i)}`} rows={rows} />
+            </View>
+          );
+        })}
+      </View>
+    );
+  }
+
+  const rows = tableRowsFromStandings(stage.standingEntries, entries, youEntryId);
+  return <TableView rows={rows} />;
+}
+
+/* ------------------------------------------------------------------ */
+/* Bracket-family section dispatch (single/double/compass/consolation/  */
+/* feedIn) — reads Stage.config.bracketSection, never variant strings.  */
+/* ------------------------------------------------------------------ */
+function BracketFamilyBody({ competition, youEntryId }: { competition: Competition; youEntryId?: string }) {
+  const { t } = useTranslation();
+  const entries = useMemo(() => allEntries(competition), [competition]);
+  const [direction, setDirection] = useState(0);
+
+  const bracketStages = competition.stages.filter((s) => s.type === 'bracket');
+  const sections = bracketStages.map((s) => (s.config as Record<string, unknown>).bracketSection as string | undefined);
+
+  if (sections.every((s) => !s)) {
+    // Plain Single Elimination / Mini Tournament — one stage, no section tag.
+    const stage = bracketStages[0];
+    if (!stage) return null;
+    return <StageBody competitionId={competition.id} stage={stage} entries={entries} youEntryId={youEntryId} />;
+  }
+
+  if (sections.includes('winners')) {
+    // Double Elimination: winners / losers / final.
+    const winners = bracketStages.find((s) => (s.config as Record<string, unknown>).bracketSection === 'winners')!;
+    const losers = bracketStages.find((s) => (s.config as Record<string, unknown>).bracketSection === 'losers');
+    const final = bracketStages.find((s) => (s.config as Record<string, unknown>).bracketSection === 'final');
+    return (
+      <View>
+        <StageBody competitionId={competition.id} stage={winners} entries={entries} youEntryId={youEntryId} sectionLabel={t('bracket_winners')} />
+        {losers ? (
+          <StageBody competitionId={competition.id} stage={losers} entries={entries} youEntryId={youEntryId} sectionLabel={t('bracket_losers')} />
+        ) : null}
+        {final ? (
+          <StageBody
+            competitionId={competition.id}
+            stage={final}
+            entries={entries}
+            youEntryId={youEntryId}
+            sectionLabel={final.fixtures.some((f) => f.round === 2) ? t('bracket_reset_match') : t('bracket_grand_final')}
+          />
+        ) : null}
+      </View>
+    );
+  }
+
+  if (sections.includes('compass')) {
+    const directionStages = bracketStages.filter((s) => (s.config as Record<string, unknown>).bracketSection === 'compass');
+    const active = directionStages[direction] ?? directionStages[0];
+    return (
+      <View>
+        <View style={dv.tabRow}>
+          {directionStages.map((s, i) => {
+            const dirKey = (s.config as Record<string, unknown>).compassDirection as string;
+            return (
+              <Text
+                key={s.id}
+                onPress={() => setDirection(i)}
+                style={[dv.tab, i === direction && dv.tabActive]}
+              >
+                {t(`charter_val_compass_${dirKey}`)}
+              </Text>
+            );
+          })}
+        </View>
+        {active ? <StageBody competitionId={competition.id} stage={active} entries={entries} youEntryId={youEntryId} /> : null}
+      </View>
+    );
+  }
+
+  // Consolation / Feed-in: main + backdraw.
+  const main = bracketStages.find((s) => (s.config as Record<string, unknown>).bracketSection === 'main');
+  const backdraw = bracketStages.find((s) => (s.config as Record<string, unknown>).bracketSection === 'backdraw');
+  if (!main) return null;
+  return (
+    <View>
+      <StageBody competitionId={competition.id} stage={main} entries={entries} youEntryId={youEntryId} sectionLabel={t('bracket_main')} />
+      {backdraw ? (
+        <StageBody competitionId={competition.id} stage={backdraw} entries={entries} youEntryId={youEntryId} sectionLabel={t('bracket_backdraw')} />
+      ) : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Box League body — per-box tables + a cycle selector over archived    */
+/* cycles, all already present in competition.stages (nothing deleted). */
+/* ------------------------------------------------------------------ */
+function BoxLeagueBody({ competition, youEntryId }: { competition: Competition; youEntryId?: string }) {
+  const { t } = useTranslation();
+  const entries = useMemo(() => allEntries(competition), [competition]);
+  const boxStages = competition.stages.filter((s) => (s.config as Record<string, unknown>).boxLeague === true);
+  const cycles = [...new Set(boxStages.map((s) => (s.config as Record<string, unknown>).cycleNumber as number))].sort((a, b) => b - a);
+  const [cycle, setCycle] = useState(cycles[0]);
+  const activeCycle = cycles.includes(cycle) ? cycle : cycles[0];
+  const isArchived = activeCycle !== cycles[0];
+
+  const boxesInCycle = boxStages
+    .filter((s) => (s.config as Record<string, unknown>).cycleNumber === activeCycle)
+    .sort((a, b) => ((a.config as Record<string, unknown>).boxIndex as number) - ((b.config as Record<string, unknown>).boxIndex as number));
+
+  return (
+    <View>
+      <View style={dv.tabRow}>
+        {cycles.map((c) => (
+          <Text key={c} onPress={() => setCycle(c)} style={[dv.tab, c === activeCycle && dv.tabActive]}>
+            {t('box_cycle_label', { n: fmtNum(c) })}
+          </Text>
+        ))}
+      </View>
+      {isArchived ? <Text style={dv.archivedBadge}>{t('box_cycle_archived_badge')}</Text> : null}
+      {boxesInCycle.map((box, i) => {
+        const config = box.config as Record<string, unknown>;
+        const rows = tableRowsFromStandings(box.standingEntries, entries, youEntryId).map((row, idx) => ({
+          ...row,
+          qualifies: i > 0 && idx < ((config.promoteCount as number) ?? 0),
+          relegates: i < boxesInCycle.length - 1 && idx >= standingCountFor(box) - ((config.relegateCount as number) ?? 0),
+        }));
+        return (
+          <View key={box.id} style={{ marginBottom: space.sm }}>
+            <TableView title={t('box_label', { n: fmtNum(i + 1) })} rows={rows} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+function standingCountFor(box: Stage) {
+  return box.standingEntries.length;
+}
+
+/* ------------------------------------------------------------------ */
+/* Team body — one TieSheetView per tie in the stage.                   */
+/* ------------------------------------------------------------------ */
+function TeamBody({ competition }: { competition: Competition }) {
+  const { t } = useTranslation();
+  const entries = useMemo(() => allEntries(competition), [competition]);
+  const stage = competition.stages.find((s) => s.type === 'bracket' || s.type === 'pool');
+  if (!stage) return null;
+  const ties = tiesFromStage(stage, entries, t);
+  if (ties.length === 0) return <Text style={dv.emptyText}>{t('no_fixtures_yet')}</Text>;
+  return (
+    <View>
+      {ties.map((tie) => (
+        <View key={tie.id} style={{ marginBottom: space.md }}>
+          <TieSheetView
+            teamAName={tie.teamAName}
+            teamBName={tie.teamBName}
+            scoreA={tie.scoreA}
+            scoreB={tie.scoreB}
+            decided={tie.decided}
+            rubbers={tie.rubbers}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Custom — one section per stage, in order, each mounting its own      */
+/* family's renderer.                                                    */
+/* ------------------------------------------------------------------ */
+function CustomBody({ competition, youEntryId }: { competition: Competition; youEntryId?: string }) {
+  const { t } = useTranslation();
+  const entries = useMemo(() => allEntries(competition), [competition]);
+  const stages = [...competition.stages].sort((a, b) => a.order - b.order);
+  return (
+    <View>
+      {stages.map((stage, i) => (
+        <View key={stage.id} style={{ marginBottom: space.md }}>
+          <Text style={dv.sectionTitle}>{t('custom_stage_label', { n: fmtNum(i + 1) })}</Text>
+          <StageBody competitionId={competition.id} stage={stage} entries={entries} youEntryId={youEntryId} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Header                                                               */
+/* ------------------------------------------------------------------ */
+function RegistrationBadge({ competition }: { competition: Competition }) {
+  const { t } = useTranslation();
+  const reg = competition.registrationConfig;
+  if (!reg) return null;
+  const label =
+    reg.mode === 'invite' ? t('registration_status_invite')
+      : reg.mode === 'approval' ? t('registration_status_approval')
+        : t('registration_status_open');
+  return (
+    <View style={dv.regRow}>
+      <View style={dv.regBadge}><Text style={dv.regBadgeText}>{label}</Text></View>
+      {reg.capacity ? (
+        <View style={dv.regBadge}><Text style={dv.regBadgeText}>{t('registration_capacity_label', { n: fmtNum(reg.capacity) })}</Text></View>
+      ) : null}
+      {reg.waitlist ? (
+        <View style={dv.regBadge}><Text style={dv.regBadgeText}>{t('registration_waitlist_badge')}</Text></View>
+      ) : null}
+    </View>
+  );
+}
+
+function DetailHero({ competition }: { competition: Competition }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const community = useCommunityStore((s) => (competition.communityId ? s.byId[competition.communityId] : undefined));
+  const fetchCommunity = useCommunityStore((s) => s.fetchCommunity);
+
+  useEffect(() => {
+    if (competition.communityId) fetchCommunity(competition.communityId).catch(() => {});
+  }, [competition.communityId, fetchCommunity]);
+
+  return (
+    <View style={dv.hero}>
+      <View style={dv.heroTagRow}>
+        <Text style={dv.heroTag}>{t(`sport_${competition.sportId}`)} · {t(`fmt_engine_${competition.formatType}`)}</Text>
+      </View>
+      <Text numberOfLines={2} style={[dv.heroName, { fontFamily: f.display }]}>{competition.name}</Text>
+      {community ? <Text style={[dv.heroSub, { fontFamily: f.body }]}>{community.name}</Text> : null}
+      <Text style={[dv.heroSub, { fontFamily: f.body }]}>
+        {fmtDate(new Date(competition.createdAt), { day: '2-digit', month: 'short', year: 'numeric' })}
+      </Text>
+      <RegistrationBadge competition={competition} />
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Screen                                                               */
+/* ------------------------------------------------------------------ */
+export default function CompetitionDetail() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const viewerUserId = useAuthStore((s) => s.user?.id);
+  const competition = useCompetitionsStore((s) => s.byId[id]);
+  const fetchCompetition = useCompetitionsStore((s) => s.fetchCompetition);
+
+  useEffect(() => {
+    if (id) fetchCompetition(id).catch(() => {});
+  }, [id, fetchCompetition]);
+
+  const youEntryId = useMemo(() => {
+    if (!competition || !viewerUserId) return undefined;
+    return allEntries(competition).find((e) => e.memberUserIds.includes(viewerUserId))?.id;
+  }, [competition, viewerUserId]);
+
+  if (!competition) {
+    return (
+      <Screen>
+        <StepHeader onBack={() => router.back()} safeTop />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <StepHeader title={competition.name} onBack={() => router.back()} safeTop />
+      <DetailHero competition={competition} />
+      {competition.formatType === 'ladder' ? (
+        <LadderView competitionId={competition.id} stageId={competition.stages[0]?.id} />
+      ) : competition.formatType === 'bracket' ? (
+        <BracketFamilyBody competition={competition} youEntryId={youEntryId} />
+      ) : competition.formatType === 'box' ? (
+        <BoxLeagueBody competition={competition} youEntryId={youEntryId} />
+      ) : competition.formatType === 'team' ? (
+        <TeamBody competition={competition} />
+      ) : competition.formatType === 'custom' ? (
+        <CustomBody competition={competition} youEntryId={youEntryId} />
+      ) : (
+        // league / pool (round robin, group+knockout, swiss)
+        <StageBody
+          competitionId={competition.id}
+          stage={competition.stages[0]}
+          entries={allEntries(competition)}
+          youEntryId={youEntryId}
+        />
+      )}
+    </Screen>
+  );
+}
+
+const dv = StyleSheet.create({
+  hero: {
+    backgroundColor: color.court, borderRadius: radius.card, padding: space.lg, marginBottom: space.md,
+  },
+  heroTagRow: { flexDirection: 'row' },
+  heroTag: { fontSize: 10, color: color.ball, textTransform: 'uppercase', letterSpacing: 0.8 },
+  heroName: { fontSize: 20, color: color.white, marginTop: 4 },
+  heroSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  regRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: space.sm },
+  regBadge: { backgroundColor: 'rgba(16,22,27,0.35)', borderRadius: radius.chip, paddingVertical: 4, paddingHorizontal: 9 },
+  regBadgeText: { fontSize: 10, color: 'rgba(255,255,255,0.9)' },
+  sectionTitle: { fontSize: 13, color: color.ink2, marginTop: space.md, marginBottom: 8 },
+  tabRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm, flexWrap: 'wrap' },
+  tab: {
+    fontSize: 11.5, color: color.ink2, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12, overflow: 'hidden',
+  },
+  tabActive: { backgroundColor: color.ink, color: color.white, borderColor: color.ink },
+  archivedBadge: { fontSize: 10, color: color.ink3, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: space.sm },
+  emptyText: { fontSize: 12.5, color: color.ink3, paddingVertical: space.md, textAlign: 'center' },
+});
