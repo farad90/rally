@@ -289,6 +289,8 @@ model User {
   conversationMembers ConversationMember[]
   sentMessages        Message[]
   tourProgress        UserTourProgress[]
+  comments            Comment[]
+  likes               Like[]
 
   @@map("users")
 }
@@ -748,9 +750,73 @@ model Activity {
   visibility    Visibility   @default(public)
   createdAt     DateTime     @default(now())
 
+  comments Comment[]
+  likes    Like[]
+
   @@index([competitionId])
   @@index([communityId])
   @@map("activities")
+}
+
+/* ------------------------------------------------------------------ */
+/* Comment/Like — Phase 4 (Settings & Feature Additions). Target is      */
+/* POLYMORPHIC ON PURPOSE: Activity is the only real "card" today (the   */
+/* Activity Engine above is the single source of truth for every feed    */
+/* card), but a later phase (Phase 6, not built here) adds an            */
+/* `ExternalMatch` model for real-world pro-tournament cards that also   */
+/* need likes/comments. `activityId`/`externalMatchId` are both nullable */
+/* — exactly one is set per row, enforced in application code (see       */
+/* CommentsService/LikesService), never a DB CHECK constraint, matching  */
+/* this file's existing polymorphic precedent (`Follow.followeeType` +   */
+/* two nullable FKs, see its comment above). Phase 6 adds the            */
+/* `ExternalMatch` model and starts populating `externalMatchId` — it    */
+/* never needs to touch this shape again.                                */
+/* ------------------------------------------------------------------ */
+
+model Comment {
+  id              String    @id @default(cuid())
+  authorId        String    @map("author_id")
+  author          User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  activityId      String?   @map("activity_id")
+  activity        Activity? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  // Reserved for Phase 6's ExternalMatch — no such model exists yet, so
+  // this column is always null today. No FK constraint can be declared
+  // against a model that doesn't exist; Phase 6 adds both the model and
+  // the `@relation` on this field in the same change.
+  externalMatchId String?   @map("external_match_id")
+  content         String
+  createdAt       DateTime  @default(now()) @map("created_at")
+  editedAt        DateTime? @map("edited_at")
+  deletedAt       DateTime? @map("deleted_at")
+  deletedBy       String?   @map("deleted_by") // userId — audit trail: who deleted it
+
+  @@index([activityId])
+  @@index([externalMatchId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model Like {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityId      String?   @map("activity_id")
+  activity        Activity? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  // Reserved for Phase 6 — see Comment.externalMatchId's comment above.
+  externalMatchId String?   @map("external_match_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  // Prevents a double-like on the same Activity. Same NULL<>NULL caveat
+  // Follow's own comment documents: this does NOT prevent a double-like
+  // once externalMatchId starts being used (two rows with activityId NULL
+  // are never "equal" to Postgres). Phase 6 must add a second partial
+  // unique index on (userId, externalMatchId), mirroring how Follow
+  // handles its own two polymorphic targets — flagged here so it isn't
+  // rediscovered the hard way.
+  @@unique([userId, activityId])
+  @@index([activityId])
+  @@index([externalMatchId])
+  @@map("likes")
 }
 
 model NotificationEvent {

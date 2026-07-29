@@ -9,6 +9,12 @@ function makeService(overrides: Record<string, unknown> = {}) {
     user: { findUnique: jest.fn() },
     challenge: { findUnique: jest.fn() },
     membership: { findMany: jest.fn() },
+    // Phase 4 (Comment/Like rules) — engagementCounts() reads these on
+    // every buildCardData call now; default to zero engagement so the
+    // pre-existing card-shape assertions above don't need to know about
+    // likes/comments at all.
+    like: { count: jest.fn().mockResolvedValue(0), findUnique: jest.fn().mockResolvedValue(null) },
+    comment: { count: jest.fn().mockResolvedValue(0) },
     ...overrides,
   } as unknown as PrismaService;
   return { service: new ActivityService(prisma), prisma };

@@ -46,6 +46,16 @@ export interface ActivityCardData {
   challenged?: ActivityCardParticipant;
   respondBy?: string;
   joined?: ActivityCardParticipant;
+  // Phase 4 (Comment/Like rules) — public engagement counts, populated on
+  // every card in both listMyFeed (authenticated) and getCardData
+  // (unauthenticated, headless card-render). `likedByMe` is only ever
+  // true from listMyFeed, which alone has a viewer to check against — the
+  // headless render route has no session, so it's always false there
+  // (same "some fields don't apply to every caller" convention already
+  // used for winner/loser/challenger/etc above).
+  likesCount: number;
+  commentsCount: number;
+  likedByMe: boolean;
 }
 
 export interface FeedPage {
@@ -72,7 +82,10 @@ const SUPPORTED_FEED_TYPES: ActivityType[] = [
 // Every payload key across the supported types above that points at an
 // Entry — checked against the caller's own Entry ids to decide whether a
 // communityId-less (personal/friendly) Activity belongs on their feed.
-const ENTRY_PAYLOAD_KEYS = [
+// Also reused by getParticipantUserIds (Phase 4 — Comment/Like "card
+// owner" resolution) — same definition of "whose card is this", not a
+// second one.
+export const ENTRY_PAYLOAD_KEYS = [
   'winnerEntryId',
   'loserEntryId',
   'challengerEntryId',
@@ -206,11 +219,34 @@ export class ActivityService {
       include: { competition: true, community: true },
     });
     if (!activity) throw new NotFoundException('Activity not found');
+    // Unauthenticated route (see this method's own doc comment below) — no
+    // viewer, so likedByMe is always false here.
     return this.buildCardData(activity);
+  }
+
+  /**
+   * Phase 4 (Comment/Like rules) — public engagement counts for one
+   * Activity, plus whether `viewerUserId` (when given) has liked it.
+   * Deleted comments are excluded from the count (they render as a
+   * "[deleted]" placeholder in the thread, not as an absence, but they
+   * shouldn't inflate the card's headline number).
+   */
+  private async engagementCounts(activityId: string, viewerUserId?: string) {
+    const [likesCount, commentsCount, likedByMe] = await Promise.all([
+      this.prisma.like.count({ where: { activityId } }),
+      this.prisma.comment.count({ where: { activityId, deletedAt: null } }),
+      viewerUserId
+        ? this.prisma.like
+            .findUnique({ where: { userId_activityId: { userId: viewerUserId, activityId } } })
+            .then((r) => r != null)
+        : Promise.resolve(false),
+    ]);
+    return { likesCount, commentsCount, likedByMe };
   }
 
   private async buildCardData(
     activity: ActivityWithRelations,
+    viewerUserId?: string,
   ): Promise<ActivityCardData> {
     const base = {
       id: activity.id,
@@ -219,6 +255,7 @@ export class ActivityService {
       competitionName: activity.competition?.name ?? null,
       communityName: activity.community?.name ?? null,
       sportId: activity.competition?.sportId ?? null,
+      ...(await this.engagementCounts(activity.id, viewerUserId)),
     };
     const payload = activity.payload as Record<string, unknown>;
 
@@ -261,6 +298,39 @@ export class ActivityService {
     throw new BadRequestException(
       `Card rendering isn't supported for activity type "${activity.type}"`,
     );
+  }
+
+  /**
+   * Phase 4 (Comment/Like rules) — resolves which Users this Activity's
+   * card "belongs to" (i.e. the participant(s) it represents): the two
+   * players of a matchResult, the two sides of a challenge, or the joiner
+   * of a tournamentRegistration. Used both for authorization ("the card
+   * owner can delete anyone's comment on it") and for the engagement
+   * notification fan-out ("notify the card owner"). Walks the same
+   * ENTRY_PAYLOAD_KEYS the personal-feed-privacy filter above already
+   * uses — one definition of "whose card is this," not a redefinition.
+   * Returns [] for a card with no resolvable entry (never throws) — a
+   * missing/foreign Activity is the caller's job to have already checked.
+   */
+  async getParticipantUserIds(activityId: string): Promise<string[]> {
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+    });
+    if (!activity) return [];
+    const payload = activity.payload as Record<string, unknown>;
+    const entryIds = ENTRY_PAYLOAD_KEYS.map((key) => payload[key] as string | undefined).filter(
+      (v): v is string => Boolean(v),
+    );
+    if (!entryIds.length) return [];
+    const entries = await this.prisma.entry.findMany({
+      where: { id: { in: entryIds } },
+      select: { memberUserIds: true },
+    });
+    const userIds = new Set<string>();
+    for (const entry of entries) {
+      for (const uid of entry.memberUserIds as string[]) userIds.add(uid);
+    }
+    return [...userIds];
   }
 
   /**
@@ -331,7 +401,7 @@ export class ActivityService {
 
     const hasMore = collected.length > opts.limit;
     const page = collected.slice(0, opts.limit);
-    const items = await Promise.all(page.map((a) => this.buildCardData(a)));
+    const items = await Promise.all(page.map((a) => this.buildCardData(a, userId)));
     return {
       items,
       nextBefore: hasMore ? page[page.length - 1].createdAt.toISOString() : null,

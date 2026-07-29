@@ -501,12 +501,46 @@ export interface ActivityCardData {
   challenged?: ActivityCardParticipant;
   respondBy?: string;
   joined?: ActivityCardParticipant;
+  // Phase 4 (Comment/Like rules) — public engagement counts. likedByMe is
+  // only ever true from GET /activities (authenticated) — the headless
+  // card-render route (GET /activities/:id/card) has no session, so it's
+  // always false there.
+  likesCount: number;
+  commentsCount: number;
+  likedByMe: boolean;
 }
 
 // GET /activities — Stage 8.6 item 3, the Home feed's real data source.
 export interface ActivityFeedPage {
   items: ActivityCardData[];
   nextBefore: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Comment/Like (Phase 4 — Settings & Feature Additions)                */
+/* GET/POST/PATCH/DELETE /activities/:id/comments, /comments/:id,       */
+/* GET/POST/DELETE /activities/:id/likes.                               */
+/* api/src/engagement/comments.service.ts's CommentDto, field-for-field.*/
+/* ------------------------------------------------------------------ */
+export interface CommentDto {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorInitials: string;
+  authorTone: string;
+  content: string | null; // null when deleted — render the "[deleted]" placeholder
+  deleted: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  // Server-computed authorization — the frontend renders these, it never
+  // re-derives "am I the author / card owner / community admin" itself.
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+export interface LikeSummary {
+  count: number;
+  likedByMe: boolean;
 }
 
 /* ------------------------------------------------------------------ */

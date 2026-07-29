@@ -271,26 +271,59 @@ export function Btn({ label, kind = 'court', onPress }: {
   );
 }
 
-export function ActionBar({ likes, comments, onShare }: { likes: number; comments?: number; onShare?: () => void }) {
+/**
+ * Phase 4 (Comment/Like rules) — `liked`/`onToggleLike` and
+ * `onToggleComments`/`commentsExpanded` make this a controlled component
+ * when the caller has a real backend-backed activityId to drive it (see
+ * src/components/feed.tsx's ActivityEngagement, the only such caller
+ * today). Every other existing call site (the five still-mock card types:
+ * ScheduledCard/EventCard/PollCard/AnnouncementCard/NewsCard — none of
+ * them backed by a real Activity yet, see this file's own header comment)
+ * omits those props and keeps the original local-only cosmetic toggle
+ * exactly as it behaved before this phase — no behavior change for them.
+ * Dislike stays local/cosmetic in both modes — this phase's spec only
+ * covers Comment/Like, not a Dislike persistence model.
+ */
+export function ActionBar({
+  likes, comments, onShare,
+  liked: likedProp, onToggleLike,
+  onToggleComments, commentsExpanded,
+}: {
+  likes: number; comments?: number; onShare?: () => void;
+  liked?: boolean; onToggleLike?: () => void;
+  onToggleComments?: () => void; commentsExpanded?: boolean;
+}) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const [liked, setLiked] = React.useState(false);
+  const controlled = onToggleLike != null;
+  const [localLiked, setLocalLiked] = React.useState(false);
   const [disliked, setDisliked] = React.useState(false);
+  const liked = controlled ? !!likedProp : localLiked;
+  const displayLikes = controlled ? likes : likes + (localLiked ? 1 : 0);
+
+  const pressLike = () => {
+    if (onToggleLike) { onToggleLike(); return; }
+    setLocalLiked(!localLiked);
+    if (!localLiked) setDisliked(false);
+  };
+
   return (
     <View style={st2.actions}>
-      <Pressable style={st2.act} onPress={() => { setLiked(!liked); if (!liked) setDisliked(false); }} hitSlop={6}>
+      <Pressable style={st2.act} onPress={pressLike} hitSlop={6}>
         <Feather name="thumbs-up" size={16} color={liked ? color.court : color.ink2} />
         <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, liked && { color: color.court }]}>
-          {fmtNumber(likes + (liked ? 1 : 0))}
+          {fmtNumber(displayLikes)}
         </Text>
       </Pressable>
-      <Pressable style={st2.act} onPress={() => { setDisliked(!disliked); if (!disliked) setLiked(false); }} hitSlop={6}>
+      <Pressable style={st2.act} onPress={() => { setDisliked(!disliked); if (!disliked) setLocalLiked(false); }} hitSlop={6}>
         <Feather name="thumbs-down" size={16} color={disliked ? color.loss : color.ink2} />
       </Pressable>
-      <Pressable style={st2.act} hitSlop={6}>
-        <Feather name="message-circle" size={16} color={color.ink2} />
+      <Pressable style={st2.act} onPress={onToggleComments} hitSlop={6}>
+        <Feather name="message-circle" size={16} color={commentsExpanded ? color.court : color.ink2} />
         {comments != null && (
-          <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }]}>{fmtNumber(comments)}</Text>
+          <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, commentsExpanded && { color: color.court }]}>
+            {fmtNumber(comments)}
+          </Text>
         )}
       </Pressable>
       <View style={{ flex: 1 }} />

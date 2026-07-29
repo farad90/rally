@@ -17,6 +17,7 @@ import { VenuesModule } from './venues/venues.module';
 import { MediaModule } from './media/media.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { ToursModule } from './tours/tours.module';
+import { EngagementModule } from './engagement/engagement.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { ToursModule } from './tours/tours.module';
     MediaModule,
     AccountDeletionModule,
     ToursModule,
+    EngagementModule,
   ],
   controllers: [AppController],
   providers: [AppService],

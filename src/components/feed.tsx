@@ -12,15 +12,17 @@
  * section.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
-import { ActionBar, Avatar, Btn, Card, CtxChip, Kicker, LtrRow, RoleChip, useFonts2 } from '@/components/ui';
+import { ActionBar, Avatar, Btn, Card, CtxChip, Kicker, LtrRow, RoleChip, TextField, useFonts2 } from '@/components/ui';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, fmtRel } from '@/i18n';
 import { apiFetch } from '@/api/client';
-import { ActivityCardData, ActivityFeedPage } from '@/api/types';
+import { ApiError } from '@/api/errors';
+import { ActivityCardData, ActivityFeedPage, CommentDto, LikeSummary } from '@/api/types';
 import {
   Conversation, VENUES, findOpponent, latestMessage, slotDate, useChatStore,
 } from '@/store/chat';
@@ -68,6 +70,232 @@ function relFromIso(iso: string): string {
 }
 
 /* ------------------------------------------------------------------ */
+/* Comment/Like (Phase 4) — wraps ActionBar with real backend-backed like  */
+/* toggling and an expandable comment thread. Only the four real-Activity  */
+/* card types below use this (they alone have a persistent activityId);   */
+/* the still-mock card types (ScheduledCard/EventCard/PollCard/           */
+/* AnnouncementCard/NewsCard) keep the original cosmetic-only ActionBar.   */
+/* ------------------------------------------------------------------ */
+function CommentRow({ comment, onEdit, onRequestDelete }: {
+  comment: CommentDto;
+  onEdit: (id: string, content: string) => Promise<void>;
+  onRequestDelete: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(comment.content ?? '');
+  const [saving, setSaving] = useState(false);
+
+  if (comment.deleted) {
+    return (
+      <View style={st.commentRow}>
+        <Text style={[st.commentDeleted, { fontFamily: f.body }]}>{t('comment_deleted_placeholder')}</Text>
+      </View>
+    );
+  }
+
+  const save = async () => {
+    const content = draft.trim();
+    if (!content || saving) return;
+    setSaving(true);
+    try {
+      await onEdit(comment.id, content);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={st.commentRow}>
+      <Avatar initials={comment.authorInitials} tone={comment.authorTone} size={28} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+          <Text style={[st.commentAuthor, { fontFamily: f.bodyBold }]}>{comment.authorName}</Text>
+          <Text style={[st.commentMeta, { fontFamily: f.body }]}>
+            {relFromIso(comment.createdAt)}{comment.editedAt ? ` · ${t('comment_edited_tag')}` : ''}
+          </Text>
+        </View>
+        {editing ? (
+          <View style={{ marginTop: 6, gap: 6 }}>
+            <TextField value={draft} onChangeText={setDraft} placeholder={t('comment_placeholder')} multiline />
+            <View style={{ flexDirection: 'row', gap: 16 }}>
+              <Pressable onPress={save} hitSlop={6} disabled={saving}>
+                <Text style={[st.commentActionText, { fontFamily: f.bodyBold, color: color.court }]}>{t('comment_save')}</Text>
+              </Pressable>
+              <Pressable onPress={() => { setDraft(comment.content ?? ''); setEditing(false); }} hitSlop={6}>
+                <Text style={[st.commentActionText, { fontFamily: f.bodyMed }]}>{t('comment_cancel')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <Text style={[st.commentText, { fontFamily: f.body }]}>{comment.content}</Text>
+        )}
+        {!editing && (comment.canEdit || comment.canDelete) ? (
+          <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
+            {comment.canEdit ? (
+              <Pressable onPress={() => setEditing(true)} hitSlop={6}>
+                <Text style={[st.commentActionText, { fontFamily: f.bodyMed }]}>{t('comment_edit')}</Text>
+              </Pressable>
+            ) : null}
+            {comment.canDelete ? (
+              <Pressable onPress={() => onRequestDelete(comment.id)} hitSlop={6}>
+                <Text style={[st.commentActionText, { fontFamily: f.bodyMed, color: color.loss }]}>{t('comment_delete')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function showActionError(err: unknown, title: string) {
+  Alert.alert(title, err instanceof ApiError ? err.message : undefined);
+}
+
+function ActivityEngagement({ activityId, initialLikes, initialComments, initialLikedByMe }: {
+  activityId: string; initialLikes: number; initialComments: number; initialLikedByMe: boolean;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [likes, setLikes] = useState(initialLikes);
+  const [liked, setLiked] = useState(initialLikedByMe);
+  const [commentCount, setCommentCount] = useState(initialComments);
+  const [expanded, setExpanded] = useState(false);
+  const [comments, setComments] = useState<CommentDto[] | null>(null);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const errorTitle = t('upload_error_title');
+
+  const toggleLike = async () => {
+    const nextLiked = !liked;
+    const delta = nextLiked ? 1 : -1;
+    setLiked(nextLiked);
+    setLikes((n) => n + delta);
+    try {
+      const summary = await apiFetch<LikeSummary>(`/activities/${activityId}/likes`, {
+        method: nextLiked ? 'POST' : 'DELETE',
+      });
+      setLikes(summary.count);
+      setLiked(summary.likedByMe);
+    } catch (err) {
+      setLiked(!nextLiked);
+      setLikes((n) => n - delta);
+      showActionError(err, errorTitle);
+    }
+  };
+
+  const loadComments = useCallback(async () => {
+    setLoadingComments(true);
+    try {
+      setComments(await apiFetch<CommentDto[]>(`/activities/${activityId}/comments`));
+    } catch {
+      setComments([]);
+    } finally {
+      setLoadingComments(false);
+    }
+  }, [activityId]);
+
+  const toggleComments = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next && comments == null) loadComments();
+  };
+
+  const submitComment = async () => {
+    const content = draft.trim();
+    if (!content || posting) return;
+    setPosting(true);
+    try {
+      const created = await apiFetch<CommentDto>(`/activities/${activityId}/comments`, {
+        method: 'POST', body: { content },
+      });
+      setComments((prev) => [...(prev ?? []), created]);
+      setCommentCount((n) => n + 1);
+      setDraft('');
+    } catch (err) {
+      showActionError(err, errorTitle);
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const editComment = async (id: string, content: string) => {
+    try {
+      const updated = await apiFetch<CommentDto>(`/comments/${id}`, { method: 'PATCH', body: { content } });
+      setComments((prev) => (prev ?? []).map((c) => (c.id === id ? updated : c)));
+    } catch (err) {
+      showActionError(err, errorTitle);
+    }
+  };
+
+  const confirmDelete = async () => {
+    const id = pendingDeleteId;
+    setPendingDeleteId(null);
+    if (!id) return;
+    try {
+      const updated = await apiFetch<CommentDto>(`/comments/${id}`, { method: 'DELETE' });
+      setComments((prev) => (prev ?? []).map((c) => (c.id === id ? updated : c)));
+      setCommentCount((n) => Math.max(0, n - 1));
+    } catch (err) {
+      showActionError(err, errorTitle);
+    }
+  };
+
+  return (
+    <>
+      <ActionBar
+        likes={likes} comments={commentCount}
+        liked={liked} onToggleLike={toggleLike}
+        onToggleComments={toggleComments} commentsExpanded={expanded}
+      />
+      {expanded ? (
+        <View style={st.commentsWrap}>
+          {loadingComments ? (
+            <ActivityIndicator color={color.court} style={{ marginVertical: space.sm }} />
+          ) : (
+            <>
+              {(comments ?? []).length === 0 ? (
+                <Text style={[st.commentsEmpty, { fontFamily: f.body }]}>{t('comments_empty')}</Text>
+              ) : (
+                (comments ?? []).map((c) => (
+                  <CommentRow key={c.id} comment={c} onEdit={editComment} onRequestDelete={setPendingDeleteId} />
+                ))
+              )}
+              <View style={st.commentComposer}>
+                <View style={{ flex: 1 }}>
+                  <TextField value={draft} onChangeText={setDraft} placeholder={t('comment_placeholder')} multiline />
+                </View>
+                <Pressable
+                  onPress={submitComment}
+                  disabled={!draft.trim() || posting}
+                  style={[st.commentPostBtn, (!draft.trim() || posting) && { opacity: 0.5 }]}
+                >
+                  <Text style={[st.commentPostText, { fontFamily: f.bodyBold }]}>{t('comment_post')}</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+        </View>
+      ) : null}
+      <ConfirmDialog
+        visible={pendingDeleteId != null}
+        title={t('comment_delete_confirm_title')}
+        message={t('comment_delete_confirm_body')}
+        confirmLabel={t('comment_delete')}
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* 1 · Match result                                                    */
 /* ------------------------------------------------------------------ */
 /** A resolved competitor — UGC name, never localized. Shared by
@@ -87,6 +315,9 @@ export interface MatchResultCardData {
   winner: CardParticipant; loser: CardParticipant;
   sets: Array<{ a: number; b: number }>;
   competitionName?: string | null; createdAt?: string;
+  // Phase 4 (Comment/Like rules) — carried through only when this card is
+  // backed by a real Activity (see ActivityCard's dispatcher below).
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
 }
 
 export function MatchResultCard({ data }: { data: MatchResultCardData }) {
@@ -129,7 +360,16 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
           ))}
         </LtrRow>
       </View>
-      <ActionBar likes={0} comments={0} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
@@ -140,6 +380,7 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
 export interface ChallengeCardData {
   challenger: CardParticipant; challenged: CardParticipant;
   competitionName?: string | null; createdAt?: string; respondBy?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
 }
 
 export function ChallengeCard({ data }: { data: ChallengeCardData }) {
@@ -179,7 +420,16 @@ export function ChallengeCard({ data }: { data: ChallengeCardData }) {
           </View>
         ) : null}
       </View>
-      <ActionBar likes={0} comments={0} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
@@ -190,6 +440,7 @@ export function ChallengeCard({ data }: { data: ChallengeCardData }) {
 export interface AcceptedCardData {
   challenger: CardParticipant; challenged: CardParticipant;
   competitionName?: string | null; createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
 }
 
 export function AcceptedCard({ data }: { data: AcceptedCardData }) {
@@ -210,7 +461,16 @@ export function AcceptedCard({ data }: { data: AcceptedCardData }) {
           <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>{t('waiting_schedule')}</Text>
         </View>
       </View>
-      <ActionBar likes={0} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} />
+      )}
     </Card>
   );
 }
@@ -223,6 +483,7 @@ export interface TournamentRegistrationCardData {
   joined: CardParticipant;
   competitionName?: string | null;
   createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
 }
 
 export function TournamentRegistrationCard({ data }: { data: TournamentRegistrationCardData }) {
@@ -242,7 +503,16 @@ export function TournamentRegistrationCard({ data }: { data: TournamentRegistrat
           <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{joined.name}</Text>
         </View>
       </View>
-      <ActionBar likes={0} comments={0} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
@@ -616,11 +886,20 @@ function ConversationCard({ conversation }: { conversation: Conversation }) {
  *  the same Activity for Telegram, exported so neither copy drifts.
  *  Returns null for any type with no card yet (see the file header). */
 export function ActivityCard({ activity }: { activity: ActivityCardData }) {
+  // Phase 4 (Comment/Like rules) — every real Activity card gets the same
+  // engagement fields, spread once here rather than repeated per branch.
+  const engagement = {
+    activityId: activity.id,
+    likesCount: activity.likesCount,
+    commentsCount: activity.commentsCount,
+    likedByMe: activity.likedByMe,
+  };
   if (activity.type === 'matchResult' && activity.winner && activity.loser && activity.sets) {
     return (
       <MatchResultCard data={{
         winner: activity.winner, loser: activity.loser, sets: activity.sets,
         competitionName: activity.competitionName, createdAt: activity.createdAt,
+        ...engagement,
       }} />
     );
   }
@@ -629,6 +908,7 @@ export function ActivityCard({ activity }: { activity: ActivityCardData }) {
       <ChallengeCard data={{
         challenger: activity.challenger, challenged: activity.challenged,
         competitionName: activity.competitionName, createdAt: activity.createdAt, respondBy: activity.respondBy,
+        ...engagement,
       }} />
     );
   }
@@ -637,6 +917,7 @@ export function ActivityCard({ activity }: { activity: ActivityCardData }) {
       <AcceptedCard data={{
         challenger: activity.challenger, challenged: activity.challenged,
         competitionName: activity.competitionName, createdAt: activity.createdAt,
+        ...engagement,
       }} />
     );
   }
@@ -645,6 +926,7 @@ export function ActivityCard({ activity }: { activity: ActivityCardData }) {
       <TournamentRegistrationCard data={{
         joined: activity.joined,
         competitionName: activity.competitionName, createdAt: activity.createdAt,
+        ...engagement,
       }} />
     );
   }
@@ -780,6 +1062,19 @@ const st = StyleSheet.create({
 
   set: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderRadius: 9, paddingVertical: 6, paddingHorizontal: 9, alignItems: 'center', gap: 3 },
   setNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 14, lineHeight: 16 },
+
+  // Comment/Like (Phase 4)
+  commentsWrap: { paddingHorizontal: 14, paddingBottom: 12, gap: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 10 },
+  commentsEmpty: { fontSize: 12.5, color: color.ink3 },
+  commentRow: { flexDirection: 'row', gap: 8 },
+  commentAuthor: { fontSize: 12.5, color: color.ink },
+  commentMeta: { fontSize: 11, color: color.ink3 },
+  commentText: { fontSize: 13, color: color.ink, lineHeight: 18, marginTop: 2 },
+  commentDeleted: { fontSize: 12.5, color: color.ink3, fontStyle: 'italic' },
+  commentActionText: { fontSize: 12, color: color.ink2 },
+  commentComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 2 },
+  commentPostBtn: { borderRadius: radius.btn, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: color.court, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  commentPostText: { fontSize: 12.5, color: color.white },
 
   rankMove: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: color.winSoft, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, marginTop: 12 },
   rankMoveText: { fontSize: 12.5, color: color.win, flex: 1 },
