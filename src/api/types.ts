@@ -16,7 +16,8 @@
 export type AuthMethodType = 'email' | 'mobile' | 'telegram';
 export type Visibility = 'public' | 'private';
 export type ChallengePolicy = 'anyone' | 'connections';
-export type CalendarSystem = 'gregorian' | 'jalali';
+export type CalendarSystem = 'gregorian' | 'jalali' | 'hijri';
+export type AccountStatus = 'active' | 'deactivated' | 'pending_deletion' | 'deleted';
 export type NotificationCategory = 'challenges' | 'messages' | 'competitions' | 'community';
 export type SportId = 'tennis' | 'padel' | 'pickleball';
 
@@ -35,6 +36,14 @@ export interface SessionUserDto {
   calendarSystem: CalendarSystem;
   avatarUrl: string | null;
   avatarSource: 'telegram' | 'upload' | 'initials';
+  coverPhotoUrl: string | null;
+  instagramHandle: string | null;
+  whatsappNumber: string | null;
+  telegramUsername: string | null;
+  accountStatus: AccountStatus;
+  deactivatedAt: string | null;
+  deletionRequestedAt: string | null;
+  deletionScheduledAt: string | null;
   authMethods: WireAuthMethod[];
   onboarded: boolean;
   profileVisibility: Visibility;
@@ -498,4 +507,18 @@ export interface ActivityCardData {
 export interface ActivityFeedPage {
   items: ActivityCardData[];
   nextBefore: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Onboarding Tour + Help Menu (Phase 3) — GET/POST /tours/*.           */
+/* Mirrors api/src/tours/tours.service.ts's TourProgressDto field-for-  */
+/* field. `completedAt` is a raw Prisma Date field Nest JSON-serializes */
+/* as-is (ISO 8601 string) — same "unmapped response" convention as     */
+/* Competition/Membership/etc, not the epoch-ms convention SessionUser  */
+/* uses. */
+/* ------------------------------------------------------------------ */
+export interface WireTourProgress {
+  tourKey: string;
+  completedAt: string;
+  skipped: boolean;
 }

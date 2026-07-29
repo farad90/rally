@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Dimensions, Modal, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
+  Alert, Dimensions, Image, Modal, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -175,8 +175,13 @@ const AVATAR_BG: Record<string, string> = {
   a1: '#1E6B55', a2: '#5D48C0', a3: '#C86F2C', a4: '#2F65C4', a5: '#BE4877', a6: '#3A8A86',
 };
 
-export function Avatar({ initials, tone = 'a1', size = 40, ring }: {
+/** `photoUrl` (Phase 1 — real avatar upload/Telegram photo) renders over the
+ *  initials tile when present; initials stay the fallback (bad URL, no
+ *  photo, or still 'initials' as avatarSource) so this never regresses to
+ *  a blank circle. */
+export function Avatar({ initials, tone = 'a1', size = 40, ring, photoUrl }: {
   initials: string; tone?: keyof typeof AVATAR_BG | string; size?: number; ring?: 'win' | 'court';
+  photoUrl?: string | null;
 }) {
   return (
     <View
@@ -184,15 +189,19 @@ export function Avatar({ initials, tone = 'a1', size = 40, ring }: {
         {
           width: size, height: size, borderRadius: size / 2,
           backgroundColor: AVATAR_BG[tone] ?? AVATAR_BG.a1,
-          alignItems: 'center', justifyContent: 'center',
+          alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
         },
         ring === 'win' && { borderWidth: 2.5, borderColor: color.win },
         ring === 'court' && { borderWidth: 2.5, borderColor: color.court },
       ]}
     >
-      <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: size * 0.36 }}>
-        {initials}
-      </Text>
+      {photoUrl ? (
+        <Image source={{ uri: photoUrl }} style={{ width: size, height: size }} />
+      ) : (
+        <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: size * 0.36 }}>
+          {initials}
+        </Text>
+      )}
     </View>
   );
 }
@@ -240,7 +249,7 @@ export function Kicker({ icon, label }: { icon: keyof typeof Feather.glyphMap; l
 }
 
 export function Btn({ label, kind = 'court', onPress }: {
-  label: string; kind?: 'court' | 'ghost' | 'ink'; onPress?: () => void;
+  label: string; kind?: 'court' | 'ghost' | 'ink' | 'danger'; onPress?: () => void;
 }) {
   const f = useFonts2();
   return (
@@ -250,6 +259,7 @@ export function Btn({ label, kind = 'court', onPress }: {
         st2.btn,
         kind === 'court' && { backgroundColor: color.court },
         kind === 'ink' && { backgroundColor: color.ink },
+        kind === 'danger' && { backgroundColor: color.loss },
         kind === 'ghost' && st2.btnGhost,
         pressed && { transform: [{ scale: 0.98 }] },
       ]}

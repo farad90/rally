@@ -16,6 +16,17 @@ export function toSessionUser(user: User & { authMethods: AuthMethod[] }) {
     calendarSystem: user.calendarSystem,
     avatarUrl: user.avatarUrl,
     avatarSource: user.avatarSource,
+    coverPhotoUrl: user.coverPhotoUrl,
+    instagramHandle: user.instagramHandle,
+    whatsappNumber: user.whatsappNumber,
+    telegramUsername: user.telegramUsername,
+    // Phase 2 — Delete Account Flow. Dates cross the wire as ISO strings
+    // (Nest just JSON.stringifies a Date), unlike verifiedAt below which
+    // the frontend contract fixes as epoch-ms.
+    accountStatus: user.accountStatus,
+    deactivatedAt: user.deactivatedAt,
+    deletionRequestedAt: user.deletionRequestedAt,
+    deletionScheduledAt: user.deletionScheduledAt,
     authMethods: user.authMethods.map((m) => ({
       type: m.type,
       identifier: m.identifier,

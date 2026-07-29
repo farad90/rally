@@ -194,3 +194,52 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Pro
   }
   return (await response.json()) as T;
 }
+
+export interface ApiUploadOptions {
+  toastOnNetworkError?: boolean;
+  _isRetry?: boolean;
+}
+
+/**
+ * Multipart POST — separate from apiFetch because that one always
+ * JSON-serializes the body and sets Content-Type: application/json, which
+ * would break a FormData upload (the browser/RN runtime must set the
+ * multipart boundary itself). Same auth/refresh/error handling as apiFetch,
+ * just POST + FormData instead of any-method + JSON. Phase 1's avatar/cover
+ * photo upload (api/src/media) is the only caller today.
+ */
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  opts: ApiUploadOptions = {},
+): Promise<T> {
+  const { toastOnNetworkError = true, _isRetry = false } = opts;
+  const hadToken = !!accessToken;
+
+  const headers: Record<string, string> = {};
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}${path}`, { method: 'POST', headers, body: formData });
+  } catch (err) {
+    const apiErr = networkError(err);
+    if (toastOnNetworkError) useToastStore.getState().show('toast_network_error', 'error');
+    throw apiErr;
+  }
+
+  if (response.status === 401 && hadToken && !_isRetry) {
+    const newToken = await refreshOnce();
+    if (newToken) {
+      return apiUpload<T>(path, formData, { ...opts, _isRetry: true });
+    }
+    await clearTokens();
+    authFailureHandler?.();
+    throw new ApiError(401, 'Session expired');
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return (await response.json()) as T;
+}

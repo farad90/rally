@@ -1,3 +1,5 @@
+import { CalendarSystem } from '@prisma/client';
+
 // Ports src/store/auth.ts's initialsFor/toneFor verbatim so a User row's
 // `initials`/`tone` columns are byte-for-byte what the frontend would have
 // computed locally — SessionUser stays a field-for-field contract.
@@ -18,4 +20,19 @@ export function initialsFor(name: string): string {
       .map((p) => p[0]?.toUpperCase() ?? '')
       .join('') || '?'
   );
+}
+
+/**
+ * Phase 1 — Settings & Feature Additions: calendarSystem is a derived value,
+ * never a direct user setting (UpdateMeDto has no calendarSystem field —
+ * see users.service.ts's updateMe). Locale is the single source of truth;
+ * this is the one place that mapping lives, called at signup
+ * (auth.service.ts) and on every locale change (users.service.ts).
+ * Mirrored on the frontend in src/i18n/index.ts's getCalendarForLocale for
+ * instant local reflect ahead of the round trip.
+ */
+export function getCalendarForLocale(locale: string): CalendarSystem {
+  if (locale === 'fa') return 'jalali';
+  if (locale === 'ar') return 'hijri';
+  return 'gregorian';
 }

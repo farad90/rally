@@ -1,17 +1,18 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
   IsOptional,
+  IsPhoneNumber,
   IsString,
+  Matches,
   ValidateNested,
 } from 'class-validator';
-import {
-  AvatarSource,
-  CalendarSystem,
-  ChallengePolicy,
-  Visibility,
-} from '@prisma/client';
+import { AvatarSource, ChallengePolicy, Visibility } from '@prisma/client';
+
+/** Strips a leading '@' a user may have typed — stored handle is bare. */
+const stripAt = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.replace(/^@/, '') : value;
 
 class NotificationsDto {
   @IsOptional() @IsBoolean() challenges?: boolean;
@@ -22,8 +23,9 @@ class NotificationsDto {
 
 // PATCH /me — covers the individual setters src/store/auth.ts exposes
 // (updateName, updateAvatar, setProfileVisibility, setCoachVisibility,
-// setChallengePolicy, setNotificationPref, setCalendarSystemPref,
-// setUserLocale) as one resource-level partial update. All fields optional.
+// setChallengePolicy, setNotificationPref, setUserLocale, updateCoverPhoto,
+// setSocialLinks) as one resource-level partial update. All fields optional.
+// calendarSystem is NOT one of them — see the field comment below.
 export class UpdateMeDto {
   @IsOptional()
   @IsString()
@@ -36,6 +38,24 @@ export class UpdateMeDto {
   @IsOptional()
   @IsIn(['telegram', 'upload', 'initials'])
   avatarSource?: AvatarSource;
+
+  @IsOptional()
+  @IsString()
+  coverPhotoUrl?: string | null;
+
+  @IsOptional()
+  @Transform(stripAt)
+  @Matches(/^[a-zA-Z0-9._]{1,30}$/)
+  instagramHandle?: string;
+
+  @IsOptional()
+  @IsPhoneNumber()
+  whatsappNumber?: string;
+
+  @IsOptional()
+  @Transform(stripAt)
+  @Matches(/^[a-zA-Z0-9_]{5,32}$/)
+  telegramUsername?: string;
 
   @IsOptional()
   @IsIn(['public', 'private'])
@@ -54,10 +74,9 @@ export class UpdateMeDto {
   @Type(() => NotificationsDto)
   notifications?: NotificationsDto;
 
-  @IsOptional()
-  @IsIn(['gregorian', 'jalali'])
-  calendarSystem?: CalendarSystem;
-
+  // calendarSystem is intentionally NOT settable here — it's derived from
+  // `locale` server-side (users.service.ts's updateMe, via
+  // getCalendarForLocale). See CLAUDE.md's Business Rules & Invariants.
   @IsOptional()
   @IsString()
   locale?: string;

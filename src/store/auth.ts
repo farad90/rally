@@ -14,7 +14,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import i18n, { applyLocaleDirection, LOCALES, LocaleId, setCalendarSystem } from '@/i18n';
 import {
-  apiFetch, clearTokens, getRefreshToken, refreshSession,
+  apiFetch, apiUpload, clearTokens, getRefreshToken, refreshSession,
   registerAuthFailureHandler, setTokens,
 } from '@/api/client';
 import { ApiError } from '@/api/errors';
@@ -49,7 +49,22 @@ interface AuthState {
   loginWithTelegramWebApp: (initData: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (identifier: string, code: string, newPassword: string) => Promise<void>;
-  deleteAccount: () => Promise<void>;
+  /** Phase 2 — Delete Account Flow. `deleteAccount` (the old immediate
+   *  hard-delete-turned-anonymize) is gone: the app now always goes
+   *  through the graced request-deletion flow below (or deactivate, for
+   *  the reversible/no-grace-period option) — see
+   *  app/settings/delete-account/*.tsx. Deactivation revokes sessions
+   *  server-side, so this clears the local session too, same as logout. */
+  deactivateAccount: () => Promise<void>;
+  submitDeletionFeedback: (feedback: {
+    reasonCode: 'not_useful' | 'privacy_concern' | 'found_alternative' | 'other';
+    reasonText?: string;
+    action: 'deactivate' | 'full_delete';
+  }) => Promise<void>;
+  /** Does NOT log the user out — the account stays active during the grace
+   *  period so Settings can show the scheduled date + a cancel option. */
+  requestAccountDeletion: (confirmationText: string) => Promise<void>;
+  cancelAccountDeletion: () => Promise<void>;
 
   linkAuthMethod: (type: 'email' | 'mobile', identifier: string, code: string) => Promise<void>;
   /** Settings -> Account -> Link Telegram, inside the Mini App only —
@@ -65,12 +80,23 @@ interface AuthState {
 
   updateName: (name: string) => Promise<void>;
   updateAvatar: (source: SessionUser['avatarSource'], url: string | null) => Promise<void>;
+  /** Real upload (Phase 1) — replaces the old mock avatarSource toggle for
+   *  the "pick a photo" path; `updateAvatar` above still covers reverting
+   *  to initials/Telegram default. `uri` is a local file URI from
+   *  expo-image-picker (already-picked, not re-prompted here). */
+  uploadAvatar: (uri: string, mimeType: string, fileName: string) => Promise<void>;
+  uploadCoverPhoto: (uri: string, mimeType: string, fileName: string) => Promise<void>;
   setProfileVisibility: (v: Visibility) => Promise<void>;
   setCoachVisibility: (v: Visibility) => Promise<void>;
   setChallengePolicy: (v: ChallengePolicy) => Promise<void>;
   setNotificationPref: (cat: NotificationCategory, on: boolean) => Promise<void>;
-  setCalendarSystemPref: (cal: CalendarSystem) => Promise<void>;
   setUserLocale: (locale: LocaleId) => Promise<void>;
+  updateCoverPhoto: (url: string | null) => Promise<void>;
+  setSocialLinks: (links: {
+    instagramHandle?: string;
+    whatsappNumber?: string;
+    telegramUsername?: string;
+  }) => Promise<void>;
 }
 
 async function applySession(set: (partial: Partial<AuthState>) => void, result: AuthResult) {
@@ -96,6 +122,11 @@ async function patchMe(
   try {
     const updated = await apiFetch<SessionUserDto>('/me', { method: 'PATCH', body: patch });
     set({ user: updated });
+    // calendarSystem is always authoritative from the server (derived from
+    // locale server-side — see api's users.service.ts) — reflect it here on
+    // every patch, not just locale changes, since this is the one place
+    // i18n's module-level override gets synced from the session object.
+    setCalendarSystem(updated.calendarSystem);
   } catch {
     // network errors are already toasted by apiFetch; a validation error
     // here would mean a bad enum value, which the app never sends.
@@ -195,10 +226,30 @@ export const useAuthStore = create<AuthState>()(
         });
       },
 
-      deleteAccount: async () => {
-        await apiFetch<void>('/me', { method: 'DELETE' });
+      deactivateAccount: async () => {
+        await apiFetch<void>('/account/deactivate', { method: 'POST' });
         await clearTokens();
         set({ status: 'guest', user: null });
+      },
+
+      submitDeletionFeedback: async (feedback) => {
+        await apiFetch<{ ok: boolean }>('/account/deletion/feedback', {
+          method: 'POST',
+          body: feedback,
+        });
+      },
+
+      requestAccountDeletion: async (confirmationText) => {
+        const user = await apiFetch<SessionUserDto>('/account/request-deletion', {
+          method: 'POST',
+          body: { confirmationText },
+        });
+        set({ user });
+      },
+
+      cancelAccountDeletion: async () => {
+        const user = await apiFetch<SessionUserDto>('/account/cancel-deletion', { method: 'POST' });
+        set({ user });
       },
 
       linkAuthMethod: async (type, identifier, code) => {
@@ -236,6 +287,20 @@ export const useAuthStore = create<AuthState>()(
 
       updateName: (name) => patchMe(set, get, { name }),
       updateAvatar: (avatarSource, avatarUrl) => patchMe(set, get, { avatarSource, avatarUrl }),
+      uploadAvatar: async (uri, mimeType, fileName) => {
+        const formData = new FormData();
+        // RN's FormData accepts a { uri, name, type } file descriptor here,
+        // which the DOM FormData.append type signature doesn't declare.
+        formData.append('file', { uri, name: fileName, type: mimeType } as any);
+        const updated = await apiUpload<SessionUserDto>('/me/avatar', formData);
+        set({ user: updated });
+      },
+      uploadCoverPhoto: async (uri, mimeType, fileName) => {
+        const formData = new FormData();
+        formData.append('file', { uri, name: fileName, type: mimeType } as any);
+        const updated = await apiUpload<SessionUserDto>('/me/cover-photo', formData);
+        set({ user: updated });
+      },
       setProfileVisibility: (v) => patchMe(set, get, { profileVisibility: v }),
       setCoachVisibility: (v) => patchMe(set, get, { coachVisibility: v }),
       setChallengePolicy: (v) => patchMe(set, get, { challengePolicy: v }),
@@ -243,11 +308,9 @@ export const useAuthStore = create<AuthState>()(
         const user = get().user;
         return patchMe(set, get, { notifications: { ...(user?.notifications ?? {}), [cat]: on } });
       },
-      setCalendarSystemPref: (cal) => {
-        setCalendarSystem(cal); // instant local reflect, independent of the round trip
-        return patchMe(set, get, { calendarSystem: cal });
-      },
       setUserLocale: (locale) => patchMe(set, get, { locale }),
+      updateCoverPhoto: (url) => patchMe(set, get, { coverPhotoUrl: url }),
+      setSocialLinks: (links) => patchMe(set, get, links),
     }),
     {
       name: 'rally-session',

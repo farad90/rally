@@ -28,6 +28,7 @@ import { useAuthStore } from '@/store/auth';
 import { ToastHost } from '@/components/ui';
 import { useToastStore } from '@/store/toast';
 import { getInitData, initTelegramWebApp, isTelegramWebApp } from '@/telegram/webapp';
+import { TourProvider } from '@/components/tour/TourProvider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -172,6 +173,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" backgroundColor="#F3F4F1" />
+      <TourProvider>
       <ToastHost />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={showLanguageGate}>
@@ -240,6 +242,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
+      </TourProvider>
     </SafeAreaProvider>
   );
 }

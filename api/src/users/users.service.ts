@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, RoleType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { SessionService } from '../auth/session.service';
-import { initialsFor } from '../common/user-derived';
+import { AccountDeletionService } from '../account-deletion/account-deletion.service';
+import { getCalendarForLocale, initialsFor } from '../common/user-derived';
 import { toSessionUser, SessionUserDto } from './session-user.mapper';
 import { OnboardingDto } from './dto/onboarding.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
@@ -11,7 +11,7 @@ import { UpdateMeDto } from './dto/update-me.dto';
 export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly sessions: SessionService,
+    private readonly accountDeletion: AccountDeletionService,
   ) {}
 
   private async withAuthMethods(userId: string) {
@@ -37,15 +37,25 @@ export class UsersService {
     }
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.avatarSource !== undefined) data.avatarSource = dto.avatarSource;
+    if (dto.coverPhotoUrl !== undefined) data.coverPhotoUrl = dto.coverPhotoUrl;
+    if (dto.instagramHandle !== undefined)
+      data.instagramHandle = dto.instagramHandle;
+    if (dto.whatsappNumber !== undefined)
+      data.whatsappNumber = dto.whatsappNumber;
+    if (dto.telegramUsername !== undefined)
+      data.telegramUsername = dto.telegramUsername;
     if (dto.profileVisibility !== undefined)
       data.profileVisibility = dto.profileVisibility;
     if (dto.coachVisibility !== undefined)
       data.coachVisibility = dto.coachVisibility;
     if (dto.challengePolicy !== undefined)
       data.challengePolicy = dto.challengePolicy;
-    if (dto.calendarSystem !== undefined)
-      data.calendarSystem = dto.calendarSystem;
-    if (dto.locale !== undefined) data.locale = dto.locale;
+    if (dto.locale !== undefined) {
+      data.locale = dto.locale;
+      // calendarSystem is derived, not user-settable — recompute whenever
+      // locale changes (CLAUDE.md Business Rules & Invariants).
+      data.calendarSystem = getCalendarForLocale(dto.locale);
+    }
     if (dto.notifications !== undefined) {
       data.notifications = {
         ...(current.notifications as Record<string, boolean>),
@@ -82,9 +92,24 @@ export class UsersService {
     return toSessionUser(updated);
   }
 
+  /**
+   * Phase 2 — Settings & Feature Additions: Delete Account Flow. Used to be
+   * a hard `prisma.user.delete` — that path had a real, latent bug:
+   * `competitions.createdByUserId` is `ON DELETE RESTRICT` (Stage 7 init
+   * migration), so this would already 500 with a raw Postgres FK violation
+   * for any user who had ever created a competition, and for users without
+   * that specific history it would still silently cascade-delete other
+   * users' Relationship/Follow/Membership/NotificationEvent/
+   * ConversationMember rows. Retired entirely in favor of always routing
+   * through the same anonymization the scheduled deletion sweep uses (see
+   * AccountDeletionService.anonymizeUser) — this is now an immediate,
+   * no-grace-period version of that same path, not a different mechanism.
+   * The app's own UI no longer calls this endpoint (superseded by
+   * POST /account/request-deletion's graced flow); kept for API
+   * completeness.
+   */
   async deleteMe(userId: string): Promise<void> {
-    await this.sessions.revokeAllForUser(userId);
-    await this.prisma.user.delete({ where: { id: userId } });
+    await this.accountDeletion.deleteImmediately(userId);
   }
 
   /**

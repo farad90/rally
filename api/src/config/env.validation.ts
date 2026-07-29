@@ -48,6 +48,14 @@ class EnvVars {
   @Min(1)
   @Max(65535)
   PORT!: number;
+
+  // Absolute origin used to build uploaded-file URLs (api/src/media) —
+  // optional so existing .env files still validate; falls back to
+  // http://localhost:${PORT} when unset (fine for local dev, wrong behind
+  // any tunnel/proxy — set this explicitly in that case).
+  @IsOptional()
+  @IsString()
+  PUBLIC_API_URL?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

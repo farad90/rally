@@ -9,7 +9,7 @@
  * switcher moved to app/settings/language.tsx (Stage 6).
  */
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather, FontAwesome } from '@expo/vector-icons';
 import { Avatar, Card, useFonts2 } from '@/components/ui';
@@ -50,7 +50,10 @@ function getWeekDates(): Date[] {
 /* ------------------------------------------------------------------ */
 /* Cover with court-line pattern                                       */
 /* ------------------------------------------------------------------ */
-function Cover() {
+function Cover({ photoUrl }: { photoUrl?: string | null }) {
+  if (photoUrl) {
+    return <Image source={{ uri: photoUrl }} style={st.cover} />;
+  }
   return (
     <View style={st.cover}>
       <View style={st.coverRing} />
@@ -78,12 +81,31 @@ function SportChip({ item }: { item: SportLevel }) {
 /* ------------------------------------------------------------------ */
 /* Social buttons                                                      */
 /* ------------------------------------------------------------------ */
-function SocialButtons() {
+interface SocialLinks {
+  instagramHandle?: string | null;
+  whatsappNumber?: string | null;
+  telegramUsername?: string | null;
+}
+
+function SocialButton({ icon, url }: { icon: keyof typeof FontAwesome.glyphMap; url: string | null }) {
+  const onPress = () => { if (url) Linking.openURL(url).catch(() => {}); };
+  return (
+    <Pressable
+      onPress={url ? onPress : undefined}
+      style={[st.socialBtn, shadow.card, !url && st.socialBtnDisabled]}
+      hitSlop={4}
+    >
+      <FontAwesome name={icon} size={17} color={url ? color.ink : color.ink3} />
+    </Pressable>
+  );
+}
+
+function SocialButtons({ links }: { links: SocialLinks }) {
   return (
     <View style={st.socialRow}>
-      <View style={[st.socialBtn, shadow.card]}><FontAwesome name="instagram" size={17} color={color.ink} /></View>
-      <View style={[st.socialBtn, shadow.card]}><FontAwesome name="telegram" size={17} color={color.ink} /></View>
-      <View style={[st.socialBtn, shadow.card]}><FontAwesome name="whatsapp" size={17} color={color.ink} /></View>
+      <SocialButton icon="instagram" url={links.instagramHandle ? `https://instagram.com/${links.instagramHandle}` : null} />
+      <SocialButton icon="telegram" url={links.telegramUsername ? `https://t.me/${links.telegramUsername}` : null} />
+      <SocialButton icon="whatsapp" url={links.whatsappNumber ? `https://wa.me/${links.whatsappNumber.replace(/[^\d+]/g, '')}` : null} />
     </View>
   );
 }
@@ -98,15 +120,19 @@ function ProfileHero() {
 
   return (
     <Card>
-      <Cover />
+      <Cover photoUrl={user?.coverPhotoUrl} />
       <View style={st.identity}>
         <View style={st.avatarFrame}>
-          <Avatar initials={user?.initials ?? '?'} tone={user?.tone ?? 'a1'} size={84} />
+          <Avatar initials={user?.initials ?? '?'} tone={user?.tone ?? 'a1'} size={84} photoUrl={user?.avatarUrl} />
         </View>
 
         <View style={st.nameRow}>
           <Text style={[st.name, { fontFamily: f.display }]} numberOfLines={1}>{user?.name ?? ''}</Text>
-          <SocialButtons />
+          <SocialButtons links={{
+            instagramHandle: user?.instagramHandle,
+            whatsappNumber: user?.whatsappNumber,
+            telegramUsername: user?.telegramUsername,
+          }} />
         </View>
         {user?.city ? <Text style={[st.ageCity, { fontFamily: f.body }]}>{user.city}</Text> : null}
         {user?.bio ? <Text style={[st.bio, { fontFamily: f.body }]}>{user.bio}</Text> : null}
@@ -251,6 +277,7 @@ const st = StyleSheet.create({
     width: 34, height: 34, borderRadius: 17, backgroundColor: color.card,
     borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
   },
+  socialBtnDisabled: { opacity: 0.4 },
 
   statGrid: { flexDirection: 'row', padding: space.md },
   statCell: { flex: 1, alignItems: 'center', gap: 4 },

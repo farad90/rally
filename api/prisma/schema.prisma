@@ -33,6 +33,20 @@ enum AvatarSource {
 enum CalendarSystem {
   gregorian
   jalali
+  hijri
+}
+
+// Phase 2 — Delete Account Flow. Lowercase-with-underscore values to match
+// every other enum in this schema (AuthMethodType, EntryStatus,
+// MembershipStatus, ...) — the executive spec's own snippet used
+// UPPERCASE_SNAKE (ACTIVE/PENDING_DELETION/...), which would be the only
+// enum in the file styled that way, so it's deliberately not followed
+// verbatim here. See CLAUDE.md's Business Rules & Invariants.
+enum AccountStatus {
+  active
+  deactivated
+  pending_deletion
+  deleted
 }
 
 enum RoleType {
@@ -213,10 +227,32 @@ model User {
   tone           String
   avatarUrl      String?
   avatarSource   AvatarSource   @default(initials)
+  coverPhotoUrl  String?        @map("cover_photo_url")
   locale         String         @default("en")
   calendarSystem CalendarSystem @default(gregorian)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
+
+  // Phase 1 — Settings & Feature Additions: profile social links, purely
+  // decorative (icons on the profile hero, see src/components/profile.tsx's
+  // SocialButtons) — never used for auth or notifications.
+  instagramHandle  String? @map("instagram_handle")
+  whatsappNumber   String? @map("whatsapp_number")
+  telegramUsername String? @map("telegram_username")
+
+  // Phase 2 — Settings & Feature Additions: Delete Account Flow. State
+  // machine: active -> deactivated -> active (login reactivates, see
+  // AuthService.login) | active -> pending_deletion -> active (cancel) |
+  // pending_deletion -> deleted (scheduled anonymization, see
+  // AccountDeletionService.anonymizeUser — never a hard row delete, so
+  // other users' match/competition history involving this user stays
+  // intact). deletionScheduledAt = deletionRequestedAt + 10 days.
+  accountStatus       AccountStatus @default(active) @map("account_status")
+  deactivatedAt       DateTime?     @map("deactivated_at")
+  deletionRequestedAt DateTime?     @map("deletion_requested_at")
+  deletionScheduledAt DateTime?     @map("deletion_scheduled_at")
+
+  deletionFeedback AccountDeletionFeedback[]
 
   // AUTH-DONE.md's SessionUser additive fields — field-for-field contract.
   onboarded          Boolean         @default(false)
@@ -252,6 +288,7 @@ model User {
   notificationEvents NotificationEvent[]
   conversationMembers ConversationMember[]
   sentMessages        Message[]
+  tourProgress        UserTourProgress[]
 
   @@map("users")
 }
@@ -307,6 +344,23 @@ model OtpCode {
 
   @@index([method, identifier])
   @@map("otp_codes")
+}
+
+// Phase 2 — Delete Account Flow. One row per feedback submission (deactivate
+// or full_delete) — kept even after the User row is anonymized (userId FK
+// stays valid since anonymization never removes the User row), so this
+// remains real product-feedback data, not tied to still-readable PII.
+model AccountDeletionFeedback {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reasonCode String   @map("reason_code") // "not_useful" | "privacy_concern" | "found_alternative" | "other"
+  reasonText String?  @map("reason_text")
+  action     String // "deactivate" | "full_delete"
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("account_deletion_feedback")
 }
 
 /* ------------------------------------------------------------------ */
@@ -711,6 +765,29 @@ model NotificationEvent {
 
   @@index([userId])
   @@map("notification_events")
+}
+
+/* ------------------------------------------------------------------ */
+/* Onboarding Tour + Help Menu — Phase 3 (Settings & Feature Additions) */
+/* One row per (user, tourKey) = "this tour has been shown/dismissed   */
+/* at least once". `tourKey` is a plain string, not a Prisma enum, on  */
+/* purpose — future phases (5/6/7) add new tours by adding an entry to */
+/* src/components/tour/tours.config.ts on the frontend only, never a   */
+/* migration. Separate from `User.onboarded` (the account setup        */
+/* wizard's completion flag, unrelated concept — see CLAUDE.md).       */
+/* ------------------------------------------------------------------ */
+
+model UserTourProgress {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tourKey     String   @map("tour_key") // "main_onboarding", "ladder_challenge_flow", "follow_system", ...
+  completedAt DateTime @default(now()) @map("completed_at")
+  skipped     Boolean  @default(false)
+
+  @@unique([userId, tourKey])
+  @@index([userId])
+  @@map("user_tour_progress")
 }
 
 /* ------------------------------------------------------------------ */

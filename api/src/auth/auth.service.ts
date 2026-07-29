@@ -8,17 +8,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import {
-  AuthMethod,
-  AuthMethodType,
-  CalendarSystem,
-  User,
-} from '@prisma/client';
+import { AuthMethod, AuthMethodType, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OtpService } from './otp.service';
 import { SessionService, TokenPair } from './session.service';
 import { TelegramAuthService } from './telegram-auth.service';
-import { initialsFor, toneFor } from '../common/user-derived';
+import { getCalendarForLocale, initialsFor, toneFor } from '../common/user-derived';
 import { toSessionUser, SessionUserDto } from '../users/session-user.mapper';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
@@ -37,10 +32,6 @@ function defaultNotifications() {
     competitions: true,
     community: true,
   };
-}
-
-function calendarSystemFor(locale: string): CalendarSystem {
-  return locale === 'fa' ? 'jalali' : 'gregorian';
 }
 
 const LOGIN_RATE_LIMIT_MAX_ATTEMPTS = 5;
@@ -97,6 +88,29 @@ export class AuthService {
     });
   }
 
+  /**
+   * Phase 2 — Delete Account Flow behavioral decision (documented in
+   * CLAUDE.md's Phase 2 section): a successful login by a `deactivated`
+   * account auto-reactivates it to `active` — the common product pattern
+   * (deactivate = "log out until you log back in"). A `pending_deletion`
+   * account is deliberately left untouched here — cancelling a scheduled
+   * deletion is a real decision the FE gates behind Settings ->
+   * POST /account/cancel-deletion, not an implicit side effect of typing
+   * a password. Called at every successful login, not from
+   * withAuthMethods() itself (which link()/etc. also use, where this
+   * reactivation semantic would be wrong).
+   */
+  private async reactivateIfDeactivated(
+    user: User & { authMethods: AuthMethod[] },
+  ): Promise<User & { authMethods: AuthMethod[] }> {
+    if (user.accountStatus !== 'deactivated') return user;
+    return this.prisma.user.update({
+      where: { id: user.id },
+      data: { accountStatus: 'active', deactivatedAt: null },
+      include: { authMethods: true },
+    });
+  }
+
   private async assertIdentifierFree(type: AuthMethodType, identifier: string) {
     const existing = await this.prisma.authMethod.findUnique({
       where: { type_identifier: { type, identifier } },
@@ -135,7 +149,7 @@ export class AuthService {
           avatarSource: avatarUrl ? 'telegram' : 'initials',
           avatarUrl: avatarUrl,
           locale,
-          calendarSystem: calendarSystemFor(locale),
+          calendarSystem: getCalendarForLocale(locale),
           notifications: defaultNotifications(),
           authMethods: {
             create: {
@@ -167,7 +181,7 @@ export class AuthService {
           tone: toneFor(dto.email),
           avatarSource: 'initials',
           locale,
-          calendarSystem: calendarSystemFor(locale),
+          calendarSystem: getCalendarForLocale(locale),
           notifications: defaultNotifications(),
           authMethods: {
             create: {
@@ -197,7 +211,7 @@ export class AuthService {
         tone: toneFor(dto.mobile),
         avatarSource: 'initials',
         locale,
-        calendarSystem: calendarSystemFor(locale),
+        calendarSystem: getCalendarForLocale(locale),
         notifications: defaultNotifications(),
         authMethods: {
           create: {
@@ -243,7 +257,9 @@ export class AuthService {
         throw new NotFoundException(
           'No account linked to this Telegram identity — sign up first',
         );
-      const user = await this.withAuthMethods(authMethod.userId);
+      const user = await this.reactivateIfDeactivated(
+        await this.withAuthMethods(authMethod.userId),
+      );
       return this.buildResult(user);
     }
 
@@ -274,7 +290,9 @@ export class AuthService {
     }
     this.clearLoginAttempts(rateLimitKey);
 
-    const user = await this.withAuthMethods(authMethod.userId);
+    const user = await this.reactivateIfDeactivated(
+      await this.withAuthMethods(authMethod.userId),
+    );
     return this.buildResult(user);
   }
 

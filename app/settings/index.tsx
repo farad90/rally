@@ -1,13 +1,21 @@
 /**
  * Settings — replaces the Me tab's old inline language switcher (Stage 1)
  * with a full screen + sub-screens, per CLAUDE.md Stage 6 deliverable 5.
+ * Phase 2 (Settings & Feature Additions) — "Delete Account" no longer
+ * shows an inline confirm Alert; it opens the 5-step wizard under
+ * app/settings/delete-account/*.tsx. While a deletion is scheduled
+ * (accountStatus === 'pending_deletion'), the Danger zone instead shows
+ * the exact date + a Cancel action, straight from src/store/auth.ts's
+ * cancelAccountDeletion — this is the "cancel here" path done.tsx promises.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Card, ListRow, Screen, StepHeader, useFonts2 } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
+import { ApiError } from '@/api/errors';
+import { fmtDate } from '@/i18n';
 import { color, space } from '@/theme/tokens';
 
 export default function SettingsIndex() {
@@ -15,13 +23,21 @@ export default function SettingsIndex() {
   const f = useFonts2();
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
-  const deleteAccount = useAuthStore((s) => s.deleteAccount);
+  const user = useAuthStore((s) => s.user);
+  const cancelAccountDeletion = useAuthStore((s) => s.cancelAccountDeletion);
+  const [busy, setBusy] = useState(false);
 
-  const onDelete = () => {
-    Alert.alert(t('danger_delete_confirm_title'), t('danger_delete_confirm_body'), [
-      { text: t('danger_cancel'), style: 'cancel' },
-      { text: t('danger_delete_confirm_action'), style: 'destructive', onPress: () => { deleteAccount().catch(() => {}); } },
-    ]);
+  const pendingDeletion = user?.accountStatus === 'pending_deletion';
+
+  const onCancelDeletion = async () => {
+    setBusy(true);
+    try {
+      await cancelAccountDeletion();
+    } catch (err) {
+      Alert.alert(t('upload_error_title'), err instanceof ApiError ? err.message : t('upload_generic_error'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -40,7 +56,24 @@ export default function SettingsIndex() {
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('settings_section_danger')}</Text>
       <Card>
         <ListRow label={t('danger_logout')} icon="log-out" onPress={() => { logout().catch(() => {}); }} />
-        <ListRow label={t('danger_delete_account')} icon="trash-2" danger onPress={onDelete} />
+        {pendingDeletion ? (
+          <>
+            <View style={s.pendingBanner}>
+              <Text style={[s.pendingText, { fontFamily: f.body }]}>
+                {user?.deletionScheduledAt
+                  ? t('delete_account_pending_banner', { date: fmtDate(new Date(user.deletionScheduledAt), { year: 'numeric', month: 'long', day: 'numeric' }) })
+                  : ''}
+              </Text>
+            </View>
+            <ListRow
+              label={busy ? '…' : t('delete_account_cancel_btn')}
+              icon="rotate-ccw"
+              onPress={busy ? undefined : onCancelDeletion}
+            />
+          </>
+        ) : (
+          <ListRow label={t('danger_delete_account')} icon="trash-2" danger onPress={() => router.push('/settings/delete-account/warning')} />
+        )}
       </Card>
 
       <View style={{ height: space.xl }} />
@@ -50,4 +83,6 @@ export default function SettingsIndex() {
 
 const s = StyleSheet.create({
   section: { fontSize: 13, color: color.ink2, marginTop: space.lg, marginBottom: space.sm },
+  pendingBanner: { paddingHorizontal: space.md, paddingVertical: 12, borderTopWidth: 1, borderTopColor: color.line },
+  pendingText: { fontSize: 12.5, color: color.loss, lineHeight: 18 },
 });

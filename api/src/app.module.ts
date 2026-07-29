@@ -14,6 +14,9 @@ import { ActivityModule } from './activity/activity.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { VenuesModule } from './venues/venues.module';
+import { MediaModule } from './media/media.module';
+import { AccountDeletionModule } from './account-deletion/account-deletion.module';
+import { ToursModule } from './tours/tours.module';
 
 @Module({
   imports: [
@@ -40,6 +43,9 @@ import { VenuesModule } from './venues/venues.module';
     SocialModule,
     ChatModule,
     VenuesModule,
+    MediaModule,
+    AccountDeletionModule,
+    ToursModule,
   ],
   controllers: [AppController],
   providers: [AppService],
