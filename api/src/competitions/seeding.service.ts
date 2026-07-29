@@ -761,7 +761,7 @@ export class SeedingService {
       const createdEntries = await this.createEntries(stage.id, ordered, tx);
       const orderedIds = createdEntries.map((e) => e.id);
 
-      const tieFixtures: { id: string; entryAId: string | null; entryBId: string | null }[] = [];
+      let tieFixtures: { id: string; entryAId: string | null; entryBId: string | null }[] = [];
 
       if (rules.structureType === 'pool') {
         const pairings = buildRoundRobinPairings(orderedIds, 'single');
@@ -780,40 +780,27 @@ export class SeedingService {
         await this.createStandingEntries(tx, stage.id, createdEntries);
       } else {
         const drawSize = nextPowerOfTwo(orderedIds.length);
-        const rounds = totalRounds(drawSize);
-        const round1 = buildFirstRoundPairings(
+        // Stage 8.9 fix — this used to build round 1 with an inline loop
+        // that never auto-resolved byes (unlike every other bracket
+        // seeding path), leaving a bye fixture at status 'pending'
+        // instead of 'walkover'. That silently broke registration join's
+        // bye-fill (it only ever looks for a 'walkover' bye) for any
+        // Team bracket with an odd team count. Reusing the shared
+        // shell-builder — the same one plain Single Elim/Double Elim's
+        // winners bracket/Compass use — fixes it and removes the
+        // duplicated pairing logic in one move.
+        await this.createSingleEliminationShells(
+          tx,
+          stage.id,
           orderedIds,
           drawSize,
           'topSeedsFirst',
         );
-        const round1Fixtures: typeof tieFixtures = [];
-        for (const pairing of round1) {
-          const fixture = await tx.fixture.create({
-            data: {
-              stageId: stage.id,
-              round: 1,
-              entryAId: pairing.slotA.entryId,
-              entryBId: pairing.slotB.entryId,
-              status: 'pending',
-            },
-          });
-          round1Fixtures.push(fixture);
-          tieFixtures.push(fixture);
-        }
-        // Empty shells for later rounds — populated by ProgressionService
-        // as earlier ties resolve, same as seedBracket. Rubbers for these
-        // are created lazily once each shell's two teams are known (a
-        // documented fast-follow — out of scope this phase, see
-        // BACKEND-DONE.md).
-        for (let round = 2; round <= rounds; round++) {
-          const matchesInRound = drawSize / 2 ** round;
-          for (let i = 0; i < matchesInRound; i++) {
-            await tx.fixture.create({
-              data: { stageId: stage.id, round, status: 'pending' },
-            });
-          }
-        }
-        void round1Fixtures; // kept for clarity/order; tieFixtures is what we iterate below
+        const round1Fixtures = await tx.fixture.findMany({
+          where: { stageId: stage.id, round: 1 },
+          orderBy: { createdAt: 'asc' },
+        });
+        tieFixtures = round1Fixtures;
       }
 
       for (const tie of tieFixtures) {
