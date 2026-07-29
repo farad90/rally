@@ -148,6 +148,76 @@ existing competition (entries are only set at creation time today), so a
 functional join/leave action would need new backend work beyond this
 stage's scope.
 
+**Both deviations above resolved in Stage 8.9** — see that section below.
+
+## Stage 8.9 (Play Loop Completion) — done 2026-07-29
+
+Closes both deviations Stage 8.8 left open.
+
+**Registration.** The detail header's `RegistrationBadges` (renamed from
+`RegistrationBadge`, kept as a pure display component) is joined by a new
+`RegistrationAction` — renders Join / Request-to-join (approval mode) /
+Waitlisted (with queue position, a distinct badge, not a relabeled
+button) / Withdraw against the viewer's own most-recent Entry (handles a
+withdraw-then-rejoin producing a second Entry row). `OrganizerActions`
+gains a pending-requests list (Approve/Decline) and a waitlist list,
+rendered independently of the existing cycle/knockout actions so a
+competition with only registration requests to review still shows the
+strip. New [src/components/confirm-dialog.tsx](src/components/confirm-dialog.tsx)
+— a plain RN `Modal` (works on React Native Web, unlike `Alert.alert`,
+confirmed to have no working substitute anywhere in the app) — used only
+for this stage's new confirmations (withdraw, dispute), leaving the
+three pre-existing `Alert.alert` call sites untouched.
+
+**Reporting.** The Fixtures section is no longer read-only: a per-fixture
+"Report result" action (participant, no result yet) opens a new
+[app/competition/report-result.tsx](app/competition/report-result.tsx)
+sheet built on a shared [src/components/score-entry.tsx](src/components/score-entry.tsx)
+`ScoreEntryForm` — extracted out of the ladder chat flow's own
+`app/match/report-score.tsx` keypad with no behavior change there, now
+reused by both. Once a result exists unconfirmed, inline Confirm/Dispute
+render for the eligible responder (organizer, or a participant who isn't
+the original reporter) via `ConfirmDialog` rather than a direct tap for
+Dispute. The organizer gets a "Disputed results" list opening the same
+report-result screen in an override mode (entry names instead of
+"you"/opponent, submits to the new override endpoint). Team's rubbers
+needed no separate reporting UI inside `TieSheetView` — they're already
+listed as their own rows in the generic Fixtures section, so the same
+one reporting surface covers every format family including Team,
+deliberately not a second bespoke UI.
+
+`src/api/types.ts`: `Entry` gains `status`/`createdAt`;
+`RegistrationConfig` gains `invitedUserIds`; `Competition` gains
+`scoringFormatConfig` (present on the wire since Stage 7, never typed on
+the frontend before this stage needed it for `ScoreEntryForm`'s
+presentational scoring hint); `ActivityCardData` gains `joined` for the
+new `tournamentRegistration` feed card
+(`TournamentRegistrationCard` in `src/components/feed.tsx`).
+
+New i18n keys (registration states, waitlist, report/confirm/dispute/
+override, scoring hints) in all 5 locales, added in the same commit as
+each feature per the standing rule.
+
+**fa/RTL verification**: live browser session against the real backend
+and a rich pre-seeded dataset (multiple Ladder/Bracket/Team/League/Box/
+Custom competitions). Confirmed correct: the competition-detail header's
+`RegistrationBadges` fa labels (`ثبت‌نام آزاد`), Jalali dates (`۰۶ مرداد
+۱۴۰۵`), `TieSheetView`'s rubber labels (`بازی ۱/۲/۳`), the Fixtures
+section's fa "vs" text (`Pinehurst مقابل Bayview`), and the full
+15-tile/9-family creation wizard (pre-existing, re-confirmed intact).
+`RegistrationAction` correctly renders nothing for the organizer's own
+competitions (verified by code path — the seed account used for this
+session's browser pass is the organizer of every reachable competition,
+so the Join/Withdraw button states themselves weren't directly
+click-tested in this pass; they use the same `Text`/`Pressable`/
+`ConfirmDialog` primitives and the same `t()` keys already confirmed
+correct elsewhere, and are exhaustively exercised live — join, leave,
+approve, decline, invite, waitlist promotion, report, confirm, dispute,
+override — by this stage's e2e suite and its narrated multi-format
+simulation against the same real backend, see `VERIFICATION-REPORT.md`'s
+"Stage 8.9 resolution"). No missing-translation fallback text or raw
+i18n key names observed anywhere in this pass.
+
 ## For Stage 7 (backend)
 
 - `PartnerRequest`, `CoachProfile`, `ClubSummary`, `EventSummary`, `VenueSummary`

@@ -386,3 +386,124 @@ existing five primitives, via `Stage.config` JSON bookkeeping only
 - **Known, unchanged gap**: Swiss's adaptive pairing + Buchholz
   tiebreaker remain stubs — genuinely out of this stage's scope (not part
   of the bracket family or Box League).
+
+## Stage 8.9 additions — registration join/leave + non-ladder score reporting
+
+Closed the two gaps Stage 8.8's own resolution explicitly surfaced: no
+endpoint existed for a player to join/leave a competition after
+creation, and the Fixtures list's only reporting surface was chat-driven
+(ladder only). One migration (`Entry.status`/`createdAt`/`updatedAt`);
+everything else composes on the existing five primitives and the
+already-generic `POST /fixtures/:id/result[/confirm|/dispute]`
+endpoints (Stage 7, previously only reached via the ladder chat
+wrapper).
+
+- **`EntryStatus` enum** (`active`/`pending`/`waitlisted`/`withdrawn`) —
+  `pending` = awaiting organizer approval (approval mode, not counted
+  toward capacity/fixtures); `waitlisted` = capacity full, queued by
+  `createdAt`; `withdrawn` = kept, not deleted, so historical
+  Fixture/Result references stay valid. `Competition.registrationConfig`
+  gains an optional `invitedUserIds: string[]` inside the existing Json
+  column, organizer-maintained — no schema change.
+- **New `api/src/competitions/registration/`** (`RegistrationService`/
+  `RegistrationController`) — `join`/`leave`/`approve`/`decline`/`invite`.
+  `getRegistrationContext()` resolves which stage(s) of a competition are
+  currently open to new registrants (Box League counts capacity across
+  every current-cycle box but places a new entrant into whichever has
+  the fewest active entries) and dispatches per-format backfill:
+  - Ladder: `StandingsService.insertLateJoinEntry()` — `lateJoinPolicy`
+    (`appendToBottom`/`insertByRating`), enforced for the first time
+    (previously documented-but-unenforced, no join-after-creation path
+    existed to enforce it from).
+  - Pool/League/Box/Swiss/Team-pool: `SeedingService.addEntryToPoolStage`/
+    `addTeamEntryToPoolStage()` — pairs the new entry against every other
+    `active` entry, the join-time extension of the same
+    `createRoundRobinFixtures` pairing primitive.
+  - Bracket/Team-bracket: `SeedingService.fillBracketByeIfAvailable()` —
+    finds a round-1 bye fixture whose auto-advanced winner hasn't played
+    downstream yet, reverts it to `pending`, deletes its walkover
+    `Result`, un-propagates the slot it fed — the literal reverse of
+    `createSingleEliminationShells`'s bye-resolution. No open bye → join
+    rejected/waitlisted rather than silently accepted (bracket draws have
+    no generic "insert a player" operation beyond reclaiming a bye).
+  - Withdrawal: ladder cancels open/accepted challenges
+    (`ChallengesService.withdrawFromLadder`) and permanently excludes the
+    entry from reach/challengeability (`getChallengeableEntries` now
+    filters `entry.status: 'active'`); every other format forfeits the
+    entry's undecided fixtures as a walkover via
+    `ProgressionService.withdrawEntryFixtures`/`awardWalkover`. Box
+    League rollover (`closeBoxLeagueCycleSystem`) now excludes withdrawn
+    entries from promote/relegate math.
+  - `tournamentRegistration` (declared in `ActivityType` since Stage 7,
+    zero prior call sites) fires on every activation; `GET /activities`
+    and its Home feed card now support it.
+- **Shared progression dispatch, extracted**:
+  `ProgressionService.applyStageProgression(stage, fixtureId, winner,
+  loser)` — the exact dispatch `ResultsService.confirmResult` used to run
+  inline, now the one implementation shared by a real confirmed result,
+  `maybeResolveTeamTie` (below), and `awardWalkover` (registration
+  withdrawal's forfeit path).
+- **Team rubber/tie collision bug, fixed**: rubber (child) `Fixture`s
+  share their tie stage's `round`-number space (`round: rubberIndex`,
+  1/2/3...), which collided with tie round numbers in every
+  `{stageId, round}` bracket/pool query — a rubber's confirmed result
+  could have corrupted bracket slot routing or pool standings. Fixed by
+  adding `parentFixtureId: null` to every such query in
+  `progression.service.ts`/`standings.service.ts`. Never previously
+  exercised (no rubber had ever reached a confirmed result before this
+  stage), so never previously caught.
+- **`ProgressionService.maybeResolveTeamTie(tieFixtureId)`** — Team's
+  tie-result derivation (v2.4 §5), genuinely missing before this stage.
+  `ResultsService.confirmResult` now branches on `fixture.parentFixtureId`
+  — a rubber never dispatches bracket/pool progression directly, it calls
+  this instead. Evaluates `TeamRules.tieDecisionRule` against confirmed
+  rubbers only; `mostRubbersWon` gets an early-decision shortcut (a
+  clinched majority even with rubbers unplayed, per the brief);
+  `aggregateSets`/`aggregateGames` require every rubber played (a
+  documented boundary — an "already guaranteed" shortcut for those would
+  need each rubber's maximum possible remaining sets/games under the
+  scoring format). Fires the same `matchResult` Activity + loser-notify
+  convention `confirmResult` itself uses, once at the tie level.
+- **`ResultsService.organizerOverride(fixtureId, organizerUserId,
+  sets)`** + `POST /fixtures/:id/result/override` — organizer-only,
+  canonical entryA/entryB-relative sets (no "reporter" side). Scoped
+  boundary enforced on both this and `disputeResult`: neither is
+  available once a result has genuinely confirmed — confirmation is the
+  point standings/bracket state already propagated from, and reversing
+  that cascade is out of this stage's scope. This is the first real
+  consumer `Result.disputedAt` has ever had (previously a documented
+  no-op, same as ladder's `noShowPolicy: organizerReview`).
+- **Notifications** (both via the two pre-existing pathways —
+  `ActivityService.create`/`NotificationsService.notify` — never a third):
+  `submitResult` notifies the opponent (`notif_result_awaiting_confirmation`,
+  since the non-chat surface has no thread to render a confirm prompt
+  in, unlike the ladder chat flow's inline gate); `disputeResult`
+  notifies the organizer (`notif_result_disputed`); every registration
+  transition notifies the relevant party
+  (`notif_registration_requested/approved/declined/joined/waitlist_promoted`).
+- **Bug found and fixed via the Item 3 live simulation**: `seedTeam`'s
+  bracket branch built round 1 with its own inline pairing loop that
+  never auto-resolved byes (unlike every other bracket seeding path,
+  which all share `createSingleEliminationShells`) — a bye fixture sat
+  at `status: 'pending'` instead of `'walkover'`, silently breaking
+  registration join's bye-fill for any Team bracket with an odd team
+  count. Fixed by reusing the shared shell-builder instead of the
+  duplicated logic.
+- **Discovered, not fixed (documented boundary)**: `CompetitionsService.
+  createCustom()`'s `stages[1..]` placeholders + their `customComposition`
+  `ProgressionRule` are never consumed by any code path — the only real
+  generic "advance a pool stage to a knockout" mechanism
+  (`advancePoolToKnockout`) works against any pool stage regardless of
+  variant but creates a **new** bracket stage rather than populating the
+  existing placeholder. Surfaced by Item 3's Custom simulation; a real
+  gap in Stage 8.7's original Custom composition, not introduced by 8.9.
+- Tests: `registration.e2e-spec.ts` (10 cases — every registration mode,
+  capacity/waitlist, one per-format backfill check), `reporting.e2e-spec.ts`
+  (6 cases — confirm/dispute round-trip, Team tie resolution incl. the
+  collision-bug regression check, organizer override incl. the
+  confirmed-result rejection boundary, League/Custom progression-trigger
+  coverage), `simulation.e2e-spec.ts` (4 cases — a live, narrated
+  multi-format simulation: League/Box League/Team/Custom). 113/113 unit +
+  106/106 e2e (86 baseline + 20 new). Both grep guards
+  (`sport ===`; `formatType ===` in seeding/progression/results) clean.
+  Bot suite unaffected (40/40, untouched this stage).
