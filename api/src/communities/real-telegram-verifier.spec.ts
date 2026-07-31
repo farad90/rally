@@ -11,7 +11,7 @@ function makeVerifier(): RealTelegramVerifier {
   return new RealTelegramVerifier(config);
 }
 
-function mockFetchOnce(response: unknown, ok = true) {
+function mockFetchOnce(response: unknown) {
   (global as unknown as { fetch: jest.Mock }).fetch = jest
     .fn()
     .mockResolvedValueOnce({

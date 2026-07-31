@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { FormatType, Prisma, StageType } from '@prisma/client';
+import { Prisma, StageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SeedingService } from './seeding.service';
 import { resolveFormatRulesConfig } from './format-rules/resolve';

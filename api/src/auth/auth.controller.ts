@@ -9,7 +9,9 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthMethodType } from '@prisma/client';
+import { AUTH_THROTTLE } from '../common/throttle-config';
 import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
@@ -25,19 +27,29 @@ import type { RequestUser } from './current-user.decorator';
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  // A2 (Roadmap V2) — these four are the real abuse surface (OTP/account
+  // enumeration, credential stuffing, password-reset abuse) that had
+  // ZERO rate limiting before this task, unlike `login` which already had
+  // its own in-memory per-identifier lock (kept, see AuthService — it
+  // protects a different axis, one account targeted from many IPs, that
+  // this IP-keyed limit alone can't catch). 5 attempts per 15 minutes per
+  // IP — generous for a real user, meaningfully slows automated abuse.
   /** 200 + `{ devCode }` outside production (see OtpService.request);
    *  `devCode` is omitted in production, same shape either way. */
+  @Throttle(AUTH_THROTTLE)
   @Post('otp/request')
   @HttpCode(HttpStatus.OK)
   requestOtp(@Body() dto: OtpRequestDto) {
     return this.auth.requestOtp(dto.method, dto.identifier);
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('signup')
   signup(@Body() dto: SignupDto) {
     return this.auth.signup(dto);
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('login')
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
@@ -54,6 +66,7 @@ export class AuthController {
     return this.auth.logout(dto.refreshToken);
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('reset-password')
   @HttpCode(HttpStatus.NO_CONTENT)
   resetPassword(@Body() dto: ResetPasswordDto) {

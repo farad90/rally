@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { CoachService } from './coach.service';
 import { UpdateCoachProfileDto } from './dto/update-coach-profile.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';

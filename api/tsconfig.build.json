@@ -1,4 +1,15 @@
 {
   "extends": "./tsconfig.json",
+  // Roadmap V2 A6 (CI pipeline) found a real, reproducible bug while
+  // building the CI workflow: nest-cli.json's `deleteOutDir: true` wipes
+  // dist/ before every build, but tsconfig.json's `incremental: true`
+  // (inherited here) then sees an up-to-date tsconfig.build.tsbuildinfo
+  // and no-ops the compile — so the SECOND consecutive `npm run build`
+  // with zero source changes always leaves dist/ empty. This is also the
+  // exact "stale tsbuildinfo" issue CLAUDE.md's Phase 3 section already
+  // flagged as a recurring local-dev gotcha; disabling incremental for
+  // the build config (not the editor/ts-jest one, which is unaffected)
+  // fixes it at the root instead of it being manually rediscovered again.
+  "compilerOptions": { "incremental": false },
   "exclude": ["node_modules", "test", "dist", "prisma", "prisma.config.ts", "scripts", "**/*spec.ts"]
 }

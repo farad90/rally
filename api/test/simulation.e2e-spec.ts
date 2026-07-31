@@ -505,21 +505,37 @@ describe('Stage 8.9 simulation (e2e)', () => {
       `Actual: standings recomputed — top rank points=${resolvedPool.standingEntries.sort((a: { rank: number }, b: { rank: number }) => a.rank - b.rank)[0].points}`,
     );
 
+    const placeholderStageId = after.stages.find(
+      (s: { id: string; type: string }) =>
+        s.id !== poolStage.id && s.type === 'bracket',
+    )?.id;
     log(
-      `Organizer advances to knockout (top 2) — FINDING: createCustom()'s stages[1] placeholder + its 'customComposition' ProgressionRule are never consumed by any code path; the only real generic advance mechanism is advancePoolToKnockout (POST /competitions/stages/:stageId/advance-to-knockout), which works against any pool stage regardless of variant but creates a NEW bracket stage rather than populating the existing placeholder — a genuine pre-existing gap, documented here rather than silently worked around`,
+      `Organizer advances to knockout (top 2) — Roadmap V2 B5 fixed a real bug here (createCustom()'s stages[1] placeholder + its 'customComposition' ProgressionRule used to be silently orphaned by advancePoolToKnockout, which created a NEW, parallel bracket stage instead of populating it): the existing placeholder (id=${placeholderStageId}) should now be the one that gets seeded, not a new stage.`,
     );
     const advanceRes = await request(server())
       .post(`/competitions/stages/${poolStage.id}/advance-to-knockout`)
       .set('Authorization', `Bearer ${organizer.token}`)
       .send({ advancingPerGroup: 2 })
       .expect(201);
+    // The controller returns a bare string (the new/reused stage id) —
+    // Express's res.send(string) sends it as text/html, not
+    // application/json, so supertest never populates `.body` for it
+    // (stays `{}`); the real value is only in `.text`. Pre-existing
+    // behavior, not something B5 changed — this test just never actually
+    // exercised `.body` correctly before (its old assertion didn't depend
+    // on the comparison succeeding).
+    const returnedStageId = advanceRes.text.replace(/^"|"$/g, '');
     after = await getCompetition(competition.id);
-    const newBracketStage = after.stages.find(
-      (s: { id: string }) => s.id === advanceRes.body,
+    const bracketStage = after.stages.find(
+      (s: { id: string }) => s.id === returnedStageId,
     );
     log(
-      `Actual: new bracket stage created with ${newBracketStage?.entries?.length ?? 'N/A'} entries; original placeholder stage (order 1) still exists separately, entries=${after.stages.find((s: { order: number }) => s.order === 1)?.entries.length}`,
+      `Actual: advance-to-knockout returned stage id=${returnedStageId} (placeholder id was ${placeholderStageId}) with ${bracketStage?.entries?.length ?? 'N/A'} entries; total stages=${after.stages.length}`,
     );
-    expect(after.stages.length).toBeGreaterThanOrEqual(3); // pool + original placeholder + the newly created bracket
+    // B5's fix: the returned stage IS the pre-existing Custom placeholder
+    // (order 1), reused in place — not a new, parallel third stage.
+    expect(returnedStageId).toBe(placeholderStageId);
+    expect(after.stages).toHaveLength(2); // pool + the now-populated placeholder, no orphan
+    expect(bracketStage.entries).toHaveLength(2); // advancingPerGroup: 2
   });
 });

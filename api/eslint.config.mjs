@@ -34,7 +34,12 @@ export default tseslint.config(
   },
   {
     // supertest's `.body` is untyped (`any`) — asserting against it in e2e
-    // specs is normal test code, not a real type-safety gap.
+    // specs is normal test code, not a real type-safety gap. Likewise
+    // `expect(mock.method).toHaveBeenCalled()`-style assertions on Jest
+    // mocks trip `unbound-method` (it can't tell a mock fn from a real
+    // bound method) — a long-tolerated repo-wide pattern (see CLAUDE.md's
+    // A9/B12/C1 write-ups) now closed for real via this override rather
+    // than left as ~80 permanently-ignored errors blocking A6's CI gate.
     files: ['test/**/*.ts', '**/*.spec.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-member-access': 'off',
@@ -42,6 +47,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-call': 'off',
       '@typescript-eslint/no-unsafe-return': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/unbound-method': 'off',
     },
   },
 );

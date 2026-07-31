@@ -253,7 +253,7 @@ describe('ActivityService.getCardData', () => {
     expect(data.eventMyRsvp).toBeNull();
   });
 
-  it('resolves a poll activity into live vote tally + the viewer\'s own vote', async () => {
+  it("resolves a poll activity into live vote tally + the viewer's own vote", async () => {
     const { service, prisma } = makeService();
     (prisma.activity.findUnique as jest.Mock).mockResolvedValue({
       id: 'EVT-9',

@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { BullModule } from '@nestjs/bullmq';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { GLOBAL_THROTTLE } from './common/throttle-config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -28,6 +31,20 @@ import { AdminModule } from './admin/admin.module';
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,
+    }),
+    // A2 (Roadmap V2) — a real, global IP-based rate limit on every route,
+    // replacing "no protection at all" for OTP request/reset-password/
+    // comment/like and everything else that had none. In-memory storage
+    // (the package default) — fine for this stage's single-instance
+    // deployment (matches AuthService's own existing per-identifier lock's
+    // documented same assumption); swap to a Redis-backed storage adapter
+    // if/when there's ever more than one API instance behind a load
+    // balancer. A generous default (100 req/min) so normal app usage never
+    // trips it; the auth-sensitive routes below get a much stricter
+    // override via `@Throttle()`. See common/throttle-config.ts for why
+    // this is test-aware.
+    ThrottlerModule.forRoot({
+      throttlers: [GLOBAL_THROTTLE],
     }),
     BullModule.forRootAsync({
       inject: [ConfigService],
@@ -58,6 +75,6 @@ import { AdminModule } from './admin/admin.module';
     AdminModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

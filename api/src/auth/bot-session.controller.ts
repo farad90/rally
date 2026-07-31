@@ -5,6 +5,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionService } from './session.service';
 import { BotServiceTokenGuard } from './bot-service-token.guard';
@@ -21,7 +22,16 @@ import { toSessionUser } from '../users/session-user.mapper';
  * signature to verify here. What's missing is a bridge from "this Telegram
  * user id" to "a real Rally JWT" — gated by BotServiceTokenGuard so only
  * the trusted bot process (not any public caller) can mint one.
+ *
+ * A2 (Roadmap V2) — exempted from the new global IP throttle
+ * (`@SkipThrottle`): this endpoint is already gated by a shared secret
+ * (a materially stronger check than IP-based rate limiting), and the bot
+ * process can legitimately burst many exchanges at once (e.g. many users
+ * messaging around the same time) — throttling it by IP would risk real
+ * functional breakage for zero meaningful security gain over the guard
+ * it already has.
  */
+@SkipThrottle()
 @UseGuards(BotServiceTokenGuard)
 @Controller('auth/telegram')
 export class BotSessionController {

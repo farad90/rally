@@ -111,13 +111,12 @@ export class CoachService {
     }
     const data: Prisma.CoachProfileUncheckedUpdateInput = {};
     if (dto.sportsCoached !== undefined)
-      data.sportsCoached = dto.sportsCoached as unknown as Prisma.InputJsonValue;
+      data.sportsCoached =
+        dto.sportsCoached as unknown as Prisma.InputJsonValue;
     if (dto.experienceYears !== undefined)
       data.experienceYears = dto.experienceYears;
-    if (dto.languages !== undefined)
-      data.languages = dto.languages as unknown as Prisma.InputJsonValue;
-    if (dto.venues !== undefined)
-      data.venues = dto.venues as unknown as Prisma.InputJsonValue;
+    if (dto.languages !== undefined) data.languages = dto.languages;
+    if (dto.venues !== undefined) data.venues = dto.venues;
     if (dto.certificationOnFile !== undefined)
       data.certificationOnFile = dto.certificationOnFile;
 
@@ -200,7 +199,8 @@ export class CoachService {
   }): MyCoachProfileDto {
     return {
       active: true,
-      sportsCoached: profile.sportsCoached as MyCoachProfileDto['sportsCoached'],
+      sportsCoached:
+        profile.sportsCoached as MyCoachProfileDto['sportsCoached'],
       experienceYears: profile.experienceYears,
       languages: profile.languages as string[],
       venues: profile.venues as string[],
@@ -236,7 +236,8 @@ export class CoachService {
       avatarUrl: user.avatarUrl,
       bio: user.bio,
       city: user.city,
-      sportsCoached: profile.sportsCoached as CoachDirectoryEntryDto['sportsCoached'],
+      sportsCoached:
+        profile.sportsCoached as CoachDirectoryEntryDto['sportsCoached'],
       experienceYears: profile.experienceYears,
       languages: profile.languages as string[],
       venues: profile.venues as string[],

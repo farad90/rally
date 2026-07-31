@@ -1,0 +1,164 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # The one hard-convention grep guard this repo has always run manually
+  # before every commit touching competition/scoring/format code (see
+  # CLAUDE.md's "Sport is configuration, never code" section) — automated
+  # here so it's an actual gate, not "advisory, as reliable as whoever
+  # remembered" (A6's own stated reason for existing). Scoped to literal
+  # string comparisons only (`sport === 'tennis'`), matching the rule's own
+  # documented exception for generic `x.sport === y.sport`/`x.sport ===
+  # sc.id` comparisons across two variables, which are fine and common.
+  sport-config-guard:
+    name: Guard — sport is config, never code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: grep for a literal sport === '...' comparison
+        run: |
+          if grep -rnE "sport\s*===\s*['\"]|['\"][a-z]+['\"]\s*===\s*sport" \
+            --include="*.ts*" src app api/src bot/src; then
+            echo ""
+            echo "::error::Found a literal sport === '...' comparison — sport must stay configuration (SportConfig), never hardcoded logic. See CLAUDE.md's 'Sport is configuration, never code' section."
+            exit 1
+          fi
+
+  mobile:
+    name: Mobile (Expo) — typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # No test runner exists yet for mobile (Roadmap V2 B10, not started)
+      # and a real native/EAS build needs credentials this workflow doesn't
+      # have — typecheck (which already includes the route-registry guard,
+      # scripts/check-routes.js) is the real, honest gate for now.
+      - run: npm run typecheck
+
+  api:
+    name: API (NestJS) — build, lint, unit + e2e
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rally
+          POSTGRES_PASSWORD: rally
+          POSTGRES_DB: rally
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rally"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://rally:rally@localhost:5432/rally?schema=public
+      REDIS_HOST: localhost
+      REDIS_PORT: '6379'
+      JWT_ACCESS_SECRET: ci-access-secret
+      JWT_ACCESS_TTL: 15m
+      JWT_REFRESH_SECRET: ci-refresh-secret
+      JWT_REFRESH_TTL: 30d
+      TELEGRAM_BOT_TOKEN: ci-telegram-token
+      BOT_SERVICE_TOKEN: ci-bot-service-token
+      PORT: '3000'
+      NODE_ENV: test
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      # SportConfig (and the dev/QA test accounts) are seed data, not part
+      # of the migrations — competition creation 404s with "Unknown
+      # sportId" without this. A real, previously-undiscovered gap: found
+      # by actually running this pipeline for the first time (A6 itself),
+      # since every session for weeks had Postgres unreachable and could
+      # only report "not verified live" rather than catch this.
+      - run: npx prisma db seed
+      - run: npm run build
+      # Check-only — never --fix in CI. `npm run lint` bakes in --fix for
+      # local convenience, but auto-fixing in CI would silently mutate an
+      # already-checked-out commit (and this exact repo has already hit a
+      # real incident where a repo-wide --fix run silently deleted a
+      # load-bearing type assertion — see CLAUDE.md's A9/B12 write-ups).
+      - run: npm run lint:ci
+      - run: npm test
+      - run: npm run test:e2e
+
+  bot:
+    name: Bot (grammY) — build, lint, unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bot
+    env:
+      # puppeteer (card rasterization) only ever launches a real browser
+      # from the untested runtime entrypoint (src/index.ts) — every spec
+      # that touches it mocks it. Its postinstall Chrome download is
+      # unnecessary dead weight here, and a real, reproducible failure
+      # mode found while building this workflow: a flaky/blocked download
+      # from Google's chrome-for-testing storage makes `npm ci` fail
+      # outright with no relation to any actual code issue.
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: bot/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint:ci
+      - run: npm test
+
+  admin:
+    name: Admin (Vite) — typecheck, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
