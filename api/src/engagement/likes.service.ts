@@ -46,17 +46,25 @@ export class LikesService {
     try {
       await this.prisma.like.create({ data: { activityId, userId } });
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
         created = false;
       } else {
         throw err;
       }
     }
     if (created) {
-      await this.notifier.notifyCardEngagement(activityId, userId, 'notif_like_new', {
+      await this.notifier.notifyCardEngagement(
         activityId,
-        actorId: userId,
-      });
+        userId,
+        'notif_like_new',
+        {
+          activityId,
+          actorId: userId,
+        },
+      );
     }
     return this.summary(activityId, userId);
   }

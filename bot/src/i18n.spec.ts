@@ -37,7 +37,6 @@ describe('renderNotification', () => {
     'notif_challenge_received',
     'notif_challenge_accepted',
     'notif_match_result_confirmed',
-    'notif_connection_request',
     'notif_training_request',
     'notif_membership_approved',
   ];

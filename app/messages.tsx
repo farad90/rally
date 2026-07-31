@@ -42,23 +42,26 @@ export default function Messages() {
           keyExtractor={(c) => c.id}
           renderItem={({ item }) => {
             const message = latestMessage(messages, item.id);
-            let title: string; let initials: string; let tone: string;
+            let title: string; let initials: string; let tone: string; let photoUrl: string | null | undefined;
             if (item.memberIds) {
               const members = item.memberIds.map((id) => findPerson(id)).filter((p): p is NonNullable<typeof p> => !!p);
               title = members.map((m) => m.name).join(', ');
               initials = 'GR';
               tone = 'a2';
+              photoUrl = undefined;
             } else {
               const contact = findPerson(item.opponentId!)!;
               title = contact.name;
               initials = contact.initials;
               tone = contact.tone;
+              photoUrl = contact.avatarUrl;
             }
             return (
               <ConversationRow
                 title={title}
                 initials={initials}
                 tone={tone}
+                photoUrl={photoUrl}
                 message={message}
                 onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
               />

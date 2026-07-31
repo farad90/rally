@@ -43,7 +43,8 @@ export interface RegistrationConfigJson {
  *  read-only shape here rather than imported (that one is private to that
  *  file) — same fields, same source of truth (`Stage.config` JSON). */
 interface BracketStageConfigShape {
-  bracketSection?: 'winners' | 'losers' | 'final' | 'main' | 'backdraw' | 'compass';
+  bracketSection?:
+    'winners' | 'losers' | 'final' | 'main' | 'backdraw' | 'compass';
   compassChainIndex?: number;
 }
 interface BoxStageConfigShape {
@@ -51,7 +52,8 @@ interface BoxStageConfigShape {
   cycleNumber?: number;
 }
 
-type FormatKind = 'ladder' | 'bracketFamily' | 'pool' | 'teamBracket' | 'teamPool';
+type FormatKind =
+  'ladder' | 'bracketFamily' | 'pool' | 'teamBracket' | 'teamPool';
 
 interface RegistrationContext {
   formatKind: FormatKind;
@@ -109,7 +111,9 @@ export class RegistrationService {
     return competition;
   }
 
-  private regConfig(competition: CompetitionWithStages): RegistrationConfigJson {
+  private regConfig(
+    competition: CompetitionWithStages,
+  ): RegistrationConfigJson {
     return (competition.registrationConfig ?? {}) as RegistrationConfigJson;
   }
 
@@ -177,7 +181,11 @@ export class RegistrationService {
       const joinTargetStage = [...currentBoxes].sort(
         (a, b) => this.activeCountOf(a) - this.activeCountOf(b),
       )[0];
-      return { formatKind: 'pool', currentStages: currentBoxes, joinTargetStage };
+      return {
+        formatKind: 'pool',
+        currentStages: currentBoxes,
+        joinTargetStage,
+      };
     }
 
     let joinTargetStage: StageRow | undefined;
@@ -240,7 +248,10 @@ export class RegistrationService {
     competition: CompetitionWithStages,
     context: RegistrationContext,
   ): boolean {
-    if (context.formatKind === 'bracketFamily' || context.formatKind === 'teamBracket') {
+    if (
+      context.formatKind === 'bracketFamily' ||
+      context.formatKind === 'teamBracket'
+    ) {
       return this.hasOpenBracketBye(context.joinTargetStage);
     }
     const reg = this.regConfig(competition);
@@ -277,9 +288,7 @@ export class RegistrationService {
     }
     if (formatKind === 'pool') {
       const rules = stage.config as unknown as
-        | PoolRules
-        | LeagueRules
-        | BoxLeagueRules;
+        PoolRules | LeagueRules | BoxLeagueRules;
       await this.seeding.addEntryToPoolStage(stage.id, entry.id, rules.legs);
       return;
     }
@@ -292,7 +301,10 @@ export class RegistrationService {
       return;
     }
     // bracketFamily / teamBracket
-    const filled = await this.seeding.fillBracketByeIfAvailable(stage.id, entry.id);
+    const filled = await this.seeding.fillBracketByeIfAvailable(
+      stage.id,
+      entry.id,
+    );
     if (!filled) {
       await this.prisma.entry.update({
         where: { id: entry.id },
@@ -422,7 +434,9 @@ export class RegistrationService {
     if (!context) throw new NotFoundException('Registration not found');
     const entry = this.findMyEntry(context, userId);
     if (!entry || entry.status === 'withdrawn') {
-      throw new BadRequestException('You are not registered for this competition');
+      throw new BadRequestException(
+        'You are not registered for this competition',
+      );
     }
     const stage = context.currentStages.find((s) => s.id === entry.stageId)!;
     const wasActive = entry.status === 'active';
@@ -471,50 +485,87 @@ export class RegistrationService {
     });
     await this.backfillEntry(competition, stage, next);
     await this.postJoinedActivity(competition, next);
-    await this.notifyEntryMembers(next, 'competitions', 'notif_waitlist_promoted', {
-      competitionId: competition.id,
-    });
+    await this.notifyEntryMembers(
+      next,
+      'competitions',
+      'notif_waitlist_promoted',
+      {
+        competitionId: competition.id,
+      },
+    );
   }
 
-  async approve(competitionId: string, entryId: string, organizerUserId: string) {
+  async approve(
+    competitionId: string,
+    entryId: string,
+    organizerUserId: string,
+  ) {
     const competition = await this.loadCompetitionAndAssertOrganizer(
       competitionId,
       organizerUserId,
     );
-    const entry = competition.stages.flatMap((s) => s.entries).find((e) => e.id === entryId);
+    const entry = competition.stages
+      .flatMap((s) => s.entries)
+      .find((e) => e.id === entryId);
     if (!entry) throw new NotFoundException('Registration request not found');
     if (entry.status !== 'pending') {
       throw new BadRequestException(`Entry is ${entry.status}, not pending`);
     }
     const stage = competition.stages.find((s) => s.id === entry.stageId)!;
 
-    await this.prisma.entry.update({ where: { id: entryId }, data: { status: 'active' } });
+    await this.prisma.entry.update({
+      where: { id: entryId },
+      data: { status: 'active' },
+    });
     await this.backfillEntry(competition, stage, entry);
     await this.postJoinedActivity(competition, entry);
-    await this.notifyEntryMembers(entry, 'competitions', 'notif_registration_approved', {
-      competitionId,
-    });
+    await this.notifyEntryMembers(
+      entry,
+      'competitions',
+      'notif_registration_approved',
+      {
+        competitionId,
+      },
+    );
     return this.prisma.entry.findUniqueOrThrow({ where: { id: entryId } });
   }
 
-  async decline(competitionId: string, entryId: string, organizerUserId: string) {
+  async decline(
+    competitionId: string,
+    entryId: string,
+    organizerUserId: string,
+  ) {
     const competition = await this.loadCompetitionAndAssertOrganizer(
       competitionId,
       organizerUserId,
     );
-    const entry = competition.stages.flatMap((s) => s.entries).find((e) => e.id === entryId);
+    const entry = competition.stages
+      .flatMap((s) => s.entries)
+      .find((e) => e.id === entryId);
     if (!entry) throw new NotFoundException('Registration request not found');
     if (entry.status !== 'pending') {
       throw new BadRequestException(`Entry is ${entry.status}, not pending`);
     }
-    await this.prisma.entry.update({ where: { id: entryId }, data: { status: 'withdrawn' } });
-    await this.notifyEntryMembers(entry, 'competitions', 'notif_registration_declined', {
-      competitionId,
+    await this.prisma.entry.update({
+      where: { id: entryId },
+      data: { status: 'withdrawn' },
     });
+    await this.notifyEntryMembers(
+      entry,
+      'competitions',
+      'notif_registration_declined',
+      {
+        competitionId,
+      },
+    );
     return { status: 'withdrawn' as const };
   }
 
-  async invite(competitionId: string, targetUserId: string, organizerUserId: string) {
+  async invite(
+    competitionId: string,
+    targetUserId: string,
+    organizerUserId: string,
+  ) {
     const competition = await this.loadCompetitionAndAssertOrganizer(
       competitionId,
       organizerUserId,
@@ -522,7 +573,10 @@ export class RegistrationService {
     const reg = this.regConfig(competition);
     const invited = new Set(reg.invitedUserIds ?? []);
     invited.add(targetUserId);
-    const nextReg: RegistrationConfigJson = { ...reg, invitedUserIds: [...invited] };
+    const nextReg: RegistrationConfigJson = {
+      ...reg,
+      invitedUserIds: [...invited],
+    };
     await this.prisma.competition.update({
       where: { id: competitionId },
       data: { registrationConfig: nextReg as unknown as Prisma.InputJsonValue },

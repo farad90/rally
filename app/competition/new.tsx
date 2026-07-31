@@ -414,7 +414,7 @@ export default function NewCompetition() {
         <TextField label={t('capacity_label')} value={registration.capacity} onChangeText={(v) => setRegistration((r) => ({ ...r, capacity: v.replace(/[^0-9]/g, '') }))} placeholder={t('capacity_placeholder')} keyboardType="number-pad" />
         <View style={[st.entryRow, { marginTop: space.sm }]}>
           <Text style={[st.entryName, { fontFamily: f.bodyMed, flex: 1 }]}>{t('waitlist_label')}</Text>
-          <Toggle value={registration.waitlist} onChange={(waitlist) => setRegistration((r) => ({ ...r, waitlist }))} />
+          <Toggle value={registration.waitlist} onChange={(waitlist) => setRegistration((r) => ({ ...r, waitlist }))} label={t('waitlist_label')} />
         </View>
         <View style={{ marginTop: space.lg }}>
           <Btn label={t('create_step_review')} onPress={() => goStep(1)} />

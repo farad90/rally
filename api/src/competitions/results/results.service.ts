@@ -17,6 +17,7 @@ import { ScoringFormatConfig } from '../format-rules/scoring-format';
 import { ActivityService } from '../../activity/activity.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { TelegramCardPosterService } from '../../notifications/telegram-card-poster';
+import { DeadlinesService } from '../deadlines/deadlines.service';
 
 @Injectable()
 export class ResultsService {
@@ -30,6 +31,7 @@ export class ResultsService {
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
     private readonly cardPoster: TelegramCardPosterService,
+    private readonly deadlines: DeadlinesService,
   ) {}
 
   private async loadFixtureContext(fixtureId: string) {
@@ -58,6 +60,97 @@ export class ResultsService {
       throw new ForbiddenException(
         'Only a participant in this fixture can do that',
       );
+  }
+
+  /**
+   * v2.4 §1 shared field `resultReportingWindowHours` — the trigger point
+   * for organizer-scheduled formats (everything but Ladder/Challenge
+   * Series, which get theirs from chat scheduling instead, see
+   * `MessagesService.proposeSchedule`). Setting a fixture's schedule here
+   * is what starts that clock; `DeadlinesProcessor.applyWalkoverPolicy`
+   * is what fires once it elapses.
+   */
+  async scheduleFixture(
+    fixtureId: string,
+    organizerUserId: string,
+    input: { scheduledAt: Date; venueId?: string; court?: string },
+  ) {
+    const fixture = await this.loadFixtureContext(fixtureId);
+    if (fixture.stage.type === 'ladder') {
+      throw new BadRequestException(
+        'Ladder fixtures are scheduled by the two players via chat, not by the organizer',
+      );
+    }
+    if (fixture.stage.competition.createdByUserId !== organizerUserId) {
+      throw new ForbiddenException(
+        'Only the competition organizer can schedule this fixture',
+      );
+    }
+    if (!fixture.entryAId || !fixture.entryBId) {
+      throw new BadRequestException(
+        'This fixture has no opponent yet (bye or unresolved slot)',
+      );
+    }
+    if (fixture.result?.confirmedByUserId) {
+      throw new BadRequestException(
+        'This fixture already has a confirmed result',
+      );
+    }
+    if (fixture.status === 'walkover' || fixture.status === 'voided') {
+      throw new BadRequestException(
+        `This fixture is already ${fixture.status} and can't be scheduled`,
+      );
+    }
+
+    const updated = await this.prisma.fixture.update({
+      where: { id: fixtureId },
+      data: {
+        scheduledAt: input.scheduledAt,
+        venueId: input.venueId,
+        court: input.court,
+        status: 'scheduled',
+      },
+    });
+
+    const rules = fixture.stage.config as unknown as {
+      resultReportingWindowHours: number;
+    };
+    const deadline = new Date(
+      input.scheduledAt.getTime() +
+        rules.resultReportingWindowHours * 3_600_000,
+    );
+    await this.deadlines.scheduleResultReportingDeadline(fixtureId, deadline);
+
+    // B9 (Roadmap V2) — fixtureScheduled Activity, mirrors
+    // challengeAccepted's existing create+notify+cardPoster pattern.
+    // Mirrored on the ladder side by MessagesService.proposeSchedule.
+    const scheduledActivity = await this.activity.create({
+      type: 'fixtureScheduled',
+      payload: {
+        fixtureId,
+        entryAId: fixture.entryAId,
+        entryBId: fixture.entryBId,
+        scheduledAt: input.scheduledAt.toISOString(),
+        venueId: input.venueId,
+        court: input.court,
+      },
+      competitionId: fixture.stage.competitionId,
+    });
+    await this.cardPoster.enqueueIfEligible(scheduledActivity.id);
+    const memberUserIds = [
+      ...((fixture.entryA?.memberUserIds as string[]) ?? []),
+      ...((fixture.entryB?.memberUserIds as string[]) ?? []),
+    ];
+    for (const memberUserId of memberUserIds) {
+      await this.notifications.notify(
+        memberUserId,
+        'competitions',
+        'notif_fixture_scheduled',
+        { fixtureId },
+      );
+    }
+
+    return updated;
   }
 
   async submitResult(
@@ -112,9 +205,14 @@ export class ResultsService {
     // so the opponent needs an explicit prompt. Reuses the exact
     // notifications.notify() call shape confirmResult's own loser-notify
     // block already uses below — not a second pathway.
-    const opponentEntryId = reporterIsEntryA ? fixture.entryBId : fixture.entryAId;
-    const opponentEntry = await this.prisma.entry.findUnique({ where: { id: opponentEntryId! } });
-    for (const memberUserId of (opponentEntry?.memberUserIds as string[] | undefined) ?? []) {
+    const opponentEntryId = reporterIsEntryA
+      ? fixture.entryBId
+      : fixture.entryAId;
+    const opponentEntry = await this.prisma.entry.findUnique({
+      where: { id: opponentEntryId },
+    });
+    for (const memberUserId of (opponentEntry?.memberUserIds as
+      string[] | undefined) ?? []) {
       await this.notifications.notify(
         memberUserId,
         'competitions',
@@ -315,8 +413,8 @@ export class ResultsService {
       await this.progression.applyStageProgression(
         fixture.stage,
         fixtureId,
-        winnerEntryId!,
-        loserEntryId!,
+        winnerEntryId,
+        loserEntryId,
       );
     }
 

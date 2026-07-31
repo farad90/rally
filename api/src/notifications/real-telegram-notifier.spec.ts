@@ -23,7 +23,9 @@ describe('RealTelegramNotifier', () => {
       authMethod: null,
       user: { locale: 'en' },
     });
-    await notifier.send('user1', 'notif_challenge_received', { challengeId: 'c1' });
+    await notifier.send('user1', 'notif_challenge_received', {
+      challengeId: 'c1',
+    });
     expect(queue.add).not.toHaveBeenCalled();
   });
 
@@ -32,7 +34,9 @@ describe('RealTelegramNotifier', () => {
       authMethod: { identifier: 'tg-123' },
       user: { locale: 'de' },
     });
-    await notifier.send('user1', 'notif_challenge_received', { challengeId: 'c1' });
+    await notifier.send('user1', 'notif_challenge_received', {
+      challengeId: 'c1',
+    });
     expect(queue.add).toHaveBeenCalledWith('telegram-dm', {
       telegramUserId: 'tg-123',
       templateKey: 'notif_challenge_received',

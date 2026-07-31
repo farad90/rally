@@ -43,7 +43,9 @@ export function computeBoxRollover(
     const actualRelegate =
       i < n - 1 ? Math.min(relegateCount, remaining.length) : 0;
     const relegated =
-      actualRelegate > 0 ? remaining.slice(remaining.length - actualRelegate) : [];
+      actualRelegate > 0
+        ? remaining.slice(remaining.length - actualRelegate)
+        : [];
     const stay =
       actualRelegate > 0
         ? remaining.slice(0, remaining.length - actualRelegate)

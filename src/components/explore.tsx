@@ -17,13 +17,16 @@ import { COMPETITION } from '@/components/feed';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { currentLocale, fmtDate, fmtNum, LOCALES } from '@/i18n';
 import {
-  CoachProfile, EventSummary, LanguageCode, PartnerRequest, SportConfig, SportId, VenueSummary,
+  EventSummary, LanguageCode, PartnerRequest, SportConfig, SportId, VenueSummary,
 } from '@/types/engine';
 import {
-  OPPONENTS, VENUES as CHAT_VENUES, findPerson, registerContacts, slotDate, useChatStore,
+  VENUES as CHAT_VENUES, findPerson, slotDate, useChatStore,
 } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
 import { useCommunityStore } from '@/store/community';
+import { searchUsers } from '@/store/social';
+import { searchCoaches } from '@/store/coach';
+import { CoachDirectoryEntry, UserSearchResult } from '@/api/types';
 
 /* ------------------------------------------------------------------ */
 /* Sport is configuration — CLAUDE.md v2 rule. Every filter/chip below   */
@@ -40,48 +43,11 @@ export const SPORT_CONFIGS: SportConfig[] = [
 const MY_LEVEL: Record<SportId, number> = { tennis: 4.5, padel: 3.5, pickleball: 3 };
 
 /* ------------------------------------------------------------------ */
-/* Mock index — names/bios/cities are UGC → never localized.            */
+/* Players/Coaches are real backend data as of B8 (Roadmap V2) — see    */
+/* the fetch effects in ExploreScreen below (searchUsers/searchCoaches, */
+/* @/store/social + @/store/coach). Everything else in this section     */
+/* stays mock — names/bios/cities are UGC → never localized.            */
 /* ------------------------------------------------------------------ */
-interface PlayerResult { id: string; name: string; initials: string; tone: string; sport: SportId; level: number; distanceKm: number; }
-const PLAYERS: PlayerResult[] = OPPONENTS.map((o, i) => ({
-  id: o.id, name: o.name, initials: o.initials, tone: o.tone,
-  sport: SPORT_CONFIGS[i % SPORT_CONFIGS.length].id,
-  level: 2 + (i % 5) * 1.25,
-  distanceKm: 2 + i * 3,
-}));
-
-export const COACHES: CoachProfile[] = [
-  {
-    id: 'c1', name: 'John Smith', initials: 'JS', tone: 'a4',
-    bio: 'Ex-college tennis player turned full-time coach. I love working with late starters.',
-    city: 'Rotterdam', distanceKm: 3,
-    sportsCoached: [{ sport: 'tennis', level: 5 }],
-    experienceYears: 8, languages: ['en'], venues: ['Club Pinehurst'], certificationOnFile: true,
-  },
-  {
-    id: 'c2', name: 'Elham Karimi', initials: 'EK', tone: 'a5',
-    bio: 'Coaching tennis and padel — technical drills for adult improvers.',
-    city: 'Rotterdam', distanceKm: 5,
-    sportsCoached: [{ sport: 'tennis', level: 4 }, { sport: 'padel', level: 3 }],
-    experienceYears: 6, languages: ['fa', 'en'], venues: ['Riverside Racket Club'], certificationOnFile: true,
-  },
-  {
-    id: 'c3', name: 'Diego Fernandez', initials: 'DF', tone: 'a3',
-    bio: 'Padel specialist, ex-pro circuit. Group clinics and 1:1 both available.',
-    city: 'Delft', distanceKm: 8,
-    sportsCoached: [{ sport: 'padel', level: 4 }],
-    experienceYears: 5, languages: ['en', 'de'], venues: ['Bayview Courts'], certificationOnFile: false,
-  },
-  {
-    id: 'c4', name: 'Mira Öztürk', initials: 'MÖ', tone: 'a6',
-    bio: 'Pickleball coach bringing the sport to new players of every age.',
-    city: 'The Hague', distanceKm: 15,
-    sportsCoached: [{ sport: 'pickleball', level: 3 }],
-    experienceYears: 3, languages: ['tr', 'en'], venues: ['Club Pinehurst'], certificationOnFile: true,
-  },
-];
-registerContacts(COACHES.map((c) => ({ id: c.id, name: c.name, initials: c.initials, tone: c.tone })));
-
 const EVENTS: EventSummary[] = [
   { id: 'ev1', name: 'Sunset Padel Night', sport: 'padel', dayOffset: 3, hour: 17, venueName: 'Bayview Courts', distanceKm: 6 },
   { id: 'ev2', name: 'Weekend Tennis Mixer', sport: 'tennis', dayOffset: 5, hour: 10, venueName: 'Club Pinehurst', distanceKm: 3 },
@@ -105,10 +71,6 @@ const MINI_TOURNAMENTS: MiniTournament[] = [
   { id: 'mt2', name: 'Sunday Tennis Round Robin', sport: 'tennis', dayOffset: 5 },
 ];
 
-/** "Coaches near you" only renders once ≥3 coaches fall within this mock
- *  radius (v2.1 doc §3) — otherwise the shelf is omitted entirely. */
-const COACH_RADIUS_KM = 20;
-
 /* ------------------------------------------------------------------ */
 /* Locale-correct matching — never breaks fa/ar by naive .toLowerCase() */
 /* ------------------------------------------------------------------ */
@@ -128,6 +90,16 @@ const LEVEL_BUCKETS = [
   { key: 'level_intermediate', min: 3, max: 4.5 },
   { key: 'level_advanced', min: 5, max: 7 },
   { key: 'fmt_all', min: 0, max: 99 },
+] as const;
+
+/** Players/Coaches "nearby" — user-confirmed geo strategy (B8, Roadmap V2):
+ *  no lat/lng anywhere in the schema, so "nearby" means same city string as
+ *  the viewer's own `User.city`, not a real distance radius. Only these two
+ *  sections use this bucket set; Events/Venues keep the mock DISTANCE_BUCKETS
+ *  above (out of B8's scope — no backend Event/Venue directory exists). */
+const CITY_BUCKETS = [
+  { key: 'city_nearby' },
+  { key: 'fmt_all' },
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -237,8 +209,11 @@ export function ExploreScreen() {
   const [activeSection, setActiveSection] = useState<SectionKey | null>(null);
   const [sportFilter, setSportFilter] = useState<SportId | 'fmt_all'>('fmt_all');
   const [distanceFilter, setDistanceFilter] = useState<string>('fmt_all');
+  const [cityFilter, setCityFilter] = useState<string>('fmt_all');
   const [levelFilter, setLevelFilter] = useState<string>('fmt_all');
   const [langFilter, setLangFilter] = useState<LanguageCode | 'fmt_all'>('fmt_all');
+  const [players, setPlayers] = useState<UserSearchResult[]>([]);
+  const [coaches, setCoaches] = useState<CoachDirectoryEntry[]>([]);
 
   const partnerRequests = useChatStore((s) => s.partnerRequests);
   const applyToPartnerRequest = useChatStore((s) => s.applyToPartnerRequest);
@@ -246,6 +221,7 @@ export function ExploreScreen() {
   const acceptApplicant = useChatStore((s) => s.acceptApplicant);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const myId = useAuthStore((s) => s.user?.id) ?? '';
+  const myCity = useAuthStore((s) => s.user?.city) || '';
   const communityResults = useCommunityStore((s) => s.searchResults);
   const searchCommunities = useCommunityStore((s) => s.searchCommunities);
 
@@ -268,18 +244,35 @@ export function ExploreScreen() {
     searchCommunities(debounced.trim() || undefined).catch(() => {});
   }, [debounced, searchCommunities]);
 
+  // Real Players/Coaches data (B8, Roadmap V2) — same "fires on mount and
+  // on every debounced query change" shape as Clubs above. Sport/level/city
+  // filtering stays client-side (same as before B8) since it's applied over
+  // this already-fetched name-search result set, not re-queried per chip.
+  useEffect(() => {
+    const q = debounced.trim();
+    searchUsers(q, undefined, { excludeSelf: true }).then(setPlayers).catch(() => {});
+    searchCoaches({ q: q || undefined }).then(setCoaches).catch(() => {});
+  }, [debounced]);
+
   const distanceMax = DISTANCE_BUCKETS.find((b) => b.key === distanceFilter)!.max;
   const levelBand = LEVEL_BUCKETS.find((b) => b.key === levelFilter)!;
   const withinDistance = (km: number) => km <= distanceMax;
+  const withinCity = (city: string) => cityFilter === 'fmt_all' || (myCity !== '' && city === myCity);
   const withinLevel = (lvl: number) => lvl >= levelBand.min && lvl <= levelBand.max;
   const matchesSport = (sport: SportId) => sportFilter === 'fmt_all' || sportFilter === sport;
-  const matchesLang = (langs: LanguageCode[]) => langFilter === 'fmt_all' || langs.includes(langFilter);
+  const matchesAnySport = (sports: Array<{ sport: string; level: number }>) =>
+    sportFilter === 'fmt_all' || sports.some((s) => s.sport === sportFilter);
+  const matchesLang = (langs: string[]) => langFilter === 'fmt_all' || langs.includes(langFilter);
+  /** Which of a multi-sport player/coach's levels to show for the current
+   *  sport filter — the sport filter's own match, else their first sport. */
+  const displaySport = (sports: Array<{ sport: string; level: number }>) =>
+    (sportFilter !== 'fmt_all' ? sports.find((s) => s.sport === sportFilter) : undefined) ?? sports[0];
 
   const q = debounced.trim();
   const searching = q.length > 0;
 
-  const matchPlayers = PLAYERS.filter((p) => localeIncludes(p.name, q, tag));
-  const matchCoaches = COACHES.filter((c) => localeIncludes(c.name, q, tag) || localeIncludes(c.bio, q, tag));
+  const matchPlayers = players.filter((p) => p.sports.length > 0 && localeIncludes(p.name, q, tag));
+  const matchCoaches = coaches.filter((c) => localeIncludes(c.name, q, tag) || localeIncludes(c.bio, q, tag));
   const matchCompetitions = COMPETITIONS.filter((c) => localeIncludes(c.name, q, tag));
   const matchClubs = communityResults; // already server-filtered by `search=` above
   const matchEvents = EVENTS.filter((e) => localeIncludes(e.name, q, tag));
@@ -292,9 +285,9 @@ export function ExploreScreen() {
   const totalMatches = matchPlayers.length + matchCoaches.length + matchCompetitions.length
     + matchClubs.length + matchEvents.length + matchVenues.length + matchPartners.length;
 
-  const onContactCoach = async (coach: CoachProfile) => {
+  const onContactCoach = async (coach: CoachDirectoryEntry) => {
     try {
-      const conversationId = await openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
+      const conversationId = await openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone, avatarUrl: coach.avatarUrl });
       router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
     } catch {
       // network/validation errors are already toasted by the api client
@@ -318,12 +311,21 @@ export function ExploreScreen() {
           active={sportFilter}
           onChange={(k) => setSportFilter(k as SportId | 'fmt_all')}
         />
-        <FilterRow
-          label={t('filter_distance')}
-          options={DISTANCE_BUCKETS.map((b) => ({ key: b.key, label: t(b.key) }))}
-          active={distanceFilter}
-          onChange={setDistanceFilter}
-        />
+        {(activeSection === 'players' || activeSection === 'coaches') ? (
+          <FilterRow
+            label={t('filter_city')}
+            options={CITY_BUCKETS.map((b) => ({ key: b.key, label: t(b.key) }))}
+            active={cityFilter}
+            onChange={setCityFilter}
+          />
+        ) : (
+          <FilterRow
+            label={t('filter_distance')}
+            options={DISTANCE_BUCKETS.map((b) => ({ key: b.key, label: t(b.key) }))}
+            active={distanceFilter}
+            onChange={setDistanceFilter}
+          />
+        )}
         <FilterRow
           label={t('filter_level')}
           options={LEVEL_BUCKETS.map((b) => ({ key: b.key, label: t(b.key) }))}
@@ -340,12 +342,17 @@ export function ExploreScreen() {
         ) : null}
 
         <View style={{ marginTop: space.sm }}>
-          {activeSection === 'players' && matchPlayers.filter((p) => matchesSport(p.sport) && withinDistance(p.distanceKm) && withinLevel(p.level)).map((p) => (
-            <ResultRow key={p.id} initials={p.initials} tone={p.tone} name={p.name}
-              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === p.sport)!.nameKey)} · ${fmtNum(p.level, { minimumFractionDigits: 1 })} · ${fmtNum(p.distanceKm)} km`} />
-          ))}
+          {activeSection === 'players' && matchPlayers
+            .filter((p) => matchesAnySport(p.sports) && withinCity(p.city) && p.sports.some((s) => withinLevel(s.level)))
+            .map((p) => {
+              const shown = displaySport(p.sports)!;
+              return (
+                <ResultRow key={p.id} initials={p.initials} tone={p.tone} name={p.name}
+                  subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}${p.city ? ` · ${p.city}` : ''}`} />
+              );
+            })}
           {activeSection === 'coaches' && matchCoaches
-            .filter((c) => c.sportsCoached.some((sc) => matchesSport(sc.sport)) && withinDistance(c.distanceKm) && matchesLang(c.languages))
+            .filter((c) => matchesAnySport(c.sportsCoached) && withinCity(c.city) && matchesLang(c.languages))
             .map((c) => <CoachRow key={c.id} coach={c} onPress={() => router.push({ pathname: '/coach/[id]', params: { id: c.id } })} onContact={() => onContactCoach(c)} />)}
           {activeSection === 'competitions' && matchCompetitions.filter((c) => matchesSport(c.sport)).map((c) => (
             <ResultRow key={c.id} icon="award" name={c.name}
@@ -386,10 +393,13 @@ export function ExploreScreen() {
         ) : (
           <>
             <SearchSection title={t('search_players')} count={matchPlayers.length} onSeeAll={() => setActiveSection('players')}>
-              {matchPlayers.slice(0, 3).map((p) => (
-                <ResultRow key={p.id} initials={p.initials} tone={p.tone} name={p.name}
-                  subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === p.sport)!.nameKey)} · ${fmtNum(p.level, { minimumFractionDigits: 1 })} · ${fmtNum(p.distanceKm)} km`} />
-              ))}
+              {matchPlayers.slice(0, 3).map((p) => {
+                const shown = displaySport(p.sports)!;
+                return (
+                  <ResultRow key={p.id} initials={p.initials} tone={p.tone} name={p.name}
+                    subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}${p.city ? ` · ${p.city}` : ''}`} />
+                );
+              })}
             </SearchSection>
             <SearchSection title={t('search_coaches')} count={matchCoaches.length} onSeeAll={() => setActiveSection('coaches')}>
               {matchCoaches.slice(0, 3).map((c) => (
@@ -438,8 +448,8 @@ export function ExploreScreen() {
     r.status === 'open' && r.creatorId !== myId && r.levelMin <= MY_LEVEL[r.sport] && r.levelMax >= MY_LEVEL[r.sport]
   );
   const openRegistration = COMPETITIONS.filter((c) => c.id !== COMPETITION.id);
-  const coachesNearby = COACHES.filter((c) => c.distanceKm <= COACH_RADIUS_KM);
-  const suggestedPlayers = PLAYERS.slice(0, 4);
+  const coachesNearby = myCity ? coaches.filter((c) => c.city === myCity) : [];
+  const suggestedPlayers = players.filter((p) => p.sports.length > 0).slice(0, 4);
   const suggestedClubs = communityResults.slice(0, 2);
 
   return (
@@ -487,10 +497,13 @@ export function ExploreScreen() {
       ) : null}
 
       <Shelf title={t('shelf_suggested')}>
-        {suggestedPlayers.map((p) => (
-          <ShelfCard key={p.id} initials={p.initials} tone={p.tone} name={p.name}
-            subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === p.sport)!.nameKey)} · ${fmtNum(p.level, { minimumFractionDigits: 1 })}`} />
-        ))}
+        {suggestedPlayers.map((p) => {
+          const shown = displaySport(p.sports)!;
+          return (
+            <ShelfCard key={p.id} initials={p.initials} tone={p.tone} name={p.name}
+              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}`} />
+          );
+        })}
         {suggestedClubs.map((c) => (
           <ShelfCard key={c.id} icon="home" name={c.name}
             subtitle={c.sports.map((sp) => t(`sport_${sp}`)).join(' · ')}
@@ -537,7 +550,7 @@ function ShelfCard({ initials, tone, icon, name, subtitle, onPress }: {
   );
 }
 
-function CoachShelfCard({ coach, onPress, onContact }: { coach: CoachProfile; onPress: () => void; onContact: () => void; }) {
+function CoachShelfCard({ coach, onPress, onContact }: { coach: CoachDirectoryEntry; onPress: () => void; onContact: () => void; }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const sportLabel = coach.sportsCoached.map((sc) => t(SPORT_CONFIGS.find((c) => c.id === sc.sport)!.nameKey)).join(' · ');
@@ -594,7 +607,7 @@ function SearchSection({ title, count, onSeeAll, children }: {
   );
 }
 
-function CoachRow({ coach, onPress, onContact }: { coach: CoachProfile; onPress: () => void; onContact: () => void; }) {
+function CoachRow({ coach, onPress, onContact }: { coach: CoachDirectoryEntry; onPress: () => void; onContact: () => void; }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const sportLabel = coach.sportsCoached.map((sc) => t(SPORT_CONFIGS.find((c) => c.id === sc.sport)!.nameKey)).join(' · ');

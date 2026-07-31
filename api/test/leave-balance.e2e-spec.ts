@@ -53,7 +53,9 @@ describe('Ladder leave balance (e2e)', () => {
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
     if (!captured)
-      throw new Error('OTP request did not return a devCode (non-production only)');
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 
@@ -85,10 +87,21 @@ describe('Ladder leave balance (e2e)', () => {
         name: 'E2E Leave Balance Ladder',
         formatType: 'ladder',
         entries: [
-          { type: 'player', memberUserIds: [player.userId], name: 'LeaveBalPlayer' },
-          { type: 'player', memberUserIds: [opponent.userId], name: 'LeaveBalOpponent' },
+          {
+            type: 'player',
+            memberUserIds: [player.userId],
+            name: 'LeaveBalPlayer',
+          },
+          {
+            type: 'player',
+            memberUserIds: [opponent.userId],
+            name: 'LeaveBalOpponent',
+          },
         ],
-        formatRulesConfig: { initialSeeding: 'registrationOrder', leaveDaysPerCycle: 14 },
+        formatRulesConfig: {
+          initialSeeding: 'registrationOrder',
+          leaveDaysPerCycle: 14,
+        },
       })
       .expect(201);
     stageId = competition.body.stages[0].id;
@@ -120,7 +133,11 @@ describe('Ladder leave balance (e2e)', () => {
     await request(server())
       .post(`/stages/${stageId}/leaves`)
       .set('Authorization', `Bearer ${player.token}`)
-      .send({ entryId, startDate: start.toISOString(), endDate: end.toISOString() })
+      .send({
+        entryId,
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+      })
       .expect(201);
 
     const res = await request(server())

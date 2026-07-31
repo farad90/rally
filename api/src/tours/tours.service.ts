@@ -24,18 +24,32 @@ export class ToursService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listProgress(userId: string): Promise<TourProgressDto[]> {
-    const rows = await this.prisma.userTourProgress.findMany({ where: { userId } });
-    return rows.map((r) => ({ tourKey: r.tourKey, completedAt: r.completedAt, skipped: r.skipped }));
+    const rows = await this.prisma.userTourProgress.findMany({
+      where: { userId },
+    });
+    return rows.map((r) => ({
+      tourKey: r.tourKey,
+      completedAt: r.completedAt,
+      skipped: r.skipped,
+    }));
   }
 
-  async upsertProgress(userId: string, tourKey: string, skipped: boolean): Promise<TourProgressDto> {
+  async upsertProgress(
+    userId: string,
+    tourKey: string,
+    skipped: boolean,
+  ): Promise<TourProgressDto> {
     this.assertValidTourKey(tourKey);
     const row = await this.prisma.userTourProgress.upsert({
       where: { userId_tourKey: { userId, tourKey } },
       update: { skipped, completedAt: new Date() },
       create: { userId, tourKey, skipped },
     });
-    return { tourKey: row.tourKey, completedAt: row.completedAt, skipped: row.skipped };
+    return {
+      tourKey: row.tourKey,
+      completedAt: row.completedAt,
+      skipped: row.skipped,
+    };
   }
 
   private assertValidTourKey(tourKey: string): void {

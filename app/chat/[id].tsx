@@ -6,7 +6,7 @@
  * support the 'system' message kind — no new machinery, same bubbles.
  */
 import React, { useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar, useFonts2 } from '@/components/ui';
@@ -24,6 +24,11 @@ export default function ChatThread() {
   const confirmScore = useChatStore((s) => s.confirmScore);
   const respondToTraining = useChatStore((s) => s.respondToTraining);
   const fetchMessages = useChatStore((s) => s.fetchMessages);
+  const fetchOlderMessages = useChatStore((s) => s.fetchOlderMessages);
+  // Roadmap V2 A9 — undefined = not fetched yet, null = exhausted (no
+  // earlier page), a string = there IS an older page to load.
+  const hasOlder = useChatStore((s) => typeof s.messagesNextBefore[id ?? ''] === 'string');
+  const loadingOlder = useChatStore((s) => s.loadingOlderMessages[id ?? ''] ?? false);
 
   useEffect(() => {
     if (id) fetchMessages(id).catch(() => {});
@@ -50,12 +55,12 @@ export default function ChatThread() {
           <View style={s.groupAvatars}>
             {members.slice(0, 3).map((m, i) => (
               <View key={m.id} style={[i > 0 && s.groupAvatarOverlap]}>
-                <Avatar initials={m.initials} tone={m.tone} size={36} />
+                <Avatar initials={m.initials} tone={m.tone} photoUrl={m.avatarUrl} size={36} />
               </View>
             ))}
           </View>
         ) : (
-          <Avatar initials={contact!.initials} tone={contact!.tone} size={40} />
+          <Avatar initials={contact!.initials} tone={contact!.tone} photoUrl={contact!.avatarUrl} size={40} />
         )}
         <Text numberOfLines={1} style={[s.headerName, { fontFamily: f.bodyBold }]}>{headerName}</Text>
       </View>
@@ -63,6 +68,19 @@ export default function ChatThread() {
       <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
         {sorted.length === 0 ? (
           <Text style={[s.emptyText, { fontFamily: f.body }]}>{t('chat_empty')}</Text>
+        ) : null}
+        {hasOlder ? (
+          <Pressable
+            style={s.loadEarlier}
+            onPress={loadingOlder ? undefined : () => fetchOlderMessages(id!).catch(() => {})}
+            hitSlop={6}
+          >
+            {loadingOlder ? (
+              <ActivityIndicator color={color.court} size="small" />
+            ) : (
+              <Text style={[s.loadEarlierText, { fontFamily: f.bodyMed }]}>{t('chat_load_earlier')}</Text>
+            )}
+          </Pressable>
         ) : null}
         {sorted.map((message) => {
           if (message.kind === 'system') {
@@ -115,4 +133,6 @@ const s = StyleSheet.create({
   groupAvatarOverlap: { marginStart: -10, borderWidth: 2, borderColor: color.paper, borderRadius: 20 },
   bubbleWrap: { marginBottom: space.sm },
   emptyText: { fontSize: 13, color: color.ink2, textAlign: 'center', marginTop: space.xl },
+  loadEarlier: { alignItems: 'center', paddingVertical: space.sm, marginBottom: space.sm },
+  loadEarlierText: { fontSize: 12.5, color: color.court },
 });

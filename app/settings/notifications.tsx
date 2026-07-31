@@ -43,10 +43,14 @@ export default function SettingsNotifications() {
           <View key={cat} style={[s.row, i > 0 && s.rowDivider]}>
             <Text style={[s.rowLabel, { fontFamily: f.body }]}>{catLabel(cat)}</Text>
             <View style={s.toggleCol}>
-              <Toggle value={user?.notifications[cat] ?? true} onChange={(v) => setNotificationPref(cat, v)} />
+              <Toggle
+                value={user?.notifications[cat] ?? true}
+                onChange={(v) => setNotificationPref(cat, v)}
+                label={`${catLabel(cat)}, ${t('notif_col_app')}`}
+              />
             </View>
             <View style={s.toggleCol}>
-              <Toggle value={false} disabled />
+              <Toggle value={false} disabled label={`${catLabel(cat)}, ${t('notif_col_telegram')}`} />
             </View>
           </View>
         ))}

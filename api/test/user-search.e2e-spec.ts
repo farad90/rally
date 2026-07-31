@@ -46,7 +46,10 @@ describe('User search (e2e)', () => {
       .send({ method: 'email', identifier })
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
-    if (!captured) throw new Error('OTP request did not return a devCode (non-production only)');
+    if (!captured)
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 
@@ -108,9 +111,9 @@ describe('User search (e2e)', () => {
       .query({ q: uniquePrefix, role: 'coach' })
       .set('Authorization', `Bearer ${requester.token}`)
       .expect(200);
-    expect(withRole.body.some((u: { name: string }) => u.name === coachName)).toBe(
-      true,
-    );
+    expect(
+      withRole.body.some((u: { name: string }) => u.name === coachName),
+    ).toBe(true);
 
     const withoutRoleMatch = await request(server())
       .get('/users/search')

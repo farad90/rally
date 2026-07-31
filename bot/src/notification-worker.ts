@@ -34,8 +34,12 @@ function keyboardFor(templateKey: string, params: Record<string, unknown>): Inli
       .text('✅', `chal:accept:${params.challengeId}`)
       .text('❌', `chal:decline:${params.challengeId}`);
   }
+  // notif_connection_request removed Phase 5 (Follow-Only Social Graph) —
+  // the backend never emits it anymore; notif_training_request (coaching,
+  // unaffected by Phase 5) still uses this same relationshipId-based
+  // accept/decline keyboard.
   if (
-    (templateKey === 'notif_connection_request' || templateKey === 'notif_training_request') &&
+    templateKey === 'notif_training_request' &&
     typeof params.relationshipId === 'string'
   ) {
     return new InlineKeyboard()

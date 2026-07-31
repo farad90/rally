@@ -28,8 +28,10 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 const OPTIONS = [
   { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const },
   { key: 'competition', icon: 'award' as const, mode: 'competition' as const },
-  { key: 'event', icon: 'calendar' as const, mode: null },
-  { key: 'poll', icon: 'bar-chart-2' as const, mode: null },
+  { key: 'event', icon: 'calendar' as const, mode: 'event' as const },
+  { key: 'poll', icon: 'bar-chart-2' as const, mode: 'poll' as const },
+  { key: 'announcement', icon: 'volume-2' as const, mode: 'announcement' as const },
+  { key: 'news', icon: 'globe' as const, mode: 'news' as const },
   { key: 'partner_request', icon: 'user-plus' as const, mode: 'partner_request' as const },
   { key: 'listing', icon: 'shopping-bag' as const, mode: null },
 ];
@@ -46,6 +48,14 @@ export default function CreateMenu() {
       router.push('/competition/new');
     } else if (opt.mode === 'report') {
       router.push({ pathname: '/challenge/pick-opponent', params: { mode: opt.mode } });
+    } else if (opt.mode === 'event') {
+      router.push('/create-event');
+    } else if (opt.mode === 'poll') {
+      router.push('/create-poll');
+    } else if (opt.mode === 'announcement') {
+      router.push('/create-announcement');
+    } else if (opt.mode === 'news') {
+      router.push('/create-news');
     } else {
       Alert.alert(t('coming_soon'));
     }

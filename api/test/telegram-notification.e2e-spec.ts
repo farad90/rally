@@ -61,8 +61,12 @@ describe('Telegram notification delivery (e2e)', () => {
       where: { name: { in: createdUserNames } },
     });
     const ids = testUsers.map((u) => u.id);
-    await prisma.notificationEvent.deleteMany({ where: { userId: { in: ids } } });
-    await prisma.competition.deleteMany({ where: { createdByUserId: { in: ids } } });
+    await prisma.notificationEvent.deleteMany({
+      where: { userId: { in: ids } },
+    });
+    await prisma.competition.deleteMany({
+      where: { createdByUserId: { in: ids } },
+    });
     await prisma.user.deleteMany({ where: { name: { in: createdUserNames } } });
     await app.close();
   });
@@ -78,7 +82,9 @@ describe('Telegram notification delivery (e2e)', () => {
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
     if (!captured)
-      throw new Error('OTP request did not return a devCode (non-production only)');
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 
@@ -114,7 +120,11 @@ describe('Telegram notification delivery (e2e)', () => {
         name: `Telegram Notif Ladder ${Date.now()}`,
         formatType: 'ladder',
         entries: [
-          { type: 'player', memberUserIds: [recipient.userId], name: recipientName },
+          {
+            type: 'player',
+            memberUserIds: [recipient.userId],
+            name: recipientName,
+          },
           { type: 'player', memberUserIds: [sender.userId], name: senderName },
         ],
         formatRulesConfig: { initialSeeding: 'registrationOrder' },
@@ -130,7 +140,10 @@ describe('Telegram notification delivery (e2e)', () => {
     await request(server())
       .post(`/stages/${stage.id}/challenges`)
       .set('Authorization', `Bearer ${sender.token}`)
-      .send({ challengerEntryId: senderEntry, challengedEntryId: recipientEntry })
+      .send({
+        challengerEntryId: senderEntry,
+        challengedEntryId: recipientEntry,
+      })
       .expect(201);
   }
 
@@ -138,7 +151,12 @@ describe('Telegram notification delivery (e2e)', () => {
     const recipient = await signUpPlayer('TgNotifRecipient1');
     const sender = await signUpPlayer('TgNotifSender1');
 
-    await issueChallengeToRecipient(recipient, 'TgNotifRecipient1', sender, 'TgNotifSender1');
+    await issueChallengeToRecipient(
+      recipient,
+      'TgNotifRecipient1',
+      sender,
+      'TgNotifSender1',
+    );
 
     const jobs = await queue.getJobs(['waiting', 'completed']);
     expect(jobs.some((j) => j.data.telegramUserId)).toBe(false);
@@ -157,7 +175,12 @@ describe('Telegram notification delivery (e2e)', () => {
       },
     });
 
-    await issueChallengeToRecipient(recipient, 'TgNotifRecipient2', sender, 'TgNotifSender2');
+    await issueChallengeToRecipient(
+      recipient,
+      'TgNotifRecipient2',
+      sender,
+      'TgNotifSender2',
+    );
 
     const jobs = await queue.getJobs(['waiting', 'completed']);
     const job = jobs.find((j) => j.data.telegramUserId === telegramUserId);
@@ -174,7 +197,8 @@ describe('Telegram notification delivery (e2e)', () => {
       .set('Authorization', `Bearer ${recipient.token}`)
       .expect(200);
     const event = notifications.body.find(
-      (n: { templateKey: string }) => n.templateKey === 'notif_challenge_received',
+      (n: { templateKey: string }) =>
+        n.templateKey === 'notif_challenge_received',
     );
     expect(event.channels).toEqual(['in_app', 'telegram']);
   });

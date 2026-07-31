@@ -10,6 +10,6 @@ import { RealTelegramVerifier } from './real-telegram-verifier';
     CommunitiesService,
     { provide: TelegramVerifier, useClass: RealTelegramVerifier },
   ],
-  exports: [CommunitiesService],
+  exports: [CommunitiesService, TelegramVerifier],
 })
 export class CommunitiesModule {}

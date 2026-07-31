@@ -34,7 +34,10 @@ export class MediaController {
   ) {
     if (!file) throw new BadRequestException('No file uploaded');
     const avatarUrl = publicUploadUrl('avatars', file.filename);
-    return this.users.updateMe(user.userId, { avatarUrl, avatarSource: 'upload' });
+    return this.users.updateMe(user.userId, {
+      avatarUrl,
+      avatarSource: 'upload',
+    });
   }
 
   @Post('cover-photo')

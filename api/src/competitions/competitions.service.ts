@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { FormatType, Prisma, StageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SeedingService } from './seeding.service';
@@ -14,6 +19,7 @@ import { ActivityService } from '../activity/activity.service';
 import { TelegramCharterPosterService } from '../notifications/telegram-charter-poster';
 import { BoxRolloverService } from './box-rollover/box-rollover.service';
 import { BoxLeagueRules } from './format-rules/box-league-rules';
+import { ProfileVisibilityService } from '../social/profile-visibility.service';
 
 @Injectable()
 export class CompetitionsService {
@@ -23,6 +29,7 @@ export class CompetitionsService {
     private readonly activity: ActivityService,
     private readonly charterPoster: TelegramCharterPosterService,
     private readonly boxRollover: BoxRolloverService,
+    private readonly profileVisibility: ProfileVisibilityService,
   ) {}
 
   async create(userId: string, dto: CreateCompetitionDto) {
@@ -38,8 +45,7 @@ export class CompetitionsService {
     const teamShape =
       dto.formatType === 'team'
         ? ((sport.entryShapes as Record<string, unknown>)?.team as
-            | TeamEntryShapeDefault
-            | undefined)
+            TeamEntryShapeDefault | undefined)
         : undefined;
     const formatRulesConfig = resolveFormatRulesConfig(
       dto.formatType,
@@ -130,7 +136,10 @@ export class CompetitionsService {
       payload: {},
       competitionId: competition.id,
     });
-    await this.charterPoster.enqueueIfEligible(charterActivity.id, competition.id);
+    await this.charterPoster.enqueueIfEligible(
+      charterActivity.id,
+      competition.id,
+    );
 
     return this.getById(competition.id, stageId);
   }
@@ -166,9 +175,9 @@ export class CompetitionsService {
         communityId: dto.communityId,
         sportId: dto.sportId,
         name: dto.name,
-        formatType: 'custom' as FormatType,
+        formatType: 'custom',
         createdByUserId: userId,
-        formatRulesConfig: {} as Prisma.InputJsonValue,
+        formatRulesConfig: {},
         scoringFormatConfig:
           scoringFormatConfig as unknown as Prisma.InputJsonValue,
         divisionConfig: (dto.divisionConfig ?? {}) as Prisma.InputJsonValue,
@@ -257,7 +266,20 @@ export class CompetitionsService {
     return this.getById(competition.id, firstStageId);
   }
 
-  async getById(id: string, highlightStageId?: string) {
+  /**
+   * `viewerUserId` is `undefined` for internal call sites (e.g. `create()`
+   * returning the organizer's own just-created competition — never needs
+   * gating) vs. explicitly `null`/a real id for the public
+   * `GET /competitions/:id` route, which DOES need gating — see
+   * `redactFixtureResultsForPrivacy` below (Phase 5 item 4). This mirrors
+   * `assertViewable`'s own community-level gate, just at the per-fixture,
+   * per-participant level on top of it.
+   */
+  async getById(
+    id: string,
+    highlightStageId?: string,
+    viewerUserId?: string | null,
+  ) {
     const competition = await this.prisma.competition.findUnique({
       where: { id },
       include: {
@@ -272,6 +294,139 @@ export class CompetitionsService {
       },
     });
     if (!competition) throw new NotFoundException('Competition not found');
+    if (viewerUserId !== undefined) {
+      await this.redactFixtureResultsForPrivacy(competition, viewerUserId);
+    }
     return { ...competition, initialStageId: highlightStageId };
+  }
+
+  /**
+   * Phase 5 item 4 — real fixture-level result-visibility gating. The
+   * competition-level `assertViewable` gate (below) already handles the
+   * coarser "is this whole competition even readable" question (public/no
+   * community -> anyone; private community -> organizer or active
+   * member). This is the finer-grained gate on top: even within a
+   * readable competition, an individual PRIVATE-PROFILE participant's
+   * own result should not leak to a stranger who is neither following
+   * them nor sharing an active community membership with them — the same
+   * rule `ProfileVisibilityService.canViewParticipantResult` already
+   * enforces for the profile screen, applied per-fixture here so a
+   * result isn't independently more/less visible than the profile screen
+   * would show for that same participant, however the request enters.
+   *
+   * Mutates `result` to `null` in place on any fixture the viewer fails
+   * the gate for. Batches: collects every distinct participant id across
+   * every fixture-with-a-result first, resolves which are private-profile
+   * in one query, and only runs the (Follow / shared-membership) check
+   * per DISTINCT private participant — not per fixture — since the same
+   * two players often appear across many fixtures (ladder, round robin).
+   */
+  private async redactFixtureResultsForPrivacy(
+    competition: {
+      id: string;
+      stages: Array<{
+        entries: Array<{ id: string; memberUserIds: Prisma.JsonValue }>;
+        fixtures: Array<{
+          entryAId: string | null;
+          entryBId: string | null;
+          result: unknown;
+        }>;
+      }>;
+    },
+    viewerUserId: string | null,
+  ): Promise<void> {
+    const entryMembers = new Map<string, string[]>();
+    for (const stage of competition.stages) {
+      for (const entry of stage.entries) {
+        entryMembers.set(entry.id, (entry.memberUserIds as string[]) ?? []);
+      }
+    }
+
+    const participantIds = new Set<string>();
+    for (const stage of competition.stages) {
+      for (const fixture of stage.fixtures) {
+        if (!fixture.result) continue;
+        for (const entryId of [fixture.entryAId, fixture.entryBId]) {
+          if (!entryId) continue;
+          for (const uid of entryMembers.get(entryId) ?? []) {
+            participantIds.add(uid);
+          }
+        }
+      }
+    }
+    if (!participantIds.size) return;
+
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...participantIds] } },
+      select: { id: true, profileVisibility: true },
+    });
+    const privateIds = new Set(
+      users.filter((u) => u.profileVisibility === 'private').map((u) => u.id),
+    );
+    if (!privateIds.size) return; // nothing private on this competition — nothing to gate
+
+    const allowedCache = new Map<string, boolean>();
+    for (const uid of privateIds) {
+      allowedCache.set(
+        uid,
+        await this.profileVisibility.canViewParticipantResult(
+          viewerUserId,
+          uid,
+          competition.id,
+        ),
+      );
+    }
+
+    for (const stage of competition.stages) {
+      for (const fixture of stage.fixtures) {
+        if (!fixture.result) continue;
+        const memberIds = [fixture.entryAId, fixture.entryBId]
+          .filter((v): v is string => Boolean(v))
+          .flatMap((entryId) => entryMembers.get(entryId) ?? []);
+        const blocked = memberIds.some(
+          (uid) => privateIds.has(uid) && !allowedCache.get(uid),
+        );
+        if (blocked) (fixture as { result: unknown }).result = null;
+      }
+    }
+  }
+
+  /**
+   * Visibility gate for the public `GET /competitions/:id` route (Stage
+   * 9-blocker fix — this endpoint previously had zero check, so any
+   * caller, including unauthenticated ones, could read any competition
+   * regardless of its parent community's privacy). A competition with no
+   * community, or one belonging to a public community, is readable by
+   * anyone — same precedent as the charter/card render routes. A private
+   * community's competitions require the organizer or an active member.
+   * Internal call sites (e.g. `create()`'s own return value, right after
+   * the caller just made the thing) go through `getById` directly and
+   * skip this gate — the creator's own immediate response never needs it.
+   */
+  async assertViewable(id: string, viewerUserId: string | null) {
+    const gate = await this.prisma.competition.findUnique({
+      where: { id },
+      select: {
+        createdByUserId: true,
+        communityId: true,
+        community: { select: { visibility: true } },
+      },
+    });
+    if (!gate) throw new NotFoundException('Competition not found');
+    if (gate.community?.visibility !== 'private') return;
+    if (viewerUserId === gate.createdByUserId) return;
+    if (viewerUserId) {
+      const membership = await this.prisma.membership.findFirst({
+        where: {
+          communityId: gate.communityId!,
+          userId: viewerUserId,
+          status: 'active',
+        },
+      });
+      if (membership) return;
+    }
+    throw new ForbiddenException(
+      'This competition belongs to a private community',
+    );
   }
 }

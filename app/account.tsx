@@ -31,7 +31,14 @@ export default function Account() {
         {ROLES.map((r, i) => {
           const on = i === roleIdx;
           return (
-            <Pressable key={r} onPress={() => setRoleIdx(i)} style={[s.rolePill, shadow.card, on && s.rolePillOn]}>
+            <Pressable
+              key={r}
+              onPress={() => setRoleIdx(i)}
+              style={[s.rolePill, shadow.card, on && s.rolePillOn]}
+              accessibilityRole="button"
+              accessibilityLabel={roleLabel(r)}
+              accessibilityState={{ selected: on }}
+            >
               <Text style={[s.rolePillText, { fontFamily: f.bodyBold }, on && s.rolePillTextOn]}>{roleLabel(r)}</Text>
             </Pressable>
           );

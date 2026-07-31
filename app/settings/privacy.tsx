@@ -1,8 +1,18 @@
 /**
- * Settings -> Privacy. Profile visibility (v2.3 §1.3), coach<->student
- * default visibility (coach doc §4, default private), and who-can-
- * challenge-me. Every toggle has plain-language copy underneath —
- * CLAUDE.md explicitly calls out not shipping an unlabeled toggle here.
+ * Settings -> Privacy. Profile visibility (v2.3 §1.3, single-tier as of
+ * Phase 5 — Follow alone now unlocks everything Connection used to, see
+ * CLAUDE.md's Phase 5 section) and coach<->student default visibility
+ * (coach doc §4, default private). Every toggle has plain-language copy
+ * underneath — CLAUDE.md explicitly calls out not shipping an unlabeled
+ * toggle here.
+ *
+ * The "who can challenge me" toggle (anyone / connections-only) was
+ * removed here in Phase 5 — its entire premise (gating by the now-removed
+ * Connection feature) no longer exists, and `ChallengePolicy.connections`
+ * was already confirmed unenforced anywhere in the codebase before that.
+ * `User.challengePolicy` stays on the schema as a single-value enum
+ * (`anyone`) for API/contract stability — see CLAUDE.md's Business Rules
+ * for the full reasoning.
  */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -19,11 +29,9 @@ export default function SettingsPrivacy() {
   const user = useAuthStore((s) => s.user);
   const setProfileVisibility = useAuthStore((s) => s.setProfileVisibility);
   const setCoachVisibility = useAuthStore((s) => s.setCoachVisibility);
-  const setChallengePolicy = useAuthStore((s) => s.setChallengePolicy);
 
   const isPrivate = user?.profileVisibility === 'private';
   const coachPublic = user?.coachVisibility === 'public';
-  const connectionsOnly = user?.challengePolicy === 'connections';
 
   return (
     <Screen>
@@ -35,7 +43,7 @@ export default function SettingsPrivacy() {
           <Text style={[s.rowLabel, { fontFamily: f.body }]}>
             {isPrivate ? t('privacy_visibility_private') : t('privacy_visibility_public')}
           </Text>
-          <Toggle value={isPrivate} onChange={(v) => setProfileVisibility(v ? 'private' : 'public')} />
+          <Toggle value={isPrivate} onChange={(v) => setProfileVisibility(v ? 'private' : 'public')} label={t('privacy_visibility_title')} />
         </View>
       </Card>
       <Text style={[s.desc, { fontFamily: f.body }]}>
@@ -48,20 +56,10 @@ export default function SettingsPrivacy() {
           <Text style={[s.rowLabel, { fontFamily: f.body }]}>
             {coachPublic ? t('privacy_visibility_public') : t('privacy_visibility_private')}
           </Text>
-          <Toggle value={coachPublic} onChange={(v) => setCoachVisibility(v ? 'public' : 'private')} />
+          <Toggle value={coachPublic} onChange={(v) => setCoachVisibility(v ? 'public' : 'private')} label={t('privacy_coach_visibility_title')} />
         </View>
       </Card>
       <Text style={[s.desc, { fontFamily: f.body }]}>{t('privacy_coach_visibility_desc')}</Text>
-
-      <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('privacy_challenge_title')}</Text>
-      <Card>
-        <View style={s.row}>
-          <Text style={[s.rowLabel, { fontFamily: f.body }]}>
-            {connectionsOnly ? t('privacy_challenge_connections') : t('privacy_challenge_anyone')}
-          </Text>
-          <Toggle value={connectionsOnly} onChange={(v) => setChallengePolicy(v ? 'connections' : 'anyone')} />
-        </View>
-      </Card>
 
       <View style={{ height: space.xl }} />
     </Screen>

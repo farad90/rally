@@ -15,21 +15,23 @@
  * successful request just needs to open that conversation — refetches
  * the conversation list and finds it by this coach's id.
  *
- * Same documented gap as "Contact" (deliverable 3): `COACHES` is still a
- * mock array with no real backend id behind it, so both buttons will
- * 404 against the real backend until a real coach directory/profile
- * exists — that's Explore's own universal-search gap, not new here.
+ * B8 (Roadmap V2): the coach id here is now a real user id — fetched via
+ * `fetchCoachDetail` (api/src/coach/, `GET /coaches/:userId`) instead of
+ * the old `COACHES` mock array. Both "Contact" and "Request to train"
+ * therefore now hit real, working endpoints.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Btn, RoleChip, useFonts2 } from '@/components/ui';
-import { COACHES, SPORT_CONFIGS } from '@/components/explore';
+import { SPORT_CONFIGS } from '@/components/explore';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtNum, LOCALES } from '@/i18n';
 import { LanguageCode } from '@/types/engine';
+import { CoachDirectoryEntry } from '@/api/types';
+import { fetchCoachDetail } from '@/store/coach';
 import { useChatStore } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
 import { useSocialStore } from '@/store/social';
@@ -44,13 +46,24 @@ export default function CoachDetail() {
   const fetchConversations = useChatStore((s) => s.fetchConversations);
   const requestCoaching = useSocialStore((s) => s.requestCoaching);
   const [requesting, setRequesting] = useState(false);
-  const coach = COACHES.find((c) => c.id === id);
+  const [coach, setCoach] = useState<CoachDirectoryEntry | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
-  if (!coach) return null;
+  useEffect(() => {
+    if (!id) return;
+    fetchCoachDetail(id).then(setCoach).catch(() => setCoach(null)).finally(() => setLoaded(true));
+  }, [id]);
+
+  if (!loaded) return null;
+  if (!coach) return (
+    <View style={s.sheet}>
+      <Text style={[s.name, { fontFamily: f.body }]}>{t('coach_not_found')}</Text>
+    </View>
+  );
 
   const onContact = async () => {
     try {
-      const conversationId = await openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone });
+      const conversationId = await openOrCreateDm({ id: coach.id, name: coach.name, initials: coach.initials, tone: coach.tone, avatarUrl: coach.avatarUrl });
       router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
     } catch {
       // network/validation errors are already toasted by the api client
@@ -77,7 +90,7 @@ export default function CoachDetail() {
       <View style={s.handle} />
 
       <View style={s.header}>
-        <Avatar initials={coach.initials} tone={coach.tone} size={72} />
+        <Avatar initials={coach.initials} tone={coach.tone} size={72} photoUrl={coach.avatarUrl} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text numberOfLines={1} style={[s.name, { fontFamily: f.display }]}>{coach.name}</Text>

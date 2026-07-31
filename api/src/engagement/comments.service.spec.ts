@@ -4,7 +4,13 @@ import { ActivityService } from '../activity/activity.service';
 import { EngagementNotifierService } from './engagement-notifier.service';
 import { CommentsService } from './comments.service';
 
-const author = { id: 'user-author', name: 'Author Name', initials: 'AN', tone: 'a1' };
+const author = {
+  id: 'user-author',
+  name: 'Author Name',
+  initials: 'AN',
+  tone: 'a1',
+  avatarUrl: null,
+};
 
 function makeComment(overrides: Record<string, unknown> = {}) {
   return {
@@ -22,13 +28,17 @@ function makeComment(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeService(overrides: {
-  prismaOverrides?: Record<string, unknown>;
-  ownerUserIds?: string[];
-  isAdmin?: boolean;
-} = {}) {
+function makeService(
+  overrides: {
+    prismaOverrides?: Record<string, unknown>;
+    ownerUserIds?: string[];
+    isAdmin?: boolean;
+  } = {},
+) {
   const prisma = {
-    activity: { findUnique: jest.fn().mockResolvedValue({ communityId: 'community-1' }) },
+    activity: {
+      findUnique: jest.fn().mockResolvedValue({ communityId: 'community-1' }),
+    },
     comment: {
       findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
@@ -36,20 +46,29 @@ function makeService(overrides: {
       update: jest.fn(),
     },
     membership: {
-      findFirst: jest.fn().mockResolvedValue(overrides.isAdmin ? { id: 'm1' } : null),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(overrides.isAdmin ? { id: 'm1' } : null),
     },
     ...overrides.prismaOverrides,
   } as unknown as PrismaService;
 
   const activity = {
-    getParticipantUserIds: jest.fn().mockResolvedValue(overrides.ownerUserIds ?? []),
+    getParticipantUserIds: jest
+      .fn()
+      .mockResolvedValue(overrides.ownerUserIds ?? []),
   } as unknown as ActivityService;
 
   const notifier = {
     notifyCardEngagement: jest.fn().mockResolvedValue(undefined),
   } as unknown as EngagementNotifierService;
 
-  return { service: new CommentsService(prisma, activity, notifier), prisma, activity, notifier };
+  return {
+    service: new CommentsService(prisma, activity, notifier),
+    prisma,
+    activity,
+    notifier,
+  };
 }
 
 describe('CommentsService.editComment', () => {
@@ -60,7 +79,11 @@ describe('CommentsService.editComment', () => {
       makeComment({ content: 'edited', editedAt: new Date() }),
     );
 
-    const result = await service.editComment('comment-1', 'user-author', 'edited');
+    const result = await service.editComment(
+      'comment-1',
+      'user-author',
+      'edited',
+    );
 
     expect(result.content).toBe('edited');
     expect(result.canEdit).toBe(true);
@@ -70,9 +93,9 @@ describe('CommentsService.editComment', () => {
     const { service, prisma } = makeService({ ownerUserIds: ['user-owner'] });
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(makeComment());
 
-    await expect(service.editComment('comment-1', 'user-owner', 'edited')).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      service.editComment('comment-1', 'user-owner', 'edited'),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('throws NotFoundException when editing an already-deleted comment', async () => {
@@ -81,9 +104,9 @@ describe('CommentsService.editComment', () => {
       makeComment({ deletedAt: new Date(), deletedBy: 'user-author' }),
     );
 
-    await expect(service.editComment('comment-1', 'user-author', 'edited')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.editComment('comment-1', 'user-author', 'edited'),
+    ).rejects.toThrow(NotFoundException);
   });
 });
 
@@ -99,7 +122,7 @@ describe('CommentsService.deleteComment — authorization matrix', () => {
     expect(result.deleted).toBe(true);
   });
 
-  it('the card owner can delete someone else\'s comment', async () => {
+  it("the card owner can delete someone else's comment", async () => {
     const { service, prisma } = makeService({ ownerUserIds: ['user-owner'] });
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(makeComment());
     (prisma.comment.update as jest.Mock).mockResolvedValue(
@@ -109,11 +132,13 @@ describe('CommentsService.deleteComment — authorization matrix', () => {
     const result = await service.deleteComment('comment-1', 'user-owner');
     expect(result.deleted).toBe(true);
     expect(prisma.comment.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ deletedBy: 'user-owner' }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ deletedBy: 'user-owner' }),
+      }),
     );
   });
 
-  it('a community admin (active manager Membership) can delete someone else\'s comment', async () => {
+  it("a community admin (active manager Membership) can delete someone else's comment", async () => {
     const { service, prisma } = makeService({ isAdmin: true });
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(makeComment());
     (prisma.comment.update as jest.Mock).mockResolvedValue(
@@ -128,9 +153,9 @@ describe('CommentsService.deleteComment — authorization matrix', () => {
     const { service, prisma } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(makeComment());
 
-    await expect(service.deleteComment('comment-1', 'user-stranger')).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      service.deleteComment('comment-1', 'user-stranger'),
+    ).rejects.toThrow(ForbiddenException);
     expect(prisma.comment.update).not.toHaveBeenCalled();
   });
 
@@ -149,7 +174,9 @@ describe('CommentsService.deleteComment — authorization matrix', () => {
 describe('CommentsService.create — notification fan-out', () => {
   it('fans out via EngagementNotifierService, not a parallel notify path', async () => {
     const { service, prisma, notifier } = makeService();
-    (prisma.activity.findUnique as jest.Mock).mockResolvedValue({ id: 'EVT-1' });
+    (prisma.activity.findUnique as jest.Mock).mockResolvedValue({
+      id: 'EVT-1',
+    });
     (prisma.comment.create as jest.Mock).mockResolvedValue(makeComment());
 
     await service.create('EVT-1', 'user-author', 'hello');

@@ -1,40 +1,34 @@
 /**
- * Rally alerts — Stage 7.5 deliverable 4d. Real data replaces the Stage 3
- * mock wholesale: incoming pending challenges (`GET /me/challenges`),
- * actionable (Accept/Decline call the real respond endpoint).
- *
- * Dropped, not faked: `like`/`comment`/`mention`/`reminder`/`birthday`/
- * `opponent_available` had zero backend data source (no likes/comments/
- * mentions/birthdays exist anywhere in the schema — the Activity/
- * Notification Engine only ever emits challenge/result/relationship/
- * membership events, per `api/src/notifications/notifications.service.ts`'s
- * actual call sites).
- *
- * `friend_request` is ALSO dropped, for a real reason found while wiring:
- * `GET /follows/followers` (the only followers-listing endpoint) hardcodes
- * `status: 'active'` in its query (`api/src/social/follows.service.ts`) —
- * there is no endpoint anywhere that lists PENDING follow requests
- * targeting a user. Accept/decline endpoints exist, but nothing surfaces
- * which follow ids need a response. Adding a 4th backend endpoint for
- * this wasn't part of the minimal-endpoints scope already agreed for this
- * stage (GET /me/competitions, GET /me/challenges, GET /communities) — so
- * this is flagged here and left for a future pass rather than silently
- * expanding that scope or shipping a store function that would always
- * return empty.
+ * Rally alerts — Roadmap V2 A4: reads the real Activity/Notification
+ * pipeline (`GET /me/notifications`) instead of hitting `GET /me/challenges`
+ * directly. `NotificationEvent.params` never carries a display name (every
+ * param is an id — see `api/src/notifications/notifications.service.ts`'s
+ * call sites), so a `notif_challenge_received` row is still cross-referenced
+ * against `useCompetitionsStore.myChallenges` (already fetched for the
+ * Accept/Decline action) purely to resolve the opponent's name for as long
+ * as that challenge is still pending — once it's been responded to
+ * elsewhere, the row falls back to the generic, name-free `notif_*` copy.
+ * Read/unread is now `NotificationEvent.readAt`, not the old 24h-old
+ * heuristic; tapping a non-actionable row (or resolving a challenge one)
+ * marks it read via `POST /me/notifications/:id/read`.
  */
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
 import { Btn, Card, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { fmtRel } from '@/i18n';
 import { useCompetitionsStore } from '@/store/competitions';
+import { useNotificationsStore } from '@/store/notifications';
 
 interface AlertItem {
   id: string;
+  templateKey: string;
   createdAt: number;
+  read: boolean;
   name: string | null;
+  challengeId: string | null;
 }
 
 function relFromEpoch(ms: number): string {
@@ -43,44 +37,48 @@ function relFromEpoch(ms: number): string {
   if (minutesAgo < 60 * 24) return fmtRel(-Math.round(minutesAgo / 60), 'hour');
   return fmtRel(-Math.round(minutesAgo / (60 * 24)), 'day');
 }
-function isNew(ms: number): boolean {
-  return Date.now() - ms < 24 * 60 * 60 * 1000;
-}
 
 /* ------------------------------------------------------------------ */
 /* Row                                                                  */
 /* ------------------------------------------------------------------ */
-function AlertRow({ item, busy, onAccept, onDecline }: {
-  item: AlertItem; busy: boolean; onAccept: () => void; onDecline: () => void;
+function AlertRow({ item, busy, onAccept, onDecline, onPress }: {
+  item: AlertItem; busy: boolean; onAccept: () => void; onDecline: () => void; onPress: () => void;
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const actionable = item.challengeId !== null;
+  const isChallenge = item.templateKey === 'notif_challenge_received';
+  const label = isChallenge && item.name
+    ? t('alert_challenge', { name: item.name })
+    : t(item.templateKey);
   return (
-    <View>
+    <Pressable onPress={actionable ? undefined : onPress}>
       <View style={st.rowTop}>
-        <View style={st.chip}>
-          <Feather name="zap" size={16} color={color.amber} />
+        <View style={[st.chip, { backgroundColor: isChallenge ? color.amberSoft : color.courtSoft }]}>
+          <Feather name={isChallenge ? 'zap' : 'bell'} size={16} color={isChallenge ? color.amber : color.court} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[st.line, { fontFamily: f.body }]}>{t('alert_challenge', { name: item.name ?? '' })}</Text>
+          <Text style={[st.line, { fontFamily: f.body }]}>{label}</Text>
           <Text style={[st.meta, { fontFamily: f.body }]}>{relFromEpoch(item.createdAt)}</Text>
         </View>
-        {isNew(item.createdAt) ? <View style={st.unreadDot} /> : null}
+        {!item.read ? <View style={st.unreadDot} /> : null}
       </View>
-      <View style={st.actionsRow}>
-        <Btn label={t('accept')} kind={busy ? 'ghost' : 'court'} onPress={busy ? undefined : onAccept} />
-        <Btn label={t('decline')} kind="ghost" onPress={busy ? undefined : onDecline} />
-      </View>
-    </View>
+      {actionable ? (
+        <View style={st.actionsRow}>
+          <Btn label={t('accept')} kind={busy ? 'ghost' : 'court'} onPress={busy ? undefined : onAccept} />
+          <Btn label={t('decline')} kind="ghost" onPress={busy ? undefined : onDecline} />
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
 /* ------------------------------------------------------------------ */
 /* Section                                                              */
 /* ------------------------------------------------------------------ */
-function Section({ title, items, busyId, onAccept, onDecline }: {
+function Section({ title, items, busyId, onAccept, onDecline, onPress }: {
   title: string; items: AlertItem[]; busyId: string | null;
-  onAccept: (item: AlertItem) => void; onDecline: (item: AlertItem) => void;
+  onAccept: (item: AlertItem) => void; onDecline: (item: AlertItem) => void; onPress: (item: AlertItem) => void;
 }) {
   const f = useFonts2();
   if (items.length === 0) return null;
@@ -96,6 +94,7 @@ function Section({ title, items, busyId, onAccept, onDecline }: {
                 busy={busyId === item.id}
                 onAccept={() => onAccept(item)}
                 onDecline={() => onDecline(item)}
+                onPress={() => onPress(item)}
               />
             </View>
           ))}
@@ -114,26 +113,55 @@ export function AlertsScreen() {
   const myChallenges = useCompetitionsStore((s) => s.myChallenges);
   const fetchMyChallenges = useCompetitionsStore((s) => s.fetchMyChallenges);
   const respondToChallenge = useCompetitionsStore((s) => s.respondToChallenge);
+  const notifications = useNotificationsStore((s) => s.items);
+  const fetchNotifications = useNotificationsStore((s) => s.fetchNotifications);
+  const markRead = useNotificationsStore((s) => s.markRead);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchMyChallenges('pending').catch(() => {});
-  }, [fetchMyChallenges]);
+    fetchNotifications().catch(() => {});
+  }, [fetchMyChallenges, fetchNotifications]);
 
-  const items: AlertItem[] = myChallenges
-    .filter((c) => c.direction === 'incoming' && c.status === 'pending')
-    .map((c) => ({ id: c.id, createdAt: new Date(c.createdAt).getTime(), name: c.opponentName }))
+  const pendingIncoming = new Map(
+    myChallenges
+      .filter((c) => c.direction === 'incoming' && c.status === 'pending')
+      .map((c) => [c.id, c] as const),
+  );
+
+  const items: AlertItem[] = notifications
+    .map((n) => {
+      const challengeId = n.templateKey === 'notif_challenge_received'
+        ? (n.params.challengeId as string | undefined) ?? null
+        : null;
+      const challenge = challengeId ? pendingIncoming.get(challengeId) : undefined;
+      return {
+        id: n.id,
+        templateKey: n.templateKey,
+        createdAt: new Date(n.createdAt).getTime(),
+        read: n.readAt !== null,
+        name: challenge?.opponentName ?? null,
+        challengeId: challenge ? challengeId : null,
+      };
+    })
     .sort((a, b) => b.createdAt - a.createdAt);
 
   const respond = async (item: AlertItem, accept: boolean) => {
+    if (!item.challengeId) return;
     setBusyId(item.id);
     try {
-      await respondToChallenge(item.id, accept);
+      await respondToChallenge(item.challengeId, accept);
+      await markRead(item.id).catch(() => {});
     } catch {
       // network/validation errors are already toasted by the api client
     } finally {
       setBusyId(null);
     }
+  };
+
+  const view = async (item: AlertItem) => {
+    if (item.read) return;
+    await markRead(item.id).catch(() => {});
   };
 
   if (items.length === 0) {
@@ -147,13 +175,13 @@ export function AlertsScreen() {
     );
   }
 
-  const newItems = items.filter((i) => isNew(i.createdAt));
-  const earlierItems = items.filter((i) => !isNew(i.createdAt));
+  const newItems = items.filter((i) => !i.read);
+  const earlierItems = items.filter((i) => i.read);
 
   return (
     <View>
-      <Section title={t('group_new')} items={newItems} busyId={busyId} onAccept={(i) => respond(i, true)} onDecline={(i) => respond(i, false)} />
-      <Section title={t('group_earlier')} items={earlierItems} busyId={busyId} onAccept={(i) => respond(i, true)} onDecline={(i) => respond(i, false)} />
+      <Section title={t('group_new')} items={newItems} busyId={busyId} onAccept={(i) => respond(i, true)} onDecline={(i) => respond(i, false)} onPress={view} />
+      <Section title={t('group_earlier')} items={earlierItems} busyId={busyId} onAccept={(i) => respond(i, true)} onDecline={(i) => respond(i, false)} onPress={view} />
     </View>
   );
 }
@@ -167,7 +195,7 @@ const st = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },
 
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  chip: { width: CHIP_SIZE, height: CHIP_SIZE, borderRadius: CHIP_SIZE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: color.amberSoft },
+  chip: { width: CHIP_SIZE, height: CHIP_SIZE, borderRadius: CHIP_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
   line: { fontSize: 13.5, color: color.ink, lineHeight: 19 },
   meta: { fontSize: 11.5, color: color.ink3, marginTop: 2 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.court, marginTop: 5 },

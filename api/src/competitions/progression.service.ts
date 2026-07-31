@@ -1,4 +1,8 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { Prisma, StageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -42,12 +46,7 @@ interface BoxStageConfig extends BoxLeagueRules {
 interface BracketStageConfig extends BracketRules {
   drawSize: number;
   bracketSection?:
-    | 'winners'
-    | 'losers'
-    | 'final'
-    | 'main'
-    | 'backdraw'
-    | 'compass';
+    'winners' | 'losers' | 'final' | 'main' | 'backdraw' | 'compass';
   backdrawFeedRounds?: number[];
   compassChain?: CompassDirection[];
   compassChainIndex?: number;
@@ -133,9 +132,7 @@ export class ProgressionService {
       where: { id: fixtureId },
     });
     const loserEntryId =
-      winnerEntryId === fixture.entryAId
-        ? fixture.entryBId
-        : fixture.entryAId;
+      winnerEntryId === fixture.entryAId ? fixture.entryBId : fixture.entryAId;
     await this.advanceBracketFixture(
       fixtureId,
       winnerEntryId,
@@ -191,14 +188,23 @@ export class ProgressionService {
   /** Where the loser of winners/main-stage round `wbRound`, match
    *  `matchIndex` enters the paired losers/backdraw stage. */
   private async routeLoserIntoBackdrawStage(
-    fixture: { id: string; stageId: string; round: number | null; stage: { competitionId: string } },
+    fixture: {
+      id: string;
+      stageId: string;
+      round: number | null;
+      stage: { competitionId: string };
+    },
     loserEntryId: string,
     config: BracketStageConfig,
     targetSection: 'losers' | 'backdraw',
   ) {
     if (fixture.round == null) return;
     const roundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: fixture.round, parentFixtureId: null },
+      where: {
+        stageId: fixture.stageId,
+        round: fixture.round,
+        parentFixtureId: null,
+      },
       orderBy: { createdAt: 'asc' },
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
@@ -222,7 +228,11 @@ export class ProgressionService {
     if (!targetStage) return;
 
     const targetRoundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: targetStage.id, round: entry.round, parentFixtureId: null },
+      where: {
+        stageId: targetStage.id,
+        round: entry.round,
+        parentFixtureId: null,
+      },
       orderBy: { createdAt: 'asc' },
     });
     const target = targetRoundFixtures[entry.matchIndex];
@@ -255,7 +265,11 @@ export class ProgressionService {
   ) {
     if (fixture.round == null) return;
     const roundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: fixture.round, parentFixtureId: null },
+      where: {
+        stageId: fixture.stageId,
+        round: fixture.round,
+        parentFixtureId: null,
+      },
       orderBy: { createdAt: 'asc' },
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
@@ -278,7 +292,11 @@ export class ProgressionService {
     }
 
     const nextRoundFixtures = await this.prisma.fixture.findMany({
-      where: { stageId: fixture.stageId, round: next.round, parentFixtureId: null },
+      where: {
+        stageId: fixture.stageId,
+        round: next.round,
+        parentFixtureId: null,
+      },
       orderBy: { createdAt: 'asc' },
     });
     const target = nextRoundFixtures[next.matchIndex];
@@ -308,14 +326,12 @@ export class ProgressionService {
     );
     const losersStage = stages.find(
       (s) =>
-        (s.config as unknown as BracketStageConfig).bracketSection ===
-        'losers',
+        (s.config as unknown as BracketStageConfig).bracketSection === 'losers',
     );
     if (!winnersStage || !losersStage) return;
     const alreadyExists = stages.some(
       (s) =>
-        (s.config as unknown as BracketStageConfig).bracketSection ===
-        'final',
+        (s.config as unknown as BracketStageConfig).bracketSection === 'final',
     );
     if (alreadyExists) return;
 
@@ -344,7 +360,7 @@ export class ProgressionService {
         config: {
           ...config,
           bracketSection: 'final',
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     await this.prisma.fixture.create({
@@ -457,11 +473,11 @@ export class ProgressionService {
           bracketSection: 'compass',
           compassDirection: nextDirection,
           compassChainIndex: idx + 1,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     await this.seeding.createSingleEliminationShells(
-      this.prisma as unknown as Prisma.TransactionClient,
+      this.prisma,
       nextStage.id,
       orderedIds,
       drawSize,
@@ -493,7 +509,23 @@ export class ProgressionService {
         ) as unknown as Prisma.InputJsonValue,
       },
     });
+    await this.seedEntriesIntoBracketStage(bracketStage.id, sourceEntryIds);
+    return bracketStage.id;
+  }
 
+  /**
+   * Copies `sourceEntryIds` (in seed order) into `bracketStageId` — the
+   * entry/fixture-building half of `createBracketFromEntries`, extracted
+   * (B5, Roadmap V2) so the SAME logic can populate an existing Stage row
+   * too, not only one this method just created. That's exactly what a
+   * Custom composition's (v2.4 §7) pre-created `stages[1]` placeholder
+   * needs: real entries/fixtures written into the Stage the organizer
+   * already composed, not a second brand-new one.
+   */
+  private async seedEntriesIntoBracketStage(
+    bracketStageId: string,
+    sourceEntryIds: string[],
+  ) {
     const entryIds: string[] = [];
     for (let i = 0; i < sourceEntryIds.length; i++) {
       const original = await this.prisma.entry.findUniqueOrThrow({
@@ -501,7 +533,7 @@ export class ProgressionService {
       });
       const copy = await this.prisma.entry.create({
         data: {
-          stageId: bracketStage.id,
+          stageId: bracketStageId,
           type: original.type,
           memberUserIds: original.memberUserIds as object,
           seed: i + 1,
@@ -518,7 +550,7 @@ export class ProgressionService {
     for (const pairing of round1) {
       await this.prisma.fixture.create({
         data: {
-          stageId: bracketStage.id,
+          stageId: bracketStageId,
           round: 1,
           entryAId: pairing.slotA.entryId,
           entryBId: pairing.slotB.entryId,
@@ -530,12 +562,29 @@ export class ProgressionService {
       const matches = drawSize / 2 ** round;
       for (let i = 0; i < matches; i++) {
         await this.prisma.fixture.create({
-          data: { stageId: bracketStage.id, round, status: 'pending' },
+          data: { stageId: bracketStageId, round, status: 'pending' },
         });
       }
     }
+  }
 
-    return bracketStage.id;
+  /**
+   * B5 (Roadmap V2) — `CompetitionsService.createCustom` pre-creates every
+   * later stage of a Custom composition (v2.4 §7) as an empty placeholder
+   * at creation time, linked back to its trigger stage by a
+   * `ProgressionRule{toAction: 'customComposition'}`. The generic advance
+   * methods below used to have no idea this placeholder existed and always
+   * created a brand-new bracket Stage instead — for a Custom competition,
+   * that silently orphaned the real placeholder the organizer had already
+   * composed (left forever empty) while an unlinked, parallel bracket
+   * Stage took its place. This looks the placeholder up so those methods
+   * can populate it in place instead of duplicating it.
+   */
+  private async findCustomPlaceholderStage(fromStageId: string) {
+    return this.prisma.progressionRule.findFirst({
+      where: { fromStageId, toAction: 'customComposition' },
+      include: { toStage: true },
+    });
   }
 
   /**
@@ -543,20 +592,45 @@ export class ProgressionService {
    * automatic cycle-rollover scheduler exists yet, per BACKEND-PROGRESS.md).
    * Creates a new bracket Stage seeded with the ladder's current top N.
    */
-  async endLadderCycleWithTopNKnockout(ladderStageId: string, topN: number) {
+  async endLadderCycleWithTopNKnockout(
+    ladderStageId: string,
+    topN: number,
+    userId: string,
+  ) {
     const stage = await this.prisma.stage.findUniqueOrThrow({
       where: { id: ladderStageId },
     });
+    await this.assertIsOrganizer(stage.competitionId, userId);
     const standings = await this.prisma.standingEntry.findMany({
       where: { stageId: ladderStageId },
       orderBy: { rank: 'asc' },
       take: topN,
     });
+    const entryIds = standings.map((s) => s.entryId);
+
+    const placeholder = await this.findCustomPlaceholderStage(ladderStageId);
+    if (placeholder) {
+      if (placeholder.toStage!.type !== 'bracket') {
+        throw new BadRequestException(
+          `This stage's Custom composition already links to a '${placeholder.toStage!.type}' stage — this action only knows how to advance into a bracket stage`,
+        );
+      }
+      const bracketStageId = placeholder.toStage!.id;
+      await this.seedEntriesIntoBracketStage(bracketStageId, entryIds);
+      await this.prisma.progressionRule.update({
+        where: { id: placeholder.id },
+        data: {
+          fromCondition: { type: 'top-n-exit', n: topN },
+          toAction: 'topNKnockout',
+        },
+      });
+      return bracketStageId;
+    }
 
     const bracketStageId = await this.createBracketFromEntries(
       stage.competitionId,
       stage.order + 1,
-      standings.map((s) => s.entryId),
+      entryIds,
     );
 
     await this.prisma.progressionRule.create({
@@ -572,10 +646,15 @@ export class ProgressionService {
   }
 
   /** v2.4 §3.2 Group+Knockout — organizer-triggered once group play is complete. */
-  async advancePoolToKnockout(poolStageId: string, advancingPerGroup: number) {
+  async advancePoolToKnockout(
+    poolStageId: string,
+    advancingPerGroup: number,
+    userId: string,
+  ) {
     const stage = await this.prisma.stage.findUniqueOrThrow({
       where: { id: poolStageId },
     });
+    await this.assertIsOrganizer(stage.competitionId, userId);
     const standings = await this.prisma.standingEntry.findMany({
       where: { stageId: poolStageId },
     });
@@ -622,6 +701,25 @@ export class ProgressionService {
       advancing.push(...sorted.slice(0, advancingPerGroup));
     }
 
+    const placeholder = await this.findCustomPlaceholderStage(poolStageId);
+    if (placeholder) {
+      if (placeholder.toStage!.type !== 'bracket') {
+        throw new BadRequestException(
+          `This stage's Custom composition already links to a '${placeholder.toStage!.type}' stage — this action only knows how to advance into a bracket stage`,
+        );
+      }
+      const bracketStageId = placeholder.toStage!.id;
+      await this.seedEntriesIntoBracketStage(bracketStageId, advancing);
+      await this.prisma.progressionRule.update({
+        where: { id: placeholder.id },
+        data: {
+          fromCondition: { type: 'top-n-exit', n: advancingPerGroup },
+          toAction: 'groupKnockout',
+        },
+      });
+      return bracketStageId;
+    }
+
     const bracketStageId = await this.createBracketFromEntries(
       stage.competitionId,
       stage.order + 1,
@@ -658,15 +756,26 @@ export class ProgressionService {
    * via the same box-forming tolerance `seedBoxLeague` already has.
    */
   async closeBoxLeagueCycle(competitionId: string, userId: string) {
+    await this.assertIsOrganizer(competitionId, userId);
+    return this.closeBoxLeagueCycleSystem(competitionId);
+  }
+
+  /**
+   * Shared ownership gate for every organizer-only progression endpoint
+   * (Stage 9-blocker fix: `end-ladder-cycle`/`advance-to-knockout` used to
+   * have no check at all, unlike this method's own pre-existing use here —
+   * now the one place that inconsistency is fixed for good). Any logged-in
+   * user could otherwise advance/end someone else's competition.
+   */
+  private async assertIsOrganizer(competitionId: string, userId: string) {
     const competition = await this.prisma.competition.findUniqueOrThrow({
       where: { id: competitionId },
     });
     if (competition.createdByUserId !== userId) {
       throw new ForbiddenException(
-        'Only the competition organizer can close a Box League cycle',
+        'Only the competition organizer can perform this action',
       );
     }
-    return this.closeBoxLeagueCycleSystem(competitionId);
   }
 
   /** Same rollover, no organizer check — the scheduled job
@@ -683,7 +792,9 @@ export class ProgressionService {
       throw new Error('This competition has no Box League boxes');
     }
     const currentCycle = Math.max(
-      ...boxStages.map((s) => (s.config as unknown as BoxStageConfig).cycleNumber),
+      ...boxStages.map(
+        (s) => (s.config as unknown as BoxStageConfig).cycleNumber,
+      ),
     );
     const currentBoxes = boxStages
       .filter(
@@ -721,7 +832,11 @@ export class ProgressionService {
       entries.map((s) => s.entryId),
     );
     const { nextBoxMembers, promotedOutOf, relegatedOutOf, stayedIn } =
-      computeBoxRollover(boxStandingIds, rules.promoteCount, rules.relegateCount);
+      computeBoxRollover(
+        boxStandingIds,
+        rules.promoteCount,
+        rules.relegateCount,
+      );
 
     const nextCycle = currentCycle + 1;
 
@@ -783,7 +898,7 @@ export class ProgressionService {
     loserEntryId: string,
   ) {
     if (stage.type === 'ladder') {
-      const ladderRules = stage.config as unknown as LadderRules;
+      const ladderRules = stage.config as LadderRules;
       if (ladderRules.variant === 'challengeSeries') {
         await this.standings.recomputePoolStandings(stage.id, {
           pointsPerWin: ladderRules.pointsPerWin ?? 3,
@@ -803,7 +918,7 @@ export class ProgressionService {
     } else if (stage.type === 'pool') {
       await this.standings.recomputePoolStandings(
         stage.id,
-        stage.config as unknown as PoolRules,
+        stage.config as PoolRules,
       );
     }
   }
@@ -875,7 +990,7 @@ export class ProgressionService {
               r.result?.winnerEntryId ??
               (r.status === 'walkover' ? (r.entryAId ?? r.entryBId) : null),
           })),
-        } as unknown as Prisma.InputJsonValue,
+        },
         winnerEntryId,
       },
     });
@@ -883,7 +998,12 @@ export class ProgressionService {
       where: { id: tie.id },
       data: { status: 'played' },
     });
-    await this.applyStageProgression(tie.stage, tie.id, winnerEntryId!, loserEntryId!);
+    await this.applyStageProgression(
+      tie.stage,
+      tie.id,
+      winnerEntryId,
+      loserEntryId,
+    );
 
     // Same matchResult Activity + loser-notify convention
     // ResultsService.confirmResult uses for a normal fixture — fired once
@@ -897,7 +1017,7 @@ export class ProgressionService {
       competitionId: tie.stage.competitionId,
     });
     const loserEntry = await this.prisma.entry.findUniqueOrThrow({
-      where: { id: loserEntryId! },
+      where: { id: loserEntryId },
     });
     for (const memberUserId of loserEntry.memberUserIds as string[]) {
       await this.notifications.notify(
@@ -931,7 +1051,7 @@ export class ProgressionService {
     await this.prisma.result.create({
       data: {
         fixtureId,
-        scoreJson: { walkover: true } as unknown as Prisma.InputJsonValue,
+        scoreJson: { walkover: true },
         winnerEntryId,
       },
     });

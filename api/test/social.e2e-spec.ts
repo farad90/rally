@@ -4,13 +4,18 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { TelegramVerifier, StubTelegramVerifier } from '../src/communities/telegram-verifier';
+import {
+  TelegramVerifier,
+  StubTelegramVerifier,
+} from '../src/communities/telegram-verifier';
 
 /**
- * Phase 4 e2e coverage: Community + Membership join policies and the
- * Telegram bridge endpoint's shape/auth, Relationship (coaching +
- * connection) lifecycle, Follow (public vs. private target), and the
- * two-tier profile visibility rule (v2.3 §1.3).
+ * Phase 4 e2e coverage, updated Phase 5 (Follow-Only Social Graph):
+ * Community + Membership join policies and the Telegram bridge endpoint's
+ * shape/auth, Relationship (coaching only — Connection was removed as a
+ * feature, see CLAUDE.md's Phase 5 section), Follow (public vs. private
+ * target), and the single-tier profile visibility rule (v2.3 §1.3,
+ * superseded).
  *
  * Overrides the real TelegramVerifier (Stage 8 deliverable 3 — a genuine
  * `getChatMember` Bot API call) with the deterministic stub here: this
@@ -68,7 +73,10 @@ describe('Social graph (e2e)', () => {
       .send({ method: 'email', identifier })
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
-    if (!captured) throw new Error('OTP request did not return a devCode (non-production only)');
+    if (!captured)
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 
@@ -247,48 +255,6 @@ describe('Social graph (e2e)', () => {
     });
   });
 
-  describe('Relationships — connection', () => {
-    it('request -> accept -> active, then end -> removed', async () => {
-      const a = await signUpPlayer('Conn1A');
-      const b = await signUpPlayer('Conn1B');
-
-      const relationship = await request(server())
-        .post('/relationships/connections')
-        .set('Authorization', `Bearer ${a.token}`)
-        .send({ targetUserId: b.userId })
-        .expect(201);
-
-      const accepted = await request(server())
-        .post(`/relationships/${relationship.body.id}/accept`)
-        .set('Authorization', `Bearer ${b.token}`)
-        .expect(201);
-      expect(accepted.body.status).toBe('active');
-
-      const ended = await request(server())
-        .post(`/relationships/${relationship.body.id}/end`)
-        .set('Authorization', `Bearer ${a.token}`)
-        .expect(201);
-      expect(ended.body.status).toBe('removed'); // connection's label, not coaching's "ended"
-    });
-
-    it('rejects a duplicate connection request while one is already pending', async () => {
-      const a = await signUpPlayer('Conn2A');
-      const b = await signUpPlayer('Conn2B');
-
-      await request(server())
-        .post('/relationships/connections')
-        .set('Authorization', `Bearer ${a.token}`)
-        .send({ targetUserId: b.userId })
-        .expect(201);
-
-      await request(server())
-        .post('/relationships/connections')
-        .set('Authorization', `Bearer ${b.token}`)
-        .send({ targetUserId: a.userId })
-        .expect(409);
-    });
-  });
-
   describe('Follows', () => {
     it('following a public profile is instant active', async () => {
       const follower = await signUpPlayer('FollowerPub');
@@ -341,7 +307,7 @@ describe('Social graph (e2e)', () => {
     });
   });
 
-  describe('Two-tier profile visibility (v2.3 §1.3)', () => {
+  describe('Single-tier profile visibility (v2.3 §1.3, superseded Phase 5)', () => {
     it('a public profile shows full data to an anonymous viewer', async () => {
       const target = await signUpPlayer('VisPublic');
       const res = await request(server())
@@ -369,7 +335,7 @@ describe('Social graph (e2e)', () => {
       expect(res.body).not.toHaveProperty('recentActivity');
     });
 
-    it('an approved Follow unlocks the recent-activity tier but not full stats', async () => {
+    it('an approved Follow unlocks the FULL tier — bio, achievements, and recent activity, same as Connection used to', async () => {
       const target = await signUpPlayer('VisPrivFollow');
       const viewer = await signUpPlayer('VisViewerFollow');
       await request(server())
@@ -394,35 +360,18 @@ describe('Social graph (e2e)', () => {
         .expect(200);
       expect(res.body.tier).toBe('follow');
       expect(res.body).toHaveProperty('recentActivity');
-      expect(res.body).not.toHaveProperty('bio');
-    });
-
-    it('an active Connection unlocks full stats without requiring a Follow too', async () => {
-      const target = await signUpPlayer('VisPrivConn');
-      const viewer = await signUpPlayer('VisViewerConn');
-      await request(server())
-        .patch('/me')
-        .set('Authorization', `Bearer ${target.token}`)
-        .send({ profileVisibility: 'private' })
-        .expect(200);
-
-      const relationship = await request(server())
-        .post('/relationships/connections')
-        .set('Authorization', `Bearer ${viewer.token}`)
-        .send({ targetUserId: target.userId })
-        .expect(201);
-      await request(server())
-        .post(`/relationships/${relationship.body.id}/accept`)
-        .set('Authorization', `Bearer ${target.token}`)
-        .expect(201);
-
-      const res = await request(server())
-        .get(`/users/${target.userId}/profile`)
-        .set('Authorization', `Bearer ${viewer.token}`)
-        .expect(200);
-      expect(res.body.tier).toBe('connection');
       expect(res.body).toHaveProperty('bio');
       expect(res.body).toHaveProperty('achievements');
+    });
+
+    it('POST /relationships/connections no longer exists (Connection removed as a feature)', async () => {
+      const a = await signUpPlayer('ConnGone1');
+      const b = await signUpPlayer('ConnGone2');
+      await request(server())
+        .post('/relationships/connections')
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ targetUserId: b.userId })
+        .expect(404);
     });
   });
 });

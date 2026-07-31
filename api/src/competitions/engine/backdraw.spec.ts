@@ -48,7 +48,11 @@ describe('buildBackdrawShape — Feed-in (staggered, rounds 1 and 2)', () => {
   it('produces the staggered backdraw shape for an 8-draw: 2/2/1 across 3 rounds', () => {
     const shape = buildBackdrawShape(8, [1, 2]);
     expect(shape.map((r) => r.matches)).toEqual([2, 2, 1]);
-    expect(shape.map((r) => r.kind)).toEqual(['initial', 'drop', 'consolidation']);
+    expect(shape.map((r) => r.kind)).toEqual([
+      'initial',
+      'drop',
+      'consolidation',
+    ]);
     // 4 R1 losers + 2 R2 losers = 6 entrants -> 5 matches to 1 champion.
     expect(shape.reduce((sum, r) => sum + r.matches, 0)).toBe(5);
   });
@@ -78,33 +82,81 @@ describe('backdrawEntryFor / backdrawNextSlot — full 8-team double-elim routin
   const shape = buildBackdrawShape(8, [1, 2, 3]);
 
   it('routes all 4 round-1 winners-bracket losers into the initial round (2 matches, both slots)', () => {
-    expect(backdrawEntryFor(shape, 1, 0)).toEqual({ round: 1, matchIndex: 0, slot: 'A' });
-    expect(backdrawEntryFor(shape, 1, 1)).toEqual({ round: 1, matchIndex: 0, slot: 'B' });
-    expect(backdrawEntryFor(shape, 1, 2)).toEqual({ round: 1, matchIndex: 1, slot: 'A' });
-    expect(backdrawEntryFor(shape, 1, 3)).toEqual({ round: 1, matchIndex: 1, slot: 'B' });
+    expect(backdrawEntryFor(shape, 1, 0)).toEqual({
+      round: 1,
+      matchIndex: 0,
+      slot: 'A',
+    });
+    expect(backdrawEntryFor(shape, 1, 1)).toEqual({
+      round: 1,
+      matchIndex: 0,
+      slot: 'B',
+    });
+    expect(backdrawEntryFor(shape, 1, 2)).toEqual({
+      round: 1,
+      matchIndex: 1,
+      slot: 'A',
+    });
+    expect(backdrawEntryFor(shape, 1, 3)).toEqual({
+      round: 1,
+      matchIndex: 1,
+      slot: 'B',
+    });
   });
 
   it('routes both round-2 winners-bracket losers into the drop round (round 2), slot B', () => {
-    expect(backdrawEntryFor(shape, 2, 0)).toEqual({ round: 2, matchIndex: 0, slot: 'B' });
-    expect(backdrawEntryFor(shape, 2, 1)).toEqual({ round: 2, matchIndex: 1, slot: 'B' });
+    expect(backdrawEntryFor(shape, 2, 0)).toEqual({
+      round: 2,
+      matchIndex: 0,
+      slot: 'B',
+    });
+    expect(backdrawEntryFor(shape, 2, 1)).toEqual({
+      round: 2,
+      matchIndex: 1,
+      slot: 'B',
+    });
   });
 
   it('routes the winners-final loser into the LB final (round 4), slot B', () => {
-    expect(backdrawEntryFor(shape, 3, 0)).toEqual({ round: 4, matchIndex: 0, slot: 'B' });
+    expect(backdrawEntryFor(shape, 3, 0)).toEqual({
+      round: 4,
+      matchIndex: 0,
+      slot: 'B',
+    });
   });
 
   it('advances initial-round winners into the drop round at the same index, slot A', () => {
-    expect(backdrawNextSlot(shape, 1, 0)).toEqual({ round: 2, matchIndex: 0, slot: 'A' });
-    expect(backdrawNextSlot(shape, 1, 1)).toEqual({ round: 2, matchIndex: 1, slot: 'A' });
+    expect(backdrawNextSlot(shape, 1, 0)).toEqual({
+      round: 2,
+      matchIndex: 0,
+      slot: 'A',
+    });
+    expect(backdrawNextSlot(shape, 1, 1)).toEqual({
+      round: 2,
+      matchIndex: 1,
+      slot: 'A',
+    });
   });
 
   it('advances drop-round (round 2) winners into consolidation (round 3) via halving', () => {
-    expect(backdrawNextSlot(shape, 2, 0)).toEqual({ round: 3, matchIndex: 0, slot: 'A' });
-    expect(backdrawNextSlot(shape, 2, 1)).toEqual({ round: 3, matchIndex: 0, slot: 'B' });
+    expect(backdrawNextSlot(shape, 2, 0)).toEqual({
+      round: 3,
+      matchIndex: 0,
+      slot: 'A',
+    });
+    expect(backdrawNextSlot(shape, 2, 1)).toEqual({
+      round: 3,
+      matchIndex: 0,
+      slot: 'B',
+    });
   });
 
   it('advances the consolidation-round (round 3) winner into the LB final (round 4), slot A', () => {
-    expect(backdrawNextSlot(shape, 3, 0)).toEqual({ round: 4, matchIndex: 0, slot: 'A' });
+    expect(backdrawNextSlot(shape, 3, 0)).toEqual({
+      round: 4,
+      matchIndex: 0,
+      slot: 'A',
+    });
   });
 
   it('the LB final (round 4) has no further routing — it is the backdraw champion', () => {

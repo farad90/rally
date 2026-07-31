@@ -1,18 +1,17 @@
 /**
  * Rally feed — the whole domain lives in THIS file (per project workflow).
  * Stage 8.6 item 3: the Feed list itself reads real Activity records
- * (GET /activities) instead of Stage 2's mock array. Three of the
- * original 8 card types (MatchResult/ChallengeRequest/AcceptedChallenge)
- * map 1:1 to real, currently-produced Activity types and are wired below.
- * The other five (ScheduledMatch/Event/Poll/Announcement/WorldNews) have
- * no backend Activity type producing them yet — ScheduledCard/EventCard/
- * PollCard/AnnouncementCard/NewsCard are kept below, unused by the live
- * Feed, as a deliberate scope call rather than deleted or invented a
- * backend type for — see VERIFICATION-REPORT.md's Stage 8.6 resolution
- * section.
+ * (GET /activities) instead of Stage 2's mock array. All 8 of the
+ * original card types are real as of B9 (Roadmap V2, 2026-07-31):
+ * MatchResult/ChallengeRequest/AcceptedChallenge/TournamentRegistration
+ * (already real) plus ScheduledMatch/Event/Poll/Announcement/WorldNews
+ * (B9 — new `fixtureScheduled`/`announcement`/`eventPosted`/`poll`/
+ * `worldNews` Activity types, backed by `api/src/posts/` for the
+ * community-authored four; Scheduled reuses the existing Fixture-
+ * scheduling flows). See CLAUDE.md's Roadmap V2 §B9 for the full writeup.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, ImageBackground, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
@@ -24,7 +23,7 @@ import { apiFetch } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { ActivityCardData, ActivityFeedPage, CommentDto, LikeSummary } from '@/api/types';
 import {
-  Conversation, VENUES, findOpponent, latestMessage, slotDate, useChatStore,
+  Conversation, VENUES, findPerson, latestMessage, slotDate, useChatStore,
 } from '@/store/chat';
 
 /* ------------------------------------------------------------------ */
@@ -38,14 +37,14 @@ export const COMPETITION = { id: 'c1', name: 'Metro Singles Ladder', type: 'ladd
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
 /* ------------------------------------------------------------------ */
-function Head({ initials, tone, title, meta, ctx, role }: {
-  initials?: string; tone?: string; title: React.ReactNode; meta: string; ctx?: string;
+function Head({ initials, tone, photoUrl, title, meta, ctx, role }: {
+  initials?: string; tone?: string; photoUrl?: string | null; title: React.ReactNode; meta: string; ctx?: string;
   role?: 'player' | 'org' | 'club';
 }) {
   const f = useFonts2();
   return (
     <View style={st.head}>
-      {initials ? <Avatar initials={initials} tone={tone} /> : null}
+      {initials ? <Avatar initials={initials} tone={tone} photoUrl={photoUrl} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
           <Text style={[st.name, { fontFamily: f.bodyBold }]}>{title}</Text>
@@ -71,10 +70,10 @@ function relFromIso(iso: string): string {
 
 /* ------------------------------------------------------------------ */
 /* Comment/Like (Phase 4) — wraps ActionBar with real backend-backed like  */
-/* toggling and an expandable comment thread. Only the four real-Activity  */
-/* card types below use this (they alone have a persistent activityId);   */
-/* the still-mock card types (ScheduledCard/EventCard/PollCard/           */
-/* AnnouncementCard/NewsCard) keep the original cosmetic-only ActionBar.   */
+/* toggling and an expandable comment thread. Every real-Activity card     */
+/* type (all 8 as of B9) uses this when it has a persistent activityId;    */
+/* the mock-only ConversationCard (chat-store-driven, no Activity) keeps   */
+/* the cosmetic-only ActionBar, unaffected by B9.                          */
 /* ------------------------------------------------------------------ */
 function CommentRow({ comment, onEdit, onRequestDelete }: {
   comment: CommentDto;
@@ -109,7 +108,7 @@ function CommentRow({ comment, onEdit, onRequestDelete }: {
 
   return (
     <View style={st.commentRow}>
-      <Avatar initials={comment.authorInitials} tone={comment.authorTone} size={28} />
+      <Avatar initials={comment.authorInitials} tone={comment.authorTone} photoUrl={comment.authorAvatarUrl} size={28} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
           <Text style={[st.commentAuthor, { fontFamily: f.bodyBold }]}>{comment.authorName}</Text>
@@ -301,7 +300,7 @@ function ActivityEngagement({ activityId, initialLikes, initialComments, initial
 /** A resolved competitor — UGC name, never localized. Shared by
  *  MatchResultCard/ChallengeCard/AcceptedCard's real-data path
  *  (api/src/activity/activity.service.ts's ActivityCardParticipant). */
-export interface CardParticipant { name: string; initials: string; tone: string; rank?: number; }
+export interface CardParticipant { name: string; initials: string; tone: string; avatarUrl?: string | null; rank?: number; }
 
 /**
  * Real data only — the headless card-render route and the Home feed are
@@ -328,11 +327,11 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
     .filter(Boolean).join(' · ');
   return (
     <Card>
-      <Head initials={winner.initials} tone={winner.tone} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} />
+      <Head initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={[st.side, st.sideWin]}>
-            <Avatar initials={winner.initials} tone={winner.tone} ring="win" />
+            <Avatar initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} ring="win" />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{winner.name}</Text>
             <View style={[st.tag, { backgroundColor: color.win }]}>
               <Text style={[st.tagText, { color: color.white, fontFamily: f.bodyBold }]}>{t('winner')}</Text>
@@ -342,7 +341,7 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
             <Text style={[st.vs, { fontFamily: f.display }]}>{t('vs')}</Text>
           </View>
           <View style={[st.side, st.sideLose]}>
-            <Avatar initials={loser.initials} tone={loser.tone} />
+            <Avatar initials={loser.initials} tone={loser.tone} photoUrl={loser.avatarUrl} />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{loser.name}</Text>
             <View style={[st.tag, { backgroundColor: color.lossSoft }]}>
               <Text style={[st.tagText, { color: color.loss, fontFamily: f.bodyBold }]}>{t('defeated')}</Text>
@@ -396,13 +395,13 @@ export function ChallengeCard({ data }: { data: ChallengeCardData }) {
       <View style={st.body}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
           <View style={st.duelP}>
-            <Avatar initials={challenger.initials} tone={challenger.tone} size={54} />
+            <Avatar initials={challenger.initials} tone={challenger.tone} photoUrl={challenger.avatarUrl} size={54} />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{challenger.name}</Text>
             {challenger.rank != null ? <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(challenger.rank) })}</Text> : null}
           </View>
           <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
           <View style={st.duelP}>
-            <Avatar initials={challenged.initials} tone={challenged.tone} size={54} />
+            <Avatar initials={challenged.initials} tone={challenged.tone} photoUrl={challenged.avatarUrl} size={54} />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{challenged.name}</Text>
             {challenged.rank != null ? <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(challenged.rank) })}</Text> : null}
           </View>
@@ -452,7 +451,7 @@ export function AcceptedCard({ data }: { data: AcceptedCardData }) {
     .filter(Boolean).join(' · ');
   return (
     <Card>
-      <Head initials={a.initials} tone={a.tone} role="player"
+      <Head initials={a.initials} tone={a.tone} photoUrl={a.avatarUrl} role="player"
         title={t('accepted_line', { a: a.name, b: b.name })}
         meta={meta} />
       <View style={st.body}>
@@ -494,12 +493,12 @@ export function TournamentRegistrationCard({ data }: { data: TournamentRegistrat
     .filter(Boolean).join(' · ');
   return (
     <Card>
-      <Head initials={joined.initials} tone={joined.tone} role="player"
+      <Head initials={joined.initials} tone={joined.tone} photoUrl={joined.avatarUrl} role="player"
         title={t('registration_joined_line', { name: joined.name })}
         meta={meta} ctx={data.competitionName ?? undefined} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Avatar initials={joined.initials} tone={joined.tone} />
+          <Avatar initials={joined.initials} tone={joined.tone} photoUrl={joined.avatarUrl} />
           <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{joined.name}</Text>
         </View>
       </View>
@@ -518,210 +517,370 @@ export function TournamentRegistrationCard({ data }: { data: TournamentRegistrat
 }
 
 /* ------------------------------------------------------------------ */
-/* 4 · Scheduled match                                                 */
+/* 4 · Scheduled match (B9 — real Fixture.scheduledAt, both scheduling    */
+/* paths: ladder chat AND the organizer endpoint B2 built)                */
 /* ------------------------------------------------------------------ */
-function ScheduledCard() {
+export interface ScheduledCardData {
+  entryA: CardParticipant; entryB: CardParticipant;
+  scheduledAt: string; venueId?: string | null; court?: string | null;
+  competitionName?: string | null; createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
+}
+
+export function ScheduledCard({ data }: { data: ScheduledCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const day = new Date(2026, 0, 26);
+  const { entryA, entryB } = data;
+  const when = new Date(data.scheduledAt);
+  const venueName = VENUES.find((v) => v.id === data.venueId)?.name ?? data.venueId ?? undefined;
+  const locationLine = [venueName, data.court].filter(Boolean).join(' · ');
+
+  const addToCalendar = () => {
+    const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
+    const end = new Date(when.getTime() + 90 * 60_000);
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT',
+      `DTSTART:${stamp(when)}`, `DTEND:${stamp(end)}`,
+      `SUMMARY:${entryA.name} vs ${entryB.name}`,
+      locationLine ? `LOCATION:${locationLine}` : '',
+      'END:VEVENT', 'END:VCALENDAR',
+    ].filter(Boolean).join('\n');
+    Linking.openURL(`data:text/calendar;charset=utf8,${encodeURIComponent(ics)}`);
+  };
+  const openDirections = () => {
+    if (!venueName) return;
+    Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(venueName)}`);
+  };
+
   return (
     <Card>
       <Kicker icon="calendar" label={t('kicker_scheduled')} />
-      <Head title="Marco Ruiz — Elif Aydın" meta={`${COMPETITION.name} · Court 2, Club Pinehurst`} ctx={COMPETITION.name} />
+      <Head title={t('scheduled_line', { a: entryA.name, b: entryB.name })}
+        meta={[locationLine, data.competitionName].filter(Boolean).join(' · ')}
+        ctx={data.competitionName ?? undefined} />
       <View style={st.body}>
         <View style={st.fixture}>
           <View style={st.fixtureTop}>
             <View>
               <Text style={[st.fixDay, { fontFamily: f.display }]}>
-                {fmtDate(day, { weekday: 'short', day: 'numeric', month: 'long' })}
+                {fmtDate(when, { weekday: 'short', day: 'numeric', month: 'long' })}
               </Text>
               <Text style={st.fixTime}>
-                {fmtDate(new Date(2026, 0, 26, 18, 0), { hour: '2-digit', minute: '2-digit', hour12: false })}
-                {' – '}
-                {fmtDate(new Date(2026, 0, 26, 19, 30), { hour: '2-digit', minute: '2-digit', hour12: false })}
+                {fmtDate(when, { hour: '2-digit', minute: '2-digit', hour12: false })}
               </Text>
             </View>
-            <View style={st.wx}>
-              <Feather name="sun" size={14} color={color.amber} />
-              <Text style={[st.wxText, { fontFamily: f.bodyMed }]}>{t('weather', { deg: fmtNum(21) })}</Text>
-            </View>
           </View>
-          <View style={st.mapStrip}>
-            <View style={st.pin}>
-              <Feather name="map-pin" size={12} color={color.ball} />
-              <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>Club Pinehurst · Court 2</Text>
+          {locationLine ? (
+            <View style={st.mapStrip}>
+              <View style={st.pin}>
+                <Feather name="map-pin" size={12} color={color.ball} />
+                <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>{locationLine}</Text>
+              </View>
             </View>
-          </View>
+          ) : null}
           <View style={st.fixActions}>
-            <Pressable style={st.fixBtn}>
+            <Pressable style={st.fixBtn} onPress={addToCalendar}>
               <Feather name="calendar" size={14} color={color.court} />
               <Text style={[st.fixBtnText, { fontFamily: f.bodyBold }]}>{t('add_cal')}</Text>
             </Pressable>
             <View style={st.fixDivider} />
-            <Pressable style={st.fixBtn}>
+            <Pressable style={st.fixBtn} onPress={openDirections}>
               <Feather name="navigation" size={14} color={color.court} />
               <Text style={[st.fixBtnText, { fontFamily: f.bodyBold }]}>{t('directions')}</Text>
             </Pressable>
           </View>
         </View>
       </View>
-      <ActionBar likes={31} comments={8} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* 5 · Event                                                           */
+/* 5 · Event (B9 — real Event/EventRsvp, RSVP posts to /events/:id/rsvp)  */
 /* ------------------------------------------------------------------ */
-function EventCard() {
+export interface EventCardData {
+  eventId: string; eventTitle: string; eventStartAt: string;
+  eventVenueId?: string | null; eventCourt?: string | null;
+  eventCapacity?: number | null; eventGoingCount: number;
+  eventMyRsvp: 'going' | 'notGoing' | null;
+  communityName?: string | null; createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
+}
+
+export function EventCard({ data }: { data: EventCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const [rsvp, setRsvp] = useState<'none' | 'in' | 'out'>('none');
+  const [rsvp, setRsvp] = useState(data.eventMyRsvp);
+  const [going, setGoing] = useState(data.eventGoingCount);
+  const [busy, setBusy] = useState(false);
+  const start = new Date(data.eventStartAt);
+  const venueName = VENUES.find((v) => v.id === data.eventVenueId)?.name ?? data.eventVenueId ?? undefined;
+  const orgInitials = (data.communityName ?? '?').slice(0, 2).toUpperCase();
+
+  const setRsvpStatus = async (status: 'going' | 'notGoing') => {
+    const prevRsvp = rsvp;
+    const prevGoing = going;
+    setBusy(true);
+    setRsvp(status);
+    setGoing((n) => n + (status === 'going' ? 1 : 0) - (prevRsvp === 'going' ? 1 : 0));
+    try {
+      await apiFetch(`/events/${data.eventId}/rsvp`, { method: 'POST', body: { status } });
+    } catch (err) {
+      setRsvp(prevRsvp);
+      setGoing(prevGoing);
+      showActionError(err, t('action_error_title'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card>
-      <Head initials="CP" tone="a3" role="org" title="Club Pinehurst"
-        meta={`${fmtRel(-5, 'hour')} · ${t('posted_event')}`} />
+      <Head initials={orgInitials} tone="a3" role="org" title={data.communityName ?? ''}
+        meta={`${data.createdAt ? relFromIso(data.createdAt) : ''} · ${t('posted_event')}`} />
       <View style={st.body}>
         <View style={st.eventHero}>
           <View style={st.eventRing} />
-          <Text style={[st.eventType, { fontFamily: f.bodyBold }]}>Padel · 8P</Text>
-          <Text style={[st.eventTitle, { fontFamily: f.display }]}>Sunset Padel Night</Text>
+          <Text style={[st.eventTitle, { fontFamily: f.display }]}>{data.eventTitle}</Text>
           <View style={{ flexDirection: 'row', gap: 14, marginTop: 9 }}>
             <View style={st.eDetail}>
               <Feather name="calendar" size={12} color="rgba(255,255,255,.85)" />
               <Text style={[st.eDetailText, { fontFamily: f.bodyMed }]}>
-                {fmtDate(new Date(2026, 0, 31, 17, 0), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}
+                {fmtDate(start, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}
               </Text>
             </View>
-            <View style={st.eDetail}>
-              <Feather name="map-pin" size={12} color="rgba(255,255,255,.85)" />
-              <Text style={[st.eDetailText, { fontFamily: f.bodyMed }]}>Bayview Courts</Text>
-            </View>
+            {venueName ? (
+              <View style={st.eDetail}>
+                <Feather name="map-pin" size={12} color="rgba(255,255,255,.85)" />
+                <Text style={[st.eDetailText, { fontFamily: f.bodyMed }]}>{venueName}</Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
-          <View style={{ flexDirection: 'row' }}>
-            {(['LK', 'TS', 'AR', 'NP'] as const).map((ini, i) => (
-              <View key={ini} style={[i > 0 && { marginStart: -8 }, st.stackAv]}>
-                <Avatar initials={ini} tone={(['a2', 'a4', 'a5', 'a6'] as const)[i]} size={28} />
-              </View>
-            ))}
-          </View>
           <Text style={[st.meta, { fontFamily: f.bodyMed, color: color.ink2 }]}>
-            {t('spots_filled', { filled: fmtNum(6), total: fmtNum(8) })}
+            {data.eventCapacity != null
+              ? t('spots_filled', { filled: fmtNum(going), total: fmtNum(data.eventCapacity) })
+              : t('going_count', { n: fmtNum(going) })}
           </Text>
         </View>
 
-        {rsvp === 'none' ? (
+        {rsvp == null ? (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <Btn label={t('going')} kind="court" onPress={() => setRsvp('in')} />
-            <Btn label={t('not_going')} kind="ghost" onPress={() => setRsvp('out')} />
+            <Btn label={t('going')} kind="court" onPress={busy ? undefined : () => setRsvpStatus('going')} />
+            <Btn label={t('not_going')} kind="ghost" onPress={busy ? undefined : () => setRsvpStatus('notGoing')} />
           </View>
         ) : (
-          <View style={[st.strip, { marginTop: 12 }]}>
-            <View style={[st.pulse, { backgroundColor: rsvp === 'in' ? color.win : color.ink3 }]} />
+          <Pressable
+            onPress={busy ? undefined : () => setRsvpStatus(rsvp === 'going' ? 'notGoing' : 'going')}
+            style={[st.strip, { marginTop: 12 }]}
+          >
+            <View style={[st.pulse, { backgroundColor: rsvp === 'going' ? color.win : color.ink3 }]} />
             <Text style={[st.stripText, { fontFamily: f.bodyMed }]}>
-              {rsvp === 'in' ? t('youre_in', { n: fmtNum(7), total: fmtNum(8) }) : t('marked_out')}
+              {rsvp === 'going' ? t('youre_in_event') : t('marked_out')}
             </Text>
-          </View>
+          </Pressable>
         )}
       </View>
-      <ActionBar likes={54} comments={12} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* 6 · Poll (results reveal after voting — prevents herding)           */
+/* 6 · Poll (B9 — real Poll/PollVote; results reveal after voting,       */
+/* prevents herding; posts to /polls/:id/vote, no vote-changing in v1)   */
 /* ------------------------------------------------------------------ */
-function PollCard() {
+export interface PollCardData {
+  pollId: string; pollQuestion: string; pollOptions: string[];
+  pollCounts?: number[]; pollTotalVotes?: number; pollMyVote?: number | null;
+  pollEndsAt?: string | null;
+  communityName?: string | null; createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
+}
+
+export function PollCard({ data }: { data: PollCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const [voted, setVoted] = useState<number | null>(null);
-  const opts: Array<{ label: string; pct: number }> = [
-    { label: 'Friday evening', pct: 46 },
-    { label: 'Saturday morning', pct: 33 },
-    { label: 'Sunday morning', pct: 21 },
-  ];
+  const [myVote, setMyVote] = useState<number | null>(data.pollMyVote ?? null);
+  const [counts, setCounts] = useState<number[]>(
+    data.pollCounts ?? data.pollOptions.map(() => 0),
+  );
+  const [busy, setBusy] = useState(false);
+  const total = counts.reduce((a, b) => a + b, 0);
+  const orgInitials = (data.communityName ?? '?').slice(0, 2).toUpperCase();
+
+  const vote = async (index: number) => {
+    if (busy || myVote != null) return;
+    setBusy(true);
+    setMyVote(index);
+    setCounts((prev) => prev.map((c, i) => (i === index ? c + 1 : c)));
+    try {
+      await apiFetch(`/polls/${data.pollId}/vote`, { method: 'POST', body: { optionIndex: index } });
+    } catch (err) {
+      setMyVote(null);
+      setCounts((prev) => prev.map((c, i) => (i === index ? c - 1 : c)));
+      showActionError(err, t('action_error_title'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card>
-      <Head initials="MO" tone="a1" role="org" title="Metro Ladder Admins"
-        meta={`${fmtRel(-1, 'day')} · ${t('poll_meta')}`} ctx={COMPETITION.name} />
+      <Head initials={orgInitials} tone="a1" role="org" title={data.communityName ?? ''}
+        meta={`${data.createdAt ? relFromIso(data.createdAt) : ''} · ${t('poll_meta')}`} />
       <View style={st.body}>
         {/* Poll question is UGC — stays in its original language */}
-        <Text style={[st.pollQ, { fontFamily: f.bodyBold }]}>
-          What day should the spring tournament start?
-        </Text>
+        <Text style={[st.pollQ, { fontFamily: f.bodyBold }]}>{data.pollQuestion}</Text>
         <View style={{ gap: 8, marginTop: 10 }}>
-          {opts.map((o, i) => (
-            <Pressable key={i} disabled={voted != null} onPress={() => setVoted(i)}
-              style={[st.opt, voted === i && { borderColor: color.court }]}>
-              {voted != null && (
-                <View style={[st.optFill, { width: `${o.pct}%` as const }]} />
-              )}
-              <Text style={[st.optLabel, { fontFamily: f.bodyMed }]}>
-                {o.label}{voted === i ? '  ✓' : ''}
-              </Text>
-              {voted != null && (
-                <Text style={st.optPct}>{fmtNum(o.pct / 100, { style: 'percent' } as Intl.NumberFormatOptions)}</Text>
-              )}
-            </Pressable>
-          ))}
+          {data.pollOptions.map((label, i) => {
+            const pct = total > 0 ? counts[i] / total : 0;
+            return (
+              <Pressable key={i} disabled={myVote != null || busy} onPress={() => vote(i)}
+                style={[st.opt, myVote === i && { borderColor: color.court }]}>
+                {myVote != null && (
+                  <View style={[st.optFill, { width: `${Math.round(pct * 100)}%` as const }]} />
+                )}
+                <Text style={[st.optLabel, { fontFamily: f.bodyMed }]}>
+                  {label}{myVote === i ? '  ✓' : ''}
+                </Text>
+                {myVote != null && (
+                  <Text style={st.optPct}>{fmtNum(pct, { style: 'percent' } as Intl.NumberFormatOptions)}</Text>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
         <Text style={[st.pollMeta, { fontFamily: f.body }]}>
-          {t('votes', { n: fmtNum(112 + (voted != null ? 1 : 0)) })} · {t('ends_in', { n: fmtNum(2) })}
+          {t('votes', { n: fmtNum(total) })}
+          {data.pollEndsAt
+            ? ` · ${t('poll_ends_at', { date: fmtDate(new Date(data.pollEndsAt), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) })}`
+            : ''}
         </Text>
       </View>
-      <ActionBar likes={21} comments={36} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* 7 · Organizer announcement                                          */
+/* 7 · Organizer announcement (B9 — real, stored in Activity.payload)    */
 /* ------------------------------------------------------------------ */
-function AnnouncementCard() {
+export interface AnnouncementCardData {
+  announcementTitle?: string | null; announcementBody: string;
+  announcementAuthor?: CardParticipant;
+  communityName?: string | null; createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
+}
+
+export function AnnouncementCard({ data }: { data: AnnouncementCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const author = data.announcementAuthor;
   return (
     <Card railColor={color.amber}>
       <Kicker icon="volume-2" label={t('kicker_announcement')} />
-      <Head initials="CP" tone="a3" role="club" title="Club Pinehurst"
-        meta={`${fmtRel(-1, 'day')} · ${t('to_members')}`} />
+      <Head initials={author?.initials ?? '?'} tone={author?.tone ?? 'a3'} photoUrl={author?.avatarUrl} role="club"
+        title={data.communityName ?? author?.name ?? ''}
+        meta={`${data.createdAt ? relFromIso(data.createdAt) : ''} · ${t('to_members')}`} />
       <View style={st.body}>
+        {data.announcementTitle ? (
+          <Text style={[st.pname, { fontFamily: f.bodyBold, marginBottom: 4 }]}>{data.announcementTitle}</Text>
+        ) : null}
         {/* Announcement body is UGC — original language */}
-        <Text style={[st.textBody, { fontFamily: f.body }]}>
-          Courts 3 and 4 will be resurfaced 2–5 February. Ladder matches on those
-          days move to Bayview Courts — bookings transfer automatically.
-        </Text>
+        <Text style={[st.textBody, { fontFamily: f.body }]}>{data.announcementBody}</Text>
       </View>
-      <ActionBar likes={44} comments={7} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* 8 · World news (opt-in, transparency footnote)                      */
+/* 8 · World news (B9 — real, platform-wide, any community manager may   */
+/* post; opt-in transparency footnote kept from the original design)     */
 /* ------------------------------------------------------------------ */
-function NewsCard() {
+export interface NewsCardData {
+  newsHeadline: string; newsBody?: string | null; newsUrl?: string | null; newsImageUrl?: string | null;
+  newsAuthor?: CardParticipant; createdAt?: string;
+  activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
+}
+
+export function NewsCard({ data }: { data: NewsCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const openLink = () => { if (data.newsUrl) Linking.openURL(data.newsUrl); };
+  const headline = <Text style={[st.newsHeadline, { fontFamily: f.displayMed }]}>{data.newsHeadline}</Text>;
+
   return (
     <Card railColor="#4A6FA5">
       <Kicker icon="globe" label={t('kicker_news')} />
       <View style={st.body}>
-        <View style={st.newsThumb}>
-          <Text style={[st.newsHeadline, { fontFamily: f.displayMed }]}>
-            Melbourne week two: the four semifinalists, and how they got there
-          </Text>
-        </View>
+        <Pressable onPress={data.newsUrl ? openLink : undefined}>
+          {data.newsImageUrl ? (
+            <ImageBackground source={{ uri: data.newsImageUrl }} style={st.newsThumb} imageStyle={{ borderRadius: 12 }}>
+              {headline}
+            </ImageBackground>
+          ) : (
+            <View style={st.newsThumb}>{headline}</View>
+          )}
+        </Pressable>
+        {data.newsBody ? (
+          <Text style={[st.textBody, { fontFamily: f.body, marginTop: 8 }]}>{data.newsBody}</Text>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 }}>
           <Feather name="info" size={12} color={color.ink3} />
           <Text style={[st.newsNote, { fontFamily: f.body }]}>{t('news_note')}</Text>
         </View>
       </View>
-      <ActionBar likes={203} comments={67} />
+      {data.activityId ? (
+        <ActivityEngagement
+          activityId={data.activityId}
+          initialLikes={data.likesCount ?? 0}
+          initialComments={data.commentsCount ?? 0}
+          initialLikedByMe={data.likedByMe ?? false}
+        />
+      ) : (
+        <ActionBar likes={0} comments={0} />
+      )}
     </Card>
   );
 }
@@ -737,7 +896,7 @@ function ConversationCard({ conversation }: { conversation: Conversation }) {
   const f = useFonts2();
   const router = useRouter();
   const messages = useChatStore((s) => s.messages);
-  const opponent = findOpponent(conversation.opponentId!)!;
+  const opponent = findPerson(conversation.opponentId!)!;
   const message = latestMessage(messages, conversation.id);
   const openThread = () => router.push({ pathname: '/chat/[id]', params: { id: conversation.id } });
 
@@ -926,6 +1085,63 @@ export function ActivityCard({ activity }: { activity: ActivityCardData }) {
       <TournamentRegistrationCard data={{
         joined: activity.joined,
         competitionName: activity.competitionName, createdAt: activity.createdAt,
+        ...engagement,
+      }} />
+    );
+  }
+  // B9 (Roadmap V2) — the 5 originally-mock card types, now real.
+  if (activity.type === 'fixtureScheduled' && activity.entryA && activity.entryB && activity.scheduledAt) {
+    return (
+      <ScheduledCard data={{
+        entryA: activity.entryA, entryB: activity.entryB, scheduledAt: activity.scheduledAt,
+        venueId: activity.venueId, court: activity.court,
+        competitionName: activity.competitionName, createdAt: activity.createdAt,
+        ...engagement,
+      }} />
+    );
+  }
+  if (activity.type === 'announcement' && activity.announcementBody != null) {
+    return (
+      <AnnouncementCard data={{
+        announcementTitle: activity.announcementTitle, announcementBody: activity.announcementBody,
+        announcementAuthor: activity.announcementAuthor,
+        communityName: activity.communityName, createdAt: activity.createdAt,
+        ...engagement,
+      }} />
+    );
+  }
+  if (
+    activity.type === 'eventPosted' &&
+    activity.eventId && activity.eventTitle && activity.eventStartAt
+  ) {
+    return (
+      <EventCard data={{
+        eventId: activity.eventId, eventTitle: activity.eventTitle, eventStartAt: activity.eventStartAt,
+        eventVenueId: activity.eventVenueId, eventCourt: activity.eventCourt,
+        eventCapacity: activity.eventCapacity, eventGoingCount: activity.eventGoingCount ?? 0,
+        eventMyRsvp: activity.eventMyRsvp ?? null,
+        communityName: activity.communityName, createdAt: activity.createdAt,
+        ...engagement,
+      }} />
+    );
+  }
+  if (activity.type === 'poll' && activity.pollId && activity.pollQuestion && activity.pollOptions) {
+    return (
+      <PollCard data={{
+        pollId: activity.pollId, pollQuestion: activity.pollQuestion, pollOptions: activity.pollOptions,
+        pollCounts: activity.pollCounts, pollTotalVotes: activity.pollTotalVotes, pollMyVote: activity.pollMyVote,
+        pollEndsAt: activity.pollEndsAt,
+        communityName: activity.communityName, createdAt: activity.createdAt,
+        ...engagement,
+      }} />
+    );
+  }
+  if (activity.type === 'worldNews' && activity.newsHeadline) {
+    return (
+      <NewsCard data={{
+        newsHeadline: activity.newsHeadline, newsBody: activity.newsBody,
+        newsUrl: activity.newsUrl, newsImageUrl: activity.newsImageUrl,
+        newsAuthor: activity.newsAuthor, createdAt: activity.createdAt,
         ...engagement,
       }} />
     );

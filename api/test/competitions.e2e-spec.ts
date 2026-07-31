@@ -56,7 +56,10 @@ describe('Competitions (e2e)', () => {
       .send({ method: 'email', identifier })
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
-    if (!captured) throw new Error('OTP request did not return a devCode (non-production only)');
+    if (!captured)
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 
@@ -115,7 +118,12 @@ describe('Competitions (e2e)', () => {
     await request(server())
       .post(`/fixtures/${fixtureId}/result`)
       .set('Authorization', `Bearer ${winnerToken}`)
-      .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 1 }] })
+      .send({
+        sets: [
+          { you: 6, opp: 2 },
+          { you: 6, opp: 1 },
+        ],
+      })
       .expect(201);
     await request(server())
       .post(`/fixtures/${fixtureId}/result/confirm`)
@@ -124,9 +132,7 @@ describe('Competitions (e2e)', () => {
   }
 
   async function getCompetition(id: string) {
-    const res = await request(server())
-      .get(`/competitions/${id}`)
-      .expect(200);
+    const res = await request(server()).get(`/competitions/${id}`).expect(200);
     return res.body;
   }
 
@@ -382,7 +388,9 @@ describe('Competitions (e2e)', () => {
           s.config.bracketSection === 'winners',
       ).id;
       const entriesById = new Map(
-        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+        competition.stages[0].entries.map(
+          (e: { id: string; memberUserIds: string[] }) => [e.id, e],
+        ),
       );
       const tokenForEntry = (entryId: string) =>
         tokenByUserId.get(
@@ -496,7 +504,9 @@ describe('Competitions (e2e)', () => {
         (s: { id: string }) => s.id === finalStage.id,
       );
       expect(
-        finalStageFinal.fixtures.filter((f: { round: number }) => f.round === 3),
+        finalStageFinal.fixtures.filter(
+          (f: { round: number }) => f.round === 3,
+        ),
       ).toHaveLength(0);
 
       // Routing completeness: every winners-bracket loser (7 total: 4 R1 +
@@ -536,7 +546,7 @@ describe('Competitions (e2e)', () => {
   });
 
   describe('Compass', () => {
-    it('chains West off exactly East\'s round-1 losers, and West reaches its own final', async () => {
+    it("chains West off exactly East's round-1 losers, and West reaches its own final", async () => {
       const players = await makePlayers(8, 'Cmp');
       const tokenByUserId = new Map(players.map((p) => [p.userId, p.token]));
 
@@ -558,12 +568,16 @@ describe('Competitions (e2e)', () => {
       });
 
       const eastStageId = competition.stages.find(
-        (s: { config: { bracketSection?: string; compassDirection?: string } }) =>
+        (s: {
+          config: { bracketSection?: string; compassDirection?: string };
+        }) =>
           s.config.bracketSection === 'compass' &&
           s.config.compassDirection === 'East',
       ).id;
       const entriesById = new Map(
-        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+        competition.stages[0].entries.map(
+          (e: { id: string; memberUserIds: string[] }) => [e.id, e],
+        ),
       );
       const tokenForEntry = (entryId: string) =>
         tokenByUserId.get(
@@ -597,7 +611,9 @@ describe('Competitions (e2e)', () => {
 
       competition = await getCompetition(competition.id);
       const westStage = competition.stages.find(
-        (s: { config: { bracketSection?: string; compassDirection?: string } }) =>
+        (s: {
+          config: { bracketSection?: string; compassDirection?: string };
+        }) =>
           s.config.bracketSection === 'compass' &&
           s.config.compassDirection === 'West',
       );
@@ -695,7 +711,9 @@ describe('Competitions (e2e)', () => {
           s.config.bracketSection === 'main',
       ).id;
       const entriesById = new Map(
-        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+        competition.stages[0].entries.map(
+          (e: { id: string; memberUserIds: string[] }) => [e.id, e],
+        ),
       );
       const tokenForEntry = (entryId: string) =>
         tokenByUserId.get(
@@ -712,8 +730,9 @@ describe('Competitions (e2e)', () => {
       expect(
         [1, 2].map(
           (r) =>
-            backdrawStage.fixtures.filter((f: { round: number }) => f.round === r)
-              .length,
+            backdrawStage.fixtures.filter(
+              (f: { round: number }) => f.round === r,
+            ).length,
         ),
       ).toEqual([2, 1]);
 
@@ -800,7 +819,9 @@ describe('Competitions (e2e)', () => {
           s.config.bracketSection === 'main',
       ).id;
       const entriesById = new Map(
-        competition.stages[0].entries.map((e: { id: string; memberUserIds: string[] }) => [e.id, e]),
+        competition.stages[0].entries.map(
+          (e: { id: string; memberUserIds: string[] }) => [e.id, e],
+        ),
       );
       const tokenForEntry = (entryId: string) =>
         tokenByUserId.get(
@@ -816,8 +837,9 @@ describe('Competitions (e2e)', () => {
       expect(
         [1, 2, 3].map(
           (r) =>
-            backdrawStage.fixtures.filter((f: { round: number }) => f.round === r)
-              .length,
+            backdrawStage.fixtures.filter(
+              (f: { round: number }) => f.round === r,
+            ).length,
         ),
       ).toEqual([2, 2, 1]);
 
@@ -873,7 +895,9 @@ describe('Competitions (e2e)', () => {
       }
 
       // Round 2 of the main bracket (2 matches) — losers seed the backdraw's round 2 (staggered entry, slot B).
-      main = competition.stages.find((s: { id: string }) => s.id === mainStageId);
+      main = competition.stages.find(
+        (s: { id: string }) => s.id === mainStageId,
+      );
       const r2 = main.fixtures.filter(
         (f: { round: number; status: string }) =>
           f.round === 2 && f.status === 'pending',
@@ -962,9 +986,9 @@ describe('Competitions (e2e)', () => {
       }
       const tokenForEntry = (entryId: string) => {
         for (const box of boxes) {
-          const e = (box.entries as { id: string; memberUserIds: string[] }[]).find(
-            (x) => x.id === entryId,
-          );
+          const e = (
+            box.entries as { id: string; memberUserIds: string[] }[]
+          ).find((x) => x.id === entryId);
           if (e) return tokenByUserId.get(e.memberUserIds[0])!;
         }
         throw new Error('entry not found');
@@ -977,9 +1001,15 @@ describe('Competitions (e2e)', () => {
           entryBId: string;
         }[]) {
           const winnerId =
-            rankOf[fx.entryAId] < rankOf[fx.entryBId] ? fx.entryAId : fx.entryBId;
+            rankOf[fx.entryAId] < rankOf[fx.entryBId]
+              ? fx.entryAId
+              : fx.entryBId;
           const loserId = winnerId === fx.entryAId ? fx.entryBId : fx.entryAId;
-          await playAndConfirm(fx.id, tokenForEntry(winnerId), tokenForEntry(loserId));
+          await playAndConfirm(
+            fx.id,
+            tokenForEntry(winnerId),
+            tokenForEntry(loserId),
+          );
         }
       }
 
@@ -1020,12 +1050,12 @@ describe('Competitions (e2e)', () => {
       // Entry rows are copies (different ids — StandingEntry.entryId is
       // globally unique, so a cycle can't reuse the previous cycle's
       // Entry rows), matched here by name (the copy carries it verbatim).
-      const box0Names = (boxes[0].entries as { id: string; name: string }[]).map(
-        (e) => e.name,
-      );
-      const box1Names = (boxes[1].entries as { id: string; name: string }[]).map(
-        (e) => e.name,
-      );
+      const box0Names = (
+        boxes[0].entries as { id: string; name: string }[]
+      ).map((e) => e.name);
+      const box1Names = (
+        boxes[1].entries as { id: string; name: string }[]
+      ).map((e) => e.name);
       const newBox0Names = (newBox0.entries as { name: string }[])
         .map((e) => e.name)
         .sort();
@@ -1234,7 +1264,12 @@ describe('Competitions (e2e)', () => {
       await request(server())
         .post(`/fixtures/${accepted.body.fixtureId}/result`)
         .set('Authorization', `Bearer ${players[1].token}`)
-        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .send({
+          sets: [
+            { you: 6, opp: 2 },
+            { you: 6, opp: 3 },
+          ],
+        })
         .expect(201);
       await request(server())
         .post(`/fixtures/${accepted.body.fixtureId}/result/confirm`)
@@ -1286,6 +1321,184 @@ describe('Competitions (e2e)', () => {
       expect(bracket.type).toBe('bracket');
       expect(bracket.entries).toHaveLength(0);
       expect(bracket.fixtures).toHaveLength(0);
+    });
+  });
+
+  /**
+   * Phase 5 (Follow-Only Social Graph) item 4 — real fixture-level
+   * result-visibility gating, on top of `assertViewable`'s existing
+   * competition-level gate. `assertViewable` already fully covers a
+   * private-COMMUNITY competition (organizer/active-member only); this
+   * covers the gap it doesn't: a standalone (no-community) or public-
+   * community competition is readable by anyone, so an individual
+   * PRIVATE-PROFILE participant's own result needs its own gate —
+   * `CompetitionsService.redactFixtureResultsForPrivacy` /
+   * `ProfileVisibilityService.canViewParticipantResult`.
+   */
+  describe('Fixture-result privacy gating (Phase 5 item 4)', () => {
+    async function makePrivateLadderWithResult() {
+      const [a, b] = await makePlayers(2, `Priv${Date.now()}`);
+      await request(server())
+        .patch('/me')
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ profileVisibility: 'private' })
+        .expect(200);
+
+      const competition = await createCompetition(a.token, {
+        sportId: 'tennis',
+        name: 'E2E Privacy Gate Ladder',
+        formatType: 'ladder',
+        entries: [a, b].map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: { initialSeeding: 'registrationOrder' },
+      });
+      const stage = competition.stages[0];
+
+      const challenge = await request(server())
+        .post(`/stages/${stage.id}/challenges`)
+        .set('Authorization', `Bearer ${b.token}`)
+        .send({
+          challengerEntryId: entryFor(stage, b.name),
+          challengedEntryId: entryFor(stage, a.name),
+        })
+        .expect(201);
+      const accepted = await request(server())
+        .post(`/challenges/${challenge.body.id}/respond`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ accept: true })
+        .expect(201);
+      const fixtureId = accepted.body.fixtureId;
+
+      await playAndConfirm(fixtureId, b.token, a.token);
+
+      return { a, b, competitionId: competition.id as string };
+    }
+
+    it('redacts the result from an unrelated stranger (unauthenticated)', async () => {
+      const { competitionId } = await makePrivateLadderWithResult();
+      const res = await request(server())
+        .get(`/competitions/${competitionId}`)
+        .expect(200);
+      const fixtureWithResult = res.body.stages[0].fixtures.find(
+        (f: { status: string }) => f.status === 'played',
+      );
+      expect(fixtureWithResult.result).toBeNull();
+    });
+
+    it('redacts the result from an unrelated stranger (authenticated, no relation)', async () => {
+      const { competitionId } = await makePrivateLadderWithResult();
+      const stranger = await signUpPlayer(`PrivStranger${Date.now()}`);
+      const res = await request(server())
+        .get(`/competitions/${competitionId}`)
+        .set('Authorization', `Bearer ${stranger.token}`)
+        .expect(200);
+      const fixtureWithResult = res.body.stages[0].fixtures.find(
+        (f: { status: string }) => f.status === 'played',
+      );
+      expect(fixtureWithResult.result).toBeNull();
+    });
+
+    it('never redacts the result from the private-profile participant themself', async () => {
+      const { a, competitionId } = await makePrivateLadderWithResult();
+      const res = await request(server())
+        .get(`/competitions/${competitionId}`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .expect(200);
+      const fixtureWithResult = res.body.stages[0].fixtures.find(
+        (f: { status: string }) => f.status === 'played',
+      );
+      expect(fixtureWithResult.result).not.toBeNull();
+    });
+
+    it('unlocks the result for an active Follow of the private participant', async () => {
+      const { a, competitionId } = await makePrivateLadderWithResult();
+      const follower = await signUpPlayer(`PrivFollower${Date.now()}`);
+      const follow = await request(server())
+        .post('/follows')
+        .set('Authorization', `Bearer ${follower.token}`)
+        .send({ followeeType: 'user', followeeId: a.userId })
+        .expect(201);
+      await request(server())
+        .post(`/follows/${follow.body.id}/accept`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .expect(201);
+
+      const res = await request(server())
+        .get(`/competitions/${competitionId}`)
+        .set('Authorization', `Bearer ${follower.token}`)
+        .expect(200);
+      const fixtureWithResult = res.body.stages[0].fixtures.find(
+        (f: { status: string }) => f.status === 'played',
+      );
+      expect(fixtureWithResult.result).not.toBeNull();
+    });
+
+    it('unlocks the result for a viewer who shares an active community Membership with the private participant', async () => {
+      const manager = await signUpPlayer(`PrivCommMgr${Date.now()}`);
+      const community = await request(server())
+        .post('/communities')
+        .set('Authorization', `Bearer ${manager.token}`)
+        .send({
+          name: 'Privacy Gate Club',
+          sports: ['tennis'],
+          joinPolicy: 'open',
+        })
+        .expect(201);
+
+      const [a, b] = await makePlayers(2, `PrivComm${Date.now()}`);
+      const fellowMember = await signUpPlayer(`PrivFellow${Date.now()}`);
+      await request(server())
+        .patch('/me')
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ profileVisibility: 'private' })
+        .expect(200);
+
+      for (const p of [a, b, fellowMember]) {
+        await request(server())
+          .post(`/communities/${community.body.id}/join`)
+          .set('Authorization', `Bearer ${p.token}`)
+          .expect(201);
+      }
+
+      const competition = await createCompetition(a.token, {
+        sportId: 'tennis',
+        name: 'E2E Privacy Gate Community Ladder',
+        formatType: 'ladder',
+        communityId: community.body.id,
+        entries: [a, b].map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: { initialSeeding: 'registrationOrder' },
+      });
+      const stage = competition.stages[0];
+      const challenge = await request(server())
+        .post(`/stages/${stage.id}/challenges`)
+        .set('Authorization', `Bearer ${b.token}`)
+        .send({
+          challengerEntryId: entryFor(stage, b.name),
+          challengedEntryId: entryFor(stage, a.name),
+        })
+        .expect(201);
+      const accepted = await request(server())
+        .post(`/challenges/${challenge.body.id}/respond`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ accept: true })
+        .expect(201);
+      await playAndConfirm(accepted.body.fixtureId, b.token, a.token);
+
+      const res = await request(server())
+        .get(`/competitions/${competition.id}`)
+        .set('Authorization', `Bearer ${fellowMember.token}`)
+        .expect(200);
+      const fixtureWithResult = res.body.stages[0].fixtures.find(
+        (f: { status: string }) => f.status === 'played',
+      );
+      expect(fixtureWithResult.result).not.toBeNull();
     });
   });
 });

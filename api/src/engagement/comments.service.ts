@@ -1,4 +1,8 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Comment } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityService } from '../activity/activity.service';
@@ -19,6 +23,7 @@ export interface CommentDto {
   authorName: string;
   authorInitials: string;
   authorTone: string;
+  authorAvatarUrl: string | null;
   content: string | null; // null when deleted — render the placeholder
   deleted: boolean;
   createdAt: string;
@@ -28,7 +33,13 @@ export interface CommentDto {
 }
 
 type CommentWithAuthor = Comment & {
-  author: { id: string; name: string; initials: string; tone: string };
+  author: {
+    id: string;
+    name: string;
+    initials: string;
+    tone: string;
+    avatarUrl: string | null;
+  };
 };
 
 @Injectable()
@@ -50,7 +61,17 @@ export class CommentsService {
   private async findOrThrow(commentId: string): Promise<CommentWithAuthor> {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
-      include: { author: { select: { id: true, name: true, initials: true, tone: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
+        },
+      },
     });
     if (!comment) throw new NotFoundException('Comment not found');
     return comment;
@@ -64,7 +85,10 @@ export class CommentsService {
    * Activity with no communityId (a personal/friendly card) has no
    * community admin at all.
    */
-  private async isCommunityAdmin(communityId: string | null, userId: string): Promise<boolean> {
+  private async isCommunityAdmin(
+    communityId: string | null,
+    userId: string,
+  ): Promise<boolean> {
     if (!communityId) return false;
     const membership = await this.prisma.membership.findFirst({
       where: { communityId, userId, status: 'active', role: 'manager' },
@@ -84,6 +108,7 @@ export class CommentsService {
       authorName: comment.author.name,
       authorInitials: comment.author.initials,
       authorTone: comment.author.tone,
+      authorAvatarUrl: comment.author.avatarUrl,
       content: deleted ? null : comment.content,
       deleted,
       createdAt: comment.createdAt.toISOString(),
@@ -110,7 +135,17 @@ export class CommentsService {
       this.prisma.comment.findMany({
         where: { activityId },
         orderBy: { createdAt: 'asc' },
-        include: { author: { select: { id: true, name: true, initials: true, tone: true } } },
+        include: {
+          author: {
+            select: {
+              id: true,
+              name: true,
+              initials: true,
+              tone: true,
+              avatarUrl: true,
+            },
+          },
+        },
       }),
       this.activity.getParticipantUserIds(activityId),
       this.isCommunityAdmin(activity.communityId, viewerUserId),
@@ -120,29 +155,53 @@ export class CommentsService {
     return comments.map((c) =>
       this.toDto(c, {
         canEdit: c.authorId === viewerUserId,
-        canDelete: c.authorId === viewerUserId || viewerIsOwner || viewerIsAdmin,
+        canDelete:
+          c.authorId === viewerUserId || viewerIsOwner || viewerIsAdmin,
       }),
     );
   }
 
-  async create(activityId: string, userId: string, content: string): Promise<CommentDto> {
+  async create(
+    activityId: string,
+    userId: string,
+    content: string,
+  ): Promise<CommentDto> {
     await this.assertActivityExists(activityId);
     const created = await this.prisma.comment.create({
       data: { activityId, authorId: userId, content },
-      include: { author: { select: { id: true, name: true, initials: true, tone: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
+        },
+      },
     });
 
-    await this.notifier.notifyCardEngagement(activityId, userId, 'notif_comment_new', {
+    await this.notifier.notifyCardEngagement(
       activityId,
-      commentId: created.id,
-      authorId: userId,
-    });
+      userId,
+      'notif_comment_new',
+      {
+        activityId,
+        commentId: created.id,
+        authorId: userId,
+      },
+    );
 
     // The author can always edit/delete their own fresh comment.
     return this.toDto(created, { canEdit: true, canDelete: true });
   }
 
-  async editComment(commentId: string, userId: string, newContent: string): Promise<CommentDto> {
+  async editComment(
+    commentId: string,
+    userId: string,
+    newContent: string,
+  ): Promise<CommentDto> {
     const comment = await this.findOrThrow(commentId);
     if (comment.deletedAt) {
       throw new NotFoundException('Comment not found');
@@ -153,7 +212,17 @@ export class CommentsService {
     const updated = await this.prisma.comment.update({
       where: { id: commentId },
       data: { content: newContent, editedAt: new Date() },
-      include: { author: { select: { id: true, name: true, initials: true, tone: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
+        },
+      },
     });
     return this.toDto(updated, { canEdit: true, canDelete: true });
   }
@@ -187,19 +256,33 @@ export class CommentsService {
 
     const isAuthor = comment.authorId === userId;
     const [ownerUserIds, isCommunityAdmin] = await Promise.all([
-      comment.activityId ? this.activity.getParticipantUserIds(comment.activityId) : Promise.resolve([]),
+      comment.activityId
+        ? this.activity.getParticipantUserIds(comment.activityId)
+        : Promise.resolve([]),
       this.isCommunityAdmin(activity?.communityId ?? null, userId),
     ]);
     const isCardOwner = ownerUserIds.includes(userId);
 
     if (!isAuthor && !isCardOwner && !isCommunityAdmin) {
-      throw new ForbiddenException('You do not have permission to delete this comment');
+      throw new ForbiddenException(
+        'You do not have permission to delete this comment',
+      );
     }
 
     const deleted = await this.prisma.comment.update({
       where: { id: commentId },
       data: { deletedAt: new Date(), deletedBy: userId },
-      include: { author: { select: { id: true, name: true, initials: true, tone: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
+        },
+      },
     });
     return this.toDto(deleted, { canEdit: false, canDelete: false });
   }

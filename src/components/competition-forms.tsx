@@ -106,7 +106,7 @@ export function ToggleRow({ label, value, onChange }: { label: string; value: bo
   return (
     <View style={[fs.row, fs.toggleRow]}>
       <Text style={[fs.rowLabel, { fontFamily: f.bodyMed, flex: 1 }]}>{label}</Text>
-      <Toggle value={value} onChange={onChange} />
+      <Toggle value={value} onChange={onChange} label={label} />
     </View>
   );
 }

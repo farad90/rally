@@ -88,7 +88,6 @@ interface AuthState {
   uploadCoverPhoto: (uri: string, mimeType: string, fileName: string) => Promise<void>;
   setProfileVisibility: (v: Visibility) => Promise<void>;
   setCoachVisibility: (v: Visibility) => Promise<void>;
-  setChallengePolicy: (v: ChallengePolicy) => Promise<void>;
   setNotificationPref: (cat: NotificationCategory, on: boolean) => Promise<void>;
   setUserLocale: (locale: LocaleId) => Promise<void>;
   updateCoverPhoto: (url: string | null) => Promise<void>;
@@ -303,7 +302,10 @@ export const useAuthStore = create<AuthState>()(
       },
       setProfileVisibility: (v) => patchMe(set, get, { profileVisibility: v }),
       setCoachVisibility: (v) => patchMe(set, get, { coachVisibility: v }),
-      setChallengePolicy: (v) => patchMe(set, get, { challengePolicy: v }),
+      // setChallengePolicy removed Phase 5 (Follow-Only Social Graph) — its
+      // only caller (Settings > Privacy's "connections only" toggle) was
+      // removed the same phase; ChallengePolicy stays a single-value
+      // ('anyone') read-only field on SessionUser, see src/api/types.ts.
       setNotificationPref: (cat, on) => {
         const user = get().user;
         return patchMe(set, get, { notifications: { ...(user?.notifications ?? {}), [cat]: on } });

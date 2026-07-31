@@ -8,15 +8,18 @@
  * project workflow) until the Activity Engine ships. The language
  * switcher moved to app/settings/language.tsx (Stage 6).
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather, FontAwesome } from '@expo/vector-icons';
-import { Avatar, Card, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, Card, Chip, SegmentedControl, TextField, useFonts2 } from '@/components/ui';
+import { NumberRow, MultiSelectRow, ToggleRow } from '@/components/competition-forms';
+import { SPORT_CONFIGS } from '@/components/explore';
 import { color, radius, shadow, space } from '@/theme/tokens';
-import { fmtDate, fmtNum } from '@/i18n';
+import { fmtDate, fmtNum, LOCALES } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
-import { SportId } from '@/types/engine';
+import { useCoachStore } from '@/store/coach';
+import { LanguageCode, SportId } from '@/types/engine';
 
 interface SportLevel { sport: SportId; level: number; }
 
@@ -224,12 +227,153 @@ function WeekStrip() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Coach facet — v2.1 §2 "Profile = one page, Player | Coach facet       */
+/* switcher shown only when the role is held." B8 (Roadmap V2) built the */
+/* activation + edit flow the CoachProfile schema model had no way to    */
+/* reach before (confirmed: no role-activation endpoint, no edit UI,     */
+/* zero rows possible). Directory eligibility is "role held + profile    */
+/* exists" — no separate discoverability opt-out for v1, see             */
+/* api/src/coach/coach.service.ts's own doc comment for why               */
+/* User.coachVisibility isn't reused for this (it governs something      */
+/* else — coach<->student relationship display, per                      */
+/* app/settings/privacy.tsx's own copy).                                  */
+/* ------------------------------------------------------------------ */
+function CoachProfileEditor() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const myProfile = useCoachStore((s) => s.myProfile);
+  const updateMyProfile = useCoachStore((s) => s.updateMyProfile);
+  const [sportsCoached, setSportsCoached] = useState<Array<{ sport: SportId; level: number }>>(
+    (myProfile?.sportsCoached ?? []) as Array<{ sport: SportId; level: number }>,
+  );
+  const [experienceYears, setExperienceYears] = useState(myProfile?.experienceYears ?? 0);
+  const [languages, setLanguages] = useState<LanguageCode[]>((myProfile?.languages ?? []) as LanguageCode[]);
+  const [venues, setVenues] = useState(myProfile?.venues ?? []);
+  const [certificationOnFile, setCertificationOnFile] = useState(myProfile?.certificationOnFile ?? false);
+  const [venueDraft, setVenueDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const selectedSports = sportsCoached.map((s) => s.sport);
+  const addVenue = () => {
+    const v = venueDraft.trim();
+    if (!v || venues.includes(v)) return;
+    setVenues([...venues, v]);
+    setVenueDraft('');
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await updateMyProfile({ sportsCoached, experienceYears, languages, venues, certificationOnFile });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold, marginTop: 0 }]}>{t('coach_edit_title')}</Text>
+      <MultiSelectRow<SportId>
+        label={t('coach_sports_coached')}
+        value={selectedSports}
+        options={SPORT_CONFIGS.map((sc) => ({ value: sc.id, label: t(sc.nameKey) }))}
+        onChange={(sports) => setSportsCoached(sports.map((sport) => sportsCoached.find((s) => s.sport === sport) ?? { sport, level: 3 }))}
+      />
+      {sportsCoached.map((s) => (
+        <NumberRow
+          key={s.sport}
+          label={`${t(SPORT_CONFIGS.find((sc) => sc.id === s.sport)!.nameKey)} — ${t('coach_level_label')}`}
+          value={s.level}
+          onChange={(v) => setSportsCoached((prev) => prev.map((x) => (x.sport === s.sport ? { ...x, level: v } : x)))}
+        />
+      ))}
+      <NumberRow label={t('coach_experience_years')} value={experienceYears} onChange={setExperienceYears} />
+      <MultiSelectRow<LanguageCode>
+        label={t('coach_languages')}
+        value={languages}
+        options={(Object.keys(LOCALES) as LanguageCode[]).map((l) => ({ value: l, label: LOCALES[l].label }))}
+        onChange={setLanguages}
+      />
+      <ToggleRow label={t('coach_certification_on_file')} value={certificationOnFile} onChange={setCertificationOnFile} />
+
+      <Text style={[st.coachFieldLabel, { fontFamily: f.bodyMed }]}>{t('coach_venues')}</Text>
+      <View style={st.venuesWrap}>
+        {venues.map((v) => (
+          <Pressable key={v} onPress={() => setVenues(venues.filter((x) => x !== v))} style={st.venueChip} accessibilityRole="button" accessibilityLabel={t('coach_remove_venue', { name: v })}>
+            <Text style={[st.venueChipText, { fontFamily: f.bodyMed }]}>{v}</Text>
+            <Feather name="x" size={13} color={color.ink2} />
+          </Pressable>
+        ))}
+      </View>
+      <View style={st.venueAddRow}>
+        <View style={{ flex: 1 }}>
+          <TextField value={venueDraft} onChangeText={setVenueDraft} placeholder={t('coach_add_venue_placeholder')} />
+        </View>
+        <Pressable onPress={addVenue} style={st.venueAddBtn} accessibilityRole="button" accessibilityLabel={t('coach_add_venue')}>
+          <Feather name="plus" size={18} color={color.white} />
+        </Pressable>
+      </View>
+
+      <View style={{ marginTop: space.md }}>
+        <Btn label={t('coach_save')} kind="court" onPress={busy ? undefined : save} />
+      </View>
+    </Card>
+  );
+}
+
+function CoachFacetSection() {
+  const { t } = useTranslation();
+  const myProfile = useCoachStore((s) => s.myProfile);
+  const loaded = useCoachStore((s) => s.loaded);
+  const fetchMyProfile = useCoachStore((s) => s.fetchMyProfile);
+  const activate = useCoachStore((s) => s.activate);
+  const [facet, setFacet] = useState<'player' | 'coach'>('player');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetchMyProfile().catch(() => {});
+  }, [fetchMyProfile]);
+
+  if (!loaded) return null;
+
+  if (!myProfile?.active) {
+    return (
+      <Card>
+        <Text style={[st.sectionTitle, { marginTop: 0 }]}>{t('coach_become_title')}</Text>
+        <Text style={st.coachBecomeDesc}>{t('coach_become_desc')}</Text>
+        <Btn
+          label={t('coach_become_cta')}
+          onPress={busy ? undefined : async () => {
+            setBusy(true);
+            try { await activate(); } finally { setBusy(false); }
+          }}
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <View>
+      <SegmentedControl
+        segments={[
+          { key: 'player', label: t('coach_facet_player') },
+          { key: 'coach', label: t('coach_facet_coach') },
+        ]}
+        active={facet}
+        onChange={(k) => setFacet(k as 'player' | 'coach')}
+      />
+      {facet === 'coach' ? <CoachProfileEditor /> : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Screen                                                               */
 /* ------------------------------------------------------------------ */
 export function ProfileScreen() {
   return (
     <View>
       <ProfileHero />
+      <CoachFacetSection />
       <StatGrid />
       <AchievementsRail />
       <WeekStrip />
@@ -307,4 +451,19 @@ const st = StyleSheet.create({
   weekDayNumTextOn: { color: color.white },
   weekDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: 'transparent' },
   weekDotOn: { backgroundColor: color.ball, borderWidth: 1, borderColor: color.court },
+
+  coachBecomeDesc: { fontSize: 13, color: color.ink2, lineHeight: 19, marginBottom: space.md },
+  coachFieldLabel: { fontSize: 13, color: color.ink, marginTop: space.sm, marginBottom: 6 },
+  venuesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.sm },
+  venueChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: color.courtSoft, borderRadius: radius.chip,
+    paddingVertical: 6, paddingHorizontal: 10,
+  },
+  venueChipText: { fontSize: 12.5, color: color.ink },
+  venueAddRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
+  venueAddBtn: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: color.court,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 2,
+  },
 });

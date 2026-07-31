@@ -1,13 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { TelegramVerifier } from './telegram-verifier';
+import { GroupInfoResult, TelegramVerifier } from './telegram-verifier';
 
 interface GetChatMemberResponse {
   ok: boolean;
   description?: string;
   result?: {
-    status: 'creator' | 'administrator' | 'member' | 'restricted' | 'left' | 'kicked';
+    status:
+      'creator' | 'administrator' | 'member' | 'restricted' | 'left' | 'kicked';
     is_member?: boolean;
+  };
+}
+
+interface GetChatResponse {
+  ok: boolean;
+  description?: string;
+  result?: {
+    title?: string;
   };
 }
 
@@ -64,5 +73,32 @@ export class RealTelegramVerifier extends TelegramVerifier {
     if (ALWAYS_MEMBER_STATUSES.has(status)) return true;
     if (status === 'restricted') return is_member === true;
     return false; // left | kicked
+  }
+
+  async getGroupInfo(groupId: string): Promise<GroupInfoResult> {
+    const token = this.config.getOrThrow<string>('TELEGRAM_BOT_TOKEN');
+    const url = new URL(`https://api.telegram.org/bot${token}/getChat`);
+    url.searchParams.set('chat_id', groupId);
+
+    let data: GetChatResponse;
+    try {
+      const res = await fetch(url);
+      data = (await res.json()) as GetChatResponse;
+    } catch (err) {
+      this.logger.warn(
+        `getChat request failed for group ${groupId}: ${String(err)}`,
+      );
+      return { ok: false, error: 'Request to Telegram failed' };
+    }
+
+    if (!data.ok || !data.result) {
+      const error = data.description ?? 'unknown error';
+      this.logger.warn(
+        `getChat returned not-ok for group ${groupId}: ${error}`,
+      );
+      return { ok: false, error };
+    }
+
+    return { ok: true, title: data.result.title };
   }
 }

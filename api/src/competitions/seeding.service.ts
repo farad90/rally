@@ -165,7 +165,11 @@ export class SeedingService {
     byePolicy: 'topSeedsFirst' | 'random',
   ) {
     const rounds = totalRounds(drawSize);
-    const round1 = buildFirstRoundPairings(orderedEntryIds, drawSize, byePolicy);
+    const round1 = buildFirstRoundPairings(
+      orderedEntryIds,
+      drawSize,
+      byePolicy,
+    );
 
     const roundFixtures: Record<
       number,
@@ -247,7 +251,7 @@ export class SeedingService {
         competitionId,
         type: StageType.bracket,
         order: 0,
-        config: { ...rules, drawSize } as unknown as Prisma.InputJsonValue,
+        config: { ...rules, drawSize },
       },
     });
     const ordered = this.orderBySeeding(entries, rules.seedingMethod);
@@ -296,7 +300,7 @@ export class SeedingService {
           drawSize,
           bracketSection: 'winners',
           backdrawFeedRounds: feedRounds,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     const ordered = this.orderBySeeding(entries, rules.seedingMethod);
@@ -324,7 +328,7 @@ export class SeedingService {
           drawSize,
           bracketSection: 'losers',
           backdrawFeedRounds: feedRounds,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     const shape = buildBackdrawShape(drawSize, feedRounds);
@@ -382,7 +386,7 @@ export class SeedingService {
           compassDirection: chain[0],
           compassChain: chain,
           compassChainIndex: 0,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     const ordered = this.orderBySeeding(entries, rules.seedingMethod);
@@ -419,8 +423,8 @@ export class SeedingService {
     const drawSize = rules.drawSize ?? nextPowerOfTwo(entries.length);
     const feedRounds =
       rules.variant === 'feedIn'
-        ? rules.feedInRounds ?? [1, 2]
-        : rules.consolationEntryRounds ?? [1];
+        ? (rules.feedInRounds ?? [1, 2])
+        : (rules.consolationEntryRounds ?? [1]);
 
     const mainStage = await tx.stage.create({
       data: {
@@ -432,7 +436,7 @@ export class SeedingService {
           drawSize,
           bracketSection: 'main',
           backdrawFeedRounds: feedRounds,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     const ordered = this.orderBySeeding(entries, rules.seedingMethod);
@@ -458,7 +462,7 @@ export class SeedingService {
             drawSize,
             bracketSection: 'backdraw',
             backdrawFeedRounds: feedRounds,
-          } as unknown as Prisma.InputJsonValue,
+          },
         },
       });
       for (const r of shape) {
@@ -628,7 +632,8 @@ export class SeedingService {
     return this.prisma.$transaction(async (tx) => {
       const ordered = this.orderBySeeding(entries, 'ratingBased');
       const numberOfBoxes =
-        rules.numberOfBoxes ?? Math.max(1, Math.ceil(ordered.length / rules.boxSize));
+        rules.numberOfBoxes ??
+        Math.max(1, Math.ceil(ordered.length / rules.boxSize));
       const boxes = assignGroups(
         ordered.map((_, i) => String(i)),
         numberOfBoxes,
@@ -653,7 +658,7 @@ export class SeedingService {
               // Prisma column. Older cycles are never overwritten, just
               // outnumbered by a higher cycleNumber — archived-by-default.
               cycleNumber: 1,
-            } as unknown as Prisma.InputJsonValue,
+            },
           },
         });
         const createdEntries = await this.createEntries(
@@ -704,7 +709,7 @@ export class SeedingService {
           boxIndex,
           boxLeague: true,
           cycleNumber,
-        } as unknown as Prisma.InputJsonValue,
+        },
       },
     });
     const copiedEntries: { id: string }[] = [];
@@ -761,7 +766,11 @@ export class SeedingService {
       const createdEntries = await this.createEntries(stage.id, ordered, tx);
       const orderedIds = createdEntries.map((e) => e.id);
 
-      let tieFixtures: { id: string; entryAId: string | null; entryBId: string | null }[] = [];
+      let tieFixtures: {
+        id: string;
+        entryAId: string | null;
+        entryBId: string | null;
+      }[] = [];
 
       if (rules.structureType === 'pool') {
         const pairings = buildRoundRobinPairings(orderedIds, 'single');
@@ -897,9 +906,17 @@ export class SeedingService {
           });
         }
       }
-      const standingCount = await tx.standingEntry.count({ where: { stageId } });
+      const standingCount = await tx.standingEntry.count({
+        where: { stageId },
+      });
       await tx.standingEntry.create({
-        data: { stageId, entryId, rank: standingCount + 1, points: 0, record: {} },
+        data: {
+          stageId,
+          entryId,
+          rank: standingCount + 1,
+          points: 0,
+          record: {},
+        },
       });
     });
   }
@@ -927,9 +944,17 @@ export class SeedingService {
         });
         await this.createRubbersForTie(tx, stageId, tie, rules);
       }
-      const standingCount = await tx.standingEntry.count({ where: { stageId } });
+      const standingCount = await tx.standingEntry.count({
+        where: { stageId },
+      });
       await tx.standingEntry.create({
-        data: { stageId, entryId, rank: standingCount + 1, points: 0, record: {} },
+        data: {
+          stageId,
+          entryId,
+          rank: standingCount + 1,
+          points: 0,
+          record: {},
+        },
       });
     });
   }
@@ -945,7 +970,10 @@ export class SeedingService {
    * full — a stated default: bracket draws have no generic "insert a
    * player" operation beyond reclaiming an open bye).
    */
-  async fillBracketByeIfAvailable(stageId: string, entryId: string): Promise<boolean> {
+  async fillBracketByeIfAvailable(
+    stageId: string,
+    entryId: string,
+  ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       const round1 = await tx.fixture.findMany({
         where: { stageId, round: 1, parentFixtureId: null },

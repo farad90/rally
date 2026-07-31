@@ -68,7 +68,16 @@ export class CreateCompetitionDto {
   @IsString()
   name!: string;
 
-  @IsIn(['ladder', 'bracket', 'pool', 'swiss', 'team', 'league', 'box', 'custom'])
+  @IsIn([
+    'ladder',
+    'bracket',
+    'pool',
+    'swiss',
+    'team',
+    'league',
+    'box',
+    'custom',
+  ])
   formatType!: FormatType;
 
   @IsArray()

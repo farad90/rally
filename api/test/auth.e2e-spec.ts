@@ -67,7 +67,9 @@ describe('Auth (e2e)', () => {
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
     if (!captured)
-      throw new Error('OTP request did not return a devCode (non-production only)');
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 

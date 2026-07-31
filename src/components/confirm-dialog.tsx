@@ -38,16 +38,23 @@ export function ConfirmDialog({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable style={cd.backdrop} onPress={onCancel}>
-        <Pressable style={cd.card} onPress={(e) => e.stopPropagation()}>
-          <Text style={[cd.title, { fontFamily: f.display }]}>{title}</Text>
+        <Pressable style={cd.card} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal accessibilityRole="none">
+          <Text style={[cd.title, { fontFamily: f.display }]} accessibilityRole="header">{title}</Text>
           {message ? <Text style={[cd.message, { fontFamily: f.body }]}>{message}</Text> : null}
           <View style={cd.row}>
-            <Pressable style={[cd.btn, cd.btnGhost]} onPress={onCancel}>
+            <Pressable
+              style={[cd.btn, cd.btnGhost]}
+              onPress={onCancel}
+              accessibilityRole="button"
+              accessibilityLabel={t('danger_cancel')}
+            >
               <Text style={[cd.btnText, { fontFamily: f.bodyBold, color: color.ink }]}>{t('danger_cancel')}</Text>
             </Pressable>
             <Pressable
               style={[cd.btn, { backgroundColor: destructive ? color.loss : color.court }]}
               onPress={onConfirm}
+              accessibilityRole="button"
+              accessibilityLabel={confirmLabel ?? t('confirm_dialog_confirm')}
             >
               <Text style={[cd.btnText, { fontFamily: f.bodyBold, color: color.white }]}>
                 {confirmLabel ?? t('confirm_dialog_confirm')}

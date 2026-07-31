@@ -100,6 +100,12 @@ function baseUrl(): string {
   return url;
 }
 
+/** Roadmap V2 B12 — src/lib/realtime.ts needs the same base URL apiFetch
+ *  builds against, to point socket.io-client at the same backend. */
+export function apiBaseUrl(): string {
+  return baseUrl();
+}
+
 /** Calls POST /auth/refresh and persists the rotated token pair. Returns
  *  the new access token, or null if there's no refresh token / it was
  *  rejected. Exported so auth.ts can proactively reconcile the session on

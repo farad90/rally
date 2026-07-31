@@ -6,14 +6,15 @@
  * Screen/StepHeader chrome) since that's this app's only existing
  * precedent for "view someone else."
  *
- * Renders exactly the four tiers `GET /users/:id/profile` returns (v2.3
- * §1.3) — `none`/`follow` show basics only (+ recentActivity once the
- * Activity Engine populates it, currently always empty per
- * BACKEND-PROGRESS.md), `public`/`connection` show the full tier
- * (bio/city/achievements). Follow and Connect are independent buttons,
- * each reflecting real state cross-referenced from the caller's own
- * following/connections lists (see src/store/social.ts's header comment
- * for why that cross-reference is needed).
+ * Renders the tiers `GET /users/:id/profile` returns (v2.3 §1.3,
+ * single-tier as of Phase 5 — see CLAUDE.md's Phase 5 section) — `none`
+ * shows basics only, `public`/`follow` both show the full tier
+ * (bio/city/achievements/recentActivity). Follow is the only relationship
+ * button here now — Connect/`requestConnection` was removed Phase 5
+ * (Connection is no longer a creatable feature); Follow's own state is
+ * cross-referenced from the caller's own following list (see
+ * src/store/social.ts's header comment for why that cross-reference is
+ * needed).
  */
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -32,28 +33,21 @@ export default function OtherUserProfile() {
   const myId = useAuthStore((s) => s.user?.id);
   const profile = useSocialStore((s) => s.profiles[userId]);
   const following = useSocialStore((s) => s.following);
-  const connections = useSocialStore((s) => s.connections);
   const fetchProfile = useSocialStore((s) => s.fetchProfile);
   const fetchFollowing = useSocialStore((s) => s.fetchFollowing);
-  const fetchConnections = useSocialStore((s) => s.fetchConnections);
   const followAction = useSocialStore((s) => s.follow);
   const unfollowAction = useSocialStore((s) => s.unfollow);
-  const requestConnectionAction = useSocialStore((s) => s.requestConnection);
-  const [busy, setBusy] = useState<'follow' | 'connect' | null>(null);
+  const [busy, setBusy] = useState<'follow' | null>(null);
 
   useEffect(() => {
     if (!userId) return;
     fetchProfile(userId).catch(() => {});
     fetchFollowing().catch(() => {});
-    fetchConnections().catch(() => {});
-  }, [userId, fetchProfile, fetchFollowing, fetchConnections]);
+  }, [userId, fetchProfile, fetchFollowing]);
 
   if (!profile) return null;
 
   const myFollow = following.find((flw) => flw.followeeType === 'user' && flw.followeeUserId === userId);
-  const myConnection = connections.find(
-    (rel) => (rel.partyAId === userId || rel.partyBId === userId) && (rel.status === 'active' || rel.status === 'requested'),
-  );
 
   const onFollow = async () => {
     setBusy('follow');
@@ -67,29 +61,16 @@ export default function OtherUserProfile() {
     }
   };
 
-  const onConnect = async () => {
-    if (myConnection) return; // requested/active — no cancel action wired this stage
-    setBusy('connect');
-    try {
-      await requestConnectionAction(userId);
-    } catch {
-      // network/validation errors are already toasted by the api client
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const followLabel = myFollow?.status === 'active' ? t('following_btn') : myFollow?.status === 'pending' ? t('follow_requested_btn') : t('follow_btn');
-  const connectLabel = myConnection?.status === 'active' ? t('connected_btn') : myConnection?.status === 'requested' ? t('connect_requested_btn') : t('connect_btn');
 
-  const showFull = profile.tier === 'public' || profile.tier === 'connection';
+  const showFull = profile.tier === 'public' || profile.tier === 'follow';
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
       <View style={s.handle} />
 
       <View style={s.header}>
-        <Avatar initials={profile.initials} tone={profile.tone} size={72} />
+        <Avatar initials={profile.initials} tone={profile.tone} photoUrl={profile.avatarUrl} size={72} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={[s.name, { fontFamily: f.display }]}>{profile.name}</Text>
           {showFull && profile.city ? <Text style={[s.city, { fontFamily: f.body }]}>{profile.city}</Text> : null}
@@ -100,9 +81,6 @@ export default function OtherUserProfile() {
         <View style={s.actionsRow}>
           <View style={{ flex: 1 }}>
             <Btn label={busy === 'follow' ? '…' : followLabel} kind={myFollow?.status === 'active' ? 'ghost' : 'court'} onPress={busy ? undefined : onFollow} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Btn label={busy === 'connect' ? '…' : connectLabel} kind={myConnection ? 'ghost' : 'ink'} onPress={busy || myConnection ? undefined : onConnect} />
           </View>
         </View>
       ) : null}

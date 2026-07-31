@@ -1,4 +1,13 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
@@ -12,7 +21,10 @@ export class CommentsController {
   constructor(private readonly comments: CommentsService) {}
 
   @Get('activities/:activityId/comments')
-  list(@Param('activityId') activityId: string, @CurrentUser() user: RequestUser) {
+  list(
+    @Param('activityId') activityId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
     return this.comments.list(activityId, user.userId);
   }
 
@@ -26,7 +38,11 @@ export class CommentsController {
   }
 
   @Patch('comments/:id')
-  edit(@Param('id') id: string, @CurrentUser() user: RequestUser, @Body() dto: UpdateCommentDto) {
+  edit(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateCommentDto,
+  ) {
     return this.comments.editComment(id, user.userId, dto.content);
   }
 

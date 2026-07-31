@@ -232,6 +232,10 @@ export default function RootLayout() {
           <Stack.Screen name="profile/[userId]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="community/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="create" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="create-event" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="create-poll" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="create-announcement" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="create-news" options={{ presentation: 'modal' }} />
           <Stack.Screen name="competition/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="competition/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="competition/report-result" options={{ presentation: 'modal' }} />

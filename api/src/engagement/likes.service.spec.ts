@@ -29,7 +29,9 @@ describe('LikesService.like', () => {
 
     const result = await service.like('EVT-1', 'user-1');
 
-    expect(prisma.like.create).toHaveBeenCalledWith({ data: { activityId: 'EVT-1', userId: 'user-1' } });
+    expect(prisma.like.create).toHaveBeenCalledWith({
+      data: { activityId: 'EVT-1', userId: 'user-1' },
+    });
     expect(notifier.notifyCardEngagement).toHaveBeenCalledWith(
       'EVT-1',
       'user-1',
@@ -64,7 +66,9 @@ describe('LikesService.unlike', () => {
 
     const result = await service.unlike('EVT-1', 'user-1');
 
-    expect(prisma.like.deleteMany).toHaveBeenCalledWith({ where: { activityId: 'EVT-1', userId: 'user-1' } });
+    expect(prisma.like.deleteMany).toHaveBeenCalledWith({
+      where: { activityId: 'EVT-1', userId: 'user-1' },
+    });
     expect(result).toEqual({ count: 0, likedByMe: false });
   });
 });

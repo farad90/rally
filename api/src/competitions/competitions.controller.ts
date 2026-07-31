@@ -1,6 +1,8 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { OptionalCurrentUser } from '../auth/optional-current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
 import { CompetitionsService } from './competitions.service';
 import { CreateCompetitionDto } from './dto/create-competition.dto';
@@ -21,9 +23,17 @@ export class CompetitionsController {
     return this.competitions.create(user.userId, dto);
   }
 
+  @UseGuards(OptionalJwtAuthGuard)
   @Get(':id')
-  get(@Param('id') id: string) {
-    return this.competitions.getById(id);
+  async get(
+    @Param('id') id: string,
+    @OptionalCurrentUser() user?: RequestUser,
+  ) {
+    await this.competitions.assertViewable(id, user?.userId ?? null);
+    // Phase 5 item 4 — explicit `user?.userId ?? null` (never omitted) so
+    // getById's per-fixture privacy redaction always runs on this public
+    // route, regardless of whether the caller is authenticated.
+    return this.competitions.getById(id, undefined, user?.userId ?? null);
   }
 
   // Unauthenticated by design, same precedent as GET /activities/:id/card:
@@ -41,8 +51,13 @@ export class CompetitionsController {
   endLadderCycle(
     @Param('stageId') stageId: string,
     @Body('topN') topN: number,
+    @CurrentUser() user: RequestUser,
   ) {
-    return this.progression.endLadderCycleWithTopNKnockout(stageId, topN);
+    return this.progression.endLadderCycleWithTopNKnockout(
+      stageId,
+      topN,
+      user.userId,
+    );
   }
 
   @UseGuards(JwtAuthGuard)
@@ -50,8 +65,13 @@ export class CompetitionsController {
   advanceToKnockout(
     @Param('stageId') stageId: string,
     @Body('advancingPerGroup') advancingPerGroup: number,
+    @CurrentUser() user: RequestUser,
   ) {
-    return this.progression.advancePoolToKnockout(stageId, advancingPerGroup);
+    return this.progression.advancePoolToKnockout(
+      stageId,
+      advancingPerGroup,
+      user.userId,
+    );
   }
 
   @UseGuards(JwtAuthGuard)

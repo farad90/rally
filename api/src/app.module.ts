@@ -4,6 +4,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { validateEnv } from './config/env.validation';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -18,6 +19,9 @@ import { MediaModule } from './media/media.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { ToursModule } from './tours/tours.module';
 import { EngagementModule } from './engagement/engagement.module';
+import { CoachModule } from './coach/coach.module';
+import { PostsModule } from './posts/posts.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -35,6 +39,7 @@ import { EngagementModule } from './engagement/engagement.module';
       }),
     }),
     PrismaModule,
+    RealtimeModule,
     ActivityModule,
     NotificationsModule,
     AuthModule,
@@ -48,6 +53,9 @@ import { EngagementModule } from './engagement/engagement.module';
     AccountDeletionModule,
     ToursModule,
     EngagementModule,
+    CoachModule,
+    PostsModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],

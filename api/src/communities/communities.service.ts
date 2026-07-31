@@ -94,7 +94,13 @@ export class CommunitiesService {
     });
   }
 
-  private async assertManager(communityId: string, userId: string) {
+  /**
+   * Public (not private) since B9 (Roadmap V2) — the same "active manager
+   * of this community" gate is now also needed by `api/src/posts/`
+   * (Announcement/Event/Poll creation), not just this service's own
+   * membership-management actions. One check, reused, not duplicated.
+   */
+  async assertManager(communityId: string, userId: string) {
     const membership = await this.prisma.membership.findUnique({
       where: { communityId_userId: { communityId, userId } },
     });
@@ -105,6 +111,25 @@ export class CommunitiesService {
     ) {
       throw new ForbiddenException(
         'Only an active manager of this community can do that',
+      );
+    }
+  }
+
+  /**
+   * B9 (Roadmap V2) — News is the one feed-content type with no natural
+   * community to scope it to (it's platform-wide by product decision, see
+   * ROADMAP-V2.md's B9 entry). There's no platform-admin role anywhere in
+   * this schema, so the chosen gate is "an active manager of ANY
+   * community" — broader than `assertManager`, which needs one specific
+   * `communityId` to check against.
+   */
+  async assertAnyManager(userId: string) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, status: 'active', role: 'manager' },
+    });
+    if (!membership) {
+      throw new ForbiddenException(
+        'Only an active manager of at least one community can do that',
       );
     }
   }

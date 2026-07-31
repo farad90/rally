@@ -22,14 +22,20 @@ describe('Registration (e2e)', () => {
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+      }),
     );
     await app.init();
     prisma = moduleFixture.get(PrismaService);
   });
 
   afterAll(async () => {
-    const testUsers = await prisma.user.findMany({ where: { name: { in: createdUserNames } } });
+    const testUsers = await prisma.user.findMany({
+      where: { name: { in: createdUserNames } },
+    });
     await prisma.competition.deleteMany({
       where: { createdByUserId: { in: testUsers.map((u) => u.id) } },
     });
@@ -51,7 +57,9 @@ describe('Registration (e2e)', () => {
     return captured;
   }
 
-  async function signUpPlayer(name: string): Promise<{ userId: string; token: string }> {
+  async function signUpPlayer(
+    name: string,
+  ): Promise<{ userId: string; token: string }> {
     createdUserNames.push(name);
     const email = `${name.replace(/\s+/g, '').toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
     const code = await requestOtpAndCapture(email);
@@ -76,7 +84,10 @@ describe('Registration (e2e)', () => {
     return players;
   }
 
-  async function createCompetition(token: string, body: Record<string, unknown>) {
+  async function createCompetition(
+    token: string,
+    body: Record<string, unknown>,
+  ) {
     const res = await request(server())
       .post('/competitions')
       .set('Authorization', `Bearer ${token}`)
@@ -90,8 +101,15 @@ describe('Registration (e2e)', () => {
     return res.body;
   }
 
-  function entryFor(competition: { stages: { entries: { id: string; memberUserIds: string[] }[] }[] }, userId: string) {
-    return competition.stages.flatMap((s) => s.entries).find((e) => e.memberUserIds.includes(userId));
+  function entryFor(
+    competition: {
+      stages: { entries: { id: string; memberUserIds: string[] }[] }[];
+    },
+    userId: string,
+  ) {
+    return competition.stages
+      .flatMap((s) => s.entries)
+      .find((e) => e.memberUserIds.includes(userId));
   }
 
   describe('open mode — capacity + waitlist', () => {
@@ -106,7 +124,11 @@ describe('Registration (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Open Registration',
         formatType: 'pool',
-        entries: seeded.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: seeded.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { variant: 'roundRobin' },
         registrationConfig: { mode: 'open', capacity: 2, waitlist: true },
       });
@@ -126,9 +148,12 @@ describe('Registration (e2e)', () => {
       const before = await getCompetition(competitionId);
       const seededEntry = entryFor(before, seeded[0].userId)!;
       expect(seededEntry.status).toBe('active');
-      const waitlistedJoinerId = (before.stages[0].entries as { status: string; memberUserIds: string[] }[]).find(
-        (e) => e.status === 'waitlisted',
-      )!.memberUserIds[0];
+      const waitlistedJoinerId = (
+        before.stages[0].entries as {
+          status: string;
+          memberUserIds: string[];
+        }[]
+      ).find((e) => e.status === 'waitlisted')!.memberUserIds[0];
 
       await request(server())
         .delete(`/competitions/${competitionId}/registration`)
@@ -142,7 +167,9 @@ describe('Registration (e2e)', () => {
       const stage = after.stages[0];
       const promoted = entryFor(after, waitlistedJoinerId)!;
       expect(promoted.status).toBe('active');
-      const activeCount = stage.entries.filter((e: { status: string }) => e.status === 'active').length;
+      const activeCount = stage.entries.filter(
+        (e: { status: string }) => e.status === 'active',
+      ).length;
       expect(activeCount).toBe(2); // the other original seed + the promoted waitlisted player
 
       const promotedFixtures = stage.fixtures.filter(
@@ -164,7 +191,11 @@ describe('Registration (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Approval Registration',
         formatType: 'pool',
-        entries: seeded.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: seeded.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { variant: 'roundRobin' },
         registrationConfig: { mode: 'approval', waitlist: false },
       });
@@ -219,7 +250,9 @@ describe('Registration (e2e)', () => {
         .expect(201);
 
       await request(server())
-        .post(`/competitions/${competitionId}/registration/${joinRes.body.id}/decline`)
+        .post(
+          `/competitions/${competitionId}/registration/${joinRes.body.id}/decline`,
+        )
         .set('Authorization', `Bearer ${organizer.token}`)
         .expect(201);
 
@@ -234,7 +267,9 @@ describe('Registration (e2e)', () => {
         .set('Authorization', `Bearer ${requester.token}`)
         .expect(201);
       await request(server())
-        .post(`/competitions/${competitionId}/registration/${joinRes.body.id}/approve`)
+        .post(
+          `/competitions/${competitionId}/registration/${joinRes.body.id}/approve`,
+        )
         .set('Authorization', `Bearer ${outsider.token}`)
         .expect(403);
     });
@@ -280,8 +315,15 @@ describe('Registration (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Ladder Registration',
         formatType: 'ladder',
-        entries: seeded.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
-        formatRulesConfig: { initialSeeding: 'registrationOrder', lateJoinPolicy: 'appendToBottom' },
+        entries: seeded.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          initialSeeding: 'registrationOrder',
+          lateJoinPolicy: 'appendToBottom',
+        },
         registrationConfig: { mode: 'open', waitlist: false },
       });
 
@@ -293,7 +335,9 @@ describe('Registration (e2e)', () => {
 
       const after = await getCompetition(competition.id);
       const stage = after.stages[0];
-      const standings = stage.standingEntries.sort((a: { rank: number }, b: { rank: number }) => a.rank - b.rank);
+      const standings = stage.standingEntries.sort(
+        (a: { rank: number }, b: { rank: number }) => a.rank - b.rank,
+      );
       const joinedEntry = entryFor(after, joiner.userId)!;
       expect(standings[standings.length - 1].entryId).toBe(joinedEntry.id);
       expect(standings.length).toBe(4);
@@ -308,8 +352,16 @@ describe('Registration (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Bracket Registration',
         formatType: 'bracket',
-        entries: seeded.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
-        formatRulesConfig: { variant: 'single', seedingMethod: 'registrationOrder', drawSize: 4 },
+        entries: seeded.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
+        formatRulesConfig: {
+          variant: 'single',
+          seedingMethod: 'registrationOrder',
+          drawSize: 4,
+        },
         registrationConfig: { mode: 'open', waitlist: false },
       });
 
@@ -324,8 +376,13 @@ describe('Registration (e2e)', () => {
       const stage = after.stages[0];
       const joinedEntry = entryFor(after, joiner1.userId)!;
       const filledFixture = stage.fixtures.find(
-        (f: { round: number; entryAId: string | null; entryBId: string | null }) =>
-          f.round === 1 && (f.entryAId === joinedEntry.id || f.entryBId === joinedEntry.id),
+        (f: {
+          round: number;
+          entryAId: string | null;
+          entryBId: string | null;
+        }) =>
+          f.round === 1 &&
+          (f.entryAId === joinedEntry.id || f.entryBId === joinedEntry.id),
       );
       expect(filledFixture.status).toBe('pending'); // was 'walkover' before the fill
 
@@ -346,7 +403,11 @@ describe('Registration (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Withdrawal',
         formatType: 'pool',
-        entries: seeded.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: seeded.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { variant: 'roundRobin' },
         registrationConfig: { mode: 'open', waitlist: false },
       });
@@ -362,11 +423,14 @@ describe('Registration (e2e)', () => {
       const opponentEntry = entryFor(after, seeded[1].userId)!;
       const fixture = stage.fixtures.find(
         (f: { entryAId: string; entryBId: string }) =>
-          [f.entryAId, f.entryBId].includes(withdrawnEntry.id) && [f.entryAId, f.entryBId].includes(opponentEntry.id),
+          [f.entryAId, f.entryBId].includes(withdrawnEntry.id) &&
+          [f.entryAId, f.entryBId].includes(opponentEntry.id),
       );
       expect(fixture.status).toBe('walkover');
       const standings = stage.standingEntries;
-      const opponentStanding = standings.find((s: { entryId: string }) => s.entryId === opponentEntry.id);
+      const opponentStanding = standings.find(
+        (s: { entryId: string }) => s.entryId === opponentEntry.id,
+      );
       expect(opponentStanding.record.wins).toBe(1);
     });
   });

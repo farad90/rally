@@ -2,13 +2,15 @@
  * Five-tab bar per the design system: Home · Alerts · Ladders · Discover · Me.
  * Active tab = ink icon + chartreuse "ball dot" indicator above.
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { View, StyleSheet } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { color, fontsFor, type } from '@/theme/tokens';
 import { currentLocale } from '@/i18n';
+import { unreadCount, useNotificationsStore } from '@/store/notifications';
+import { connectRealtime, disconnectRealtime } from '@/lib/realtime';
 
 function TabIcon({ name, focused }: { name: keyof typeof Feather.glyphMap; focused: boolean }) {
   return (
@@ -22,6 +24,26 @@ function TabIcon({ name, focused }: { name: keyof typeof Feather.glyphMap; focus
 export default function TabsLayout() {
   const { t, i18n } = useTranslation();
   const f = fontsFor(currentLocale().script);
+  const fetchNotifications = useNotificationsStore((s) => s.fetchNotifications);
+  const unread = useNotificationsStore((s) => unreadCount(s.items));
+
+  // Mounted for the whole authed+onboarded session (app/_layout.tsx's
+  // `showApp` guard), so this is the natural boot-time fetch site for the
+  // tab badge and TopBar's messages dot (Home reads the same store) —
+  // mirrors TourProvider's own fetch-on-ready pattern.
+  useEffect(() => {
+    fetchNotifications().catch(() => {});
+  }, [fetchNotifications]);
+
+  // Roadmap V2 B12 — same "whole authed+onboarded session" scope as the
+  // notifications fetch above. Connects once per session; disconnects on
+  // logout (this layout unmounts the moment app/_layout.tsx's `showApp`
+  // guard flips false), so a stale/logged-out socket never lingers.
+  useEffect(() => {
+    connectRealtime();
+    return () => disconnectRealtime();
+  }, []);
+
   return (
     <Tabs
       key={i18n.language} /* re-render labels + fonts on language switch */
@@ -40,7 +62,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="alerts" options={{
         title: t('tab_alerts'),
         tabBarIcon: ({ focused }) => <TabIcon name="bell" focused={focused} />,
-        tabBarBadge: 4,
+        tabBarBadge: unread > 0 ? unread : undefined,
         tabBarBadgeStyle: { backgroundColor: color.loss, fontSize: 9 },
       }} />
       <Tabs.Screen name="competitions" options={{

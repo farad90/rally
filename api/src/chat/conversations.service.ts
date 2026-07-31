@@ -105,4 +105,13 @@ export class ConversationsService {
   toDbType(wireType: string) {
     return fromWireConversationType(wireType);
   }
+
+  /** Roadmap V2 B12 — who to fan a realtime event out to for this conversation. */
+  async getMemberUserIds(conversationId: string): Promise<string[]> {
+    const members = await this.prisma.conversationMember.findMany({
+      where: { conversationId },
+      select: { userId: true },
+    });
+    return members.map((m) => m.userId);
+  }
 }

@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, RoleType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccountDeletionService } from '../account-deletion/account-deletion.service';
@@ -120,15 +124,35 @@ export class UsersService {
    * (APP-BACKEND-WIRED.md finding #2). Name substring match, optional role
    * filter (`coach`, for the coach-contact picker), capped result count —
    * same shape as `CommunitiesService.list()`.
+   *
+   * B8 (Roadmap V2) additions: `sport`/`city`/`excludeUserId` for Explore's
+   * real "Players" search/shelf. `city` is a plain equality filter (the
+   * user-confirmed geo strategy — no lat/lng anywhere in this schema,
+   * "nearby" means same city string). `sport` filters against `User.sports`
+   * (`Array<{sport,level}>`, set at onboarding) — Prisma can't filter by
+   * partial-object match inside a JSON array, so it's applied in
+   * application code after a wider fetch (same approach
+   * `CoachService.search` uses for `sportsCoached`). Level-bucket filtering
+   * (beginner/intermediate/advanced) stays client-side in Explore, same as
+   * before — it's a UI-defined range over the `level` this endpoint already
+   * returns, not a natural query param.
    */
-  async search(q?: string, role?: RoleType) {
+  async search(
+    q?: string,
+    role?: RoleType,
+    sport?: string,
+    city?: string,
+    excludeUserId?: string,
+  ) {
     if (role && !Object.values(RoleType).includes(role)) {
       throw new BadRequestException(`Unknown role: ${role}`);
     }
-    return this.prisma.user.findMany({
+    const rows = await this.prisma.user.findMany({
       where: {
+        ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
         ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
         ...(role ? { roles: { some: { type: role } } } : {}),
+        ...(city ? { city } : {}),
       },
       select: {
         id: true,
@@ -137,9 +161,19 @@ export class UsersService {
         tone: true,
         avatarUrl: true,
         avatarSource: true,
+        city: true,
+        sports: true,
       },
       orderBy: { name: 'asc' },
-      take: 20,
+      take: sport ? 100 : 20,
     });
+    const filtered = sport
+      ? rows.filter((u) =>
+          (u.sports as Array<{ sport: string; level: number }>).some(
+            (s) => s.sport === sport,
+          ),
+        )
+      : rows;
+    return filtered.slice(0, 20);
   }
 }

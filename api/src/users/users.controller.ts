@@ -70,7 +70,20 @@ export class UsersController {
   }
 
   @Get('users/search')
-  searchUsers(@Query('q') q?: string, @Query('role') role?: RoleType) {
-    return this.users.search(q, role);
+  searchUsers(
+    @CurrentUser() user: RequestUser,
+    @Query('q') q?: string,
+    @Query('role') role?: RoleType,
+    @Query('sport') sport?: string,
+    @Query('city') city?: string,
+    @Query('excludeSelf') excludeSelf?: string,
+  ) {
+    return this.users.search(
+      q,
+      role,
+      sport,
+      city,
+      excludeSelf === 'true' ? user.userId : undefined,
+    );
   }
 }

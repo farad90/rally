@@ -7,6 +7,7 @@ import { Feather } from '@expo/vector-icons';
 import { Chip, ChipRow, TopBar } from '@/components/ui';
 import { Feed } from '@/components/feed';
 import { color, shadow, space } from '@/theme/tokens';
+import { unreadCount, useNotificationsStore } from '@/store/notifications';
 
 const CHIP_KEYS = ['chip_all', 'chip_ladders', 'chip_clubs', 'chip_conn', 'chip_tours'] as const;
 
@@ -14,9 +15,10 @@ export default function Home() {
   const { t } = useTranslation();
   const router = useRouter();
   const [active, setActive] = useState<string>('chip_all');
+  const unread = useNotificationsStore((s) => unreadCount(s.items)) > 0;
   return (
     <View style={{ flex: 1, backgroundColor: color.paper }}>
-      <TopBar onAvatar={() => router.push('/account')} onMessages={() => router.push('/messages')} unread />
+      <TopBar onAvatar={() => router.push('/account')} onMessages={() => router.push('/messages')} unread={unread} />
       <Feed
         header={
           <ChipRow>
@@ -26,7 +28,13 @@ export default function Home() {
           </ChipRow>
         }
       />
-      <Pressable style={[s.fab, shadow.lift]} onPress={() => router.push('/create')} hitSlop={6}>
+      <Pressable
+        style={({ pressed }) => [s.fab, shadow.lift, pressed && { transform: [{ scale: 0.94 }] }]}
+        onPress={() => router.push('/create')}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={t('create_title')}
+      >
         <Feather name="plus" size={24} color={color.white} />
       </Pressable>
     </View>

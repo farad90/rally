@@ -17,7 +17,9 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB — CLAUDE.md Phase 1 spec
 // imports this same constant, so the two never drift apart).
 export const UPLOADS_ROOT = join(process.cwd(), 'uploads');
 
-export function mediaMulterOptions(subdir: 'avatars' | 'covers'): MulterOptions {
+export function mediaMulterOptions(
+  subdir: 'avatars' | 'covers',
+): MulterOptions {
   const dest = join(UPLOADS_ROOT, subdir);
   return {
     storage: diskStorage({
@@ -26,13 +28,21 @@ export function mediaMulterOptions(subdir: 'avatars' | 'covers'): MulterOptions 
         cb(null, dest);
       },
       filename: (_req, file, cb) => {
-        cb(null, `${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`);
+        cb(
+          null,
+          `${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`,
+        );
       },
     }),
     limits: { fileSize: MAX_FILE_SIZE_BYTES },
     fileFilter: (_req, file, cb) => {
       if (!(file.mimetype in ALLOWED_MIME_TYPES)) {
-        cb(new UnsupportedMediaTypeException('Only JPG, PNG, or WEBP images are allowed'), false);
+        cb(
+          new UnsupportedMediaTypeException(
+            'Only JPG, PNG, or WEBP images are allowed',
+          ),
+          false,
+        );
         return;
       }
       cb(null, true);
@@ -40,7 +50,12 @@ export function mediaMulterOptions(subdir: 'avatars' | 'covers'): MulterOptions 
   };
 }
 
-export function publicUploadUrl(subdir: 'avatars' | 'covers', filename: string): string {
-  const base = process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
+export function publicUploadUrl(
+  subdir: 'avatars' | 'covers',
+  filename: string,
+): string {
+  const base =
+    process.env.PUBLIC_API_URL ??
+    `http://localhost:${process.env.PORT ?? 3000}`;
   return `${base}/uploads/${subdir}/${filename}`;
 }

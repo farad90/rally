@@ -18,6 +18,7 @@ export interface ActivityCardParticipant {
   name: string; // UGC — never localized
   initials: string;
   tone: string;
+  avatarUrl: string | null;
   rank?: number;
 }
 
@@ -46,6 +47,39 @@ export interface ActivityCardData {
   challenged?: ActivityCardParticipant;
   respondBy?: string;
   joined?: ActivityCardParticipant;
+  // B9 (Roadmap V2) — fixtureScheduled
+  entryA?: ActivityCardParticipant;
+  entryB?: ActivityCardParticipant;
+  scheduledAt?: string;
+  venueId?: string | null;
+  court?: string | null;
+  // B9 — announcement
+  announcementTitle?: string | null;
+  announcementBody?: string;
+  announcementAuthor?: ActivityCardParticipant;
+  // B9 — eventPosted
+  eventId?: string;
+  eventTitle?: string;
+  eventStartAt?: string;
+  eventVenueId?: string | null;
+  eventCourt?: string | null;
+  eventCapacity?: number | null;
+  eventGoingCount?: number;
+  eventMyRsvp?: 'going' | 'notGoing' | null;
+  // B9 — poll
+  pollId?: string;
+  pollQuestion?: string;
+  pollOptions?: string[];
+  pollCounts?: number[];
+  pollTotalVotes?: number;
+  pollMyVote?: number | null;
+  pollEndsAt?: string | null;
+  // B9 — worldNews
+  newsHeadline?: string;
+  newsBody?: string | null;
+  newsUrl?: string | null;
+  newsImageUrl?: string | null;
+  newsAuthor?: ActivityCardParticipant;
   // Phase 4 (Comment/Like rules) — public engagement counts, populated on
   // every card in both listMyFeed (authenticated) and getCardData
   // (unauthenticated, headless card-render). `likedByMe` is only ever
@@ -77,6 +111,12 @@ const SUPPORTED_FEED_TYPES: ActivityType[] = [
   'challengeIssued',
   'challengeAccepted',
   'tournamentRegistration',
+  // B9 (Roadmap V2) — the 5 originally-mock card types, now real.
+  'fixtureScheduled',
+  'announcement',
+  'eventPosted',
+  'poll',
+  'worldNews',
 ];
 
 // Every payload key across the supported types above that points at an
@@ -91,6 +131,9 @@ export const ENTRY_PAYLOAD_KEYS = [
   'challengerEntryId',
   'challengedEntryId',
   'entryId',
+  // B9 (Roadmap V2) — fixtureScheduled's two participants.
+  'entryAId',
+  'entryBId',
 ] as const;
 
 function randomEventCode(): string {
@@ -161,7 +204,12 @@ export class ActivityService {
       include: { community: true },
     });
     if (!activity?.communityId || !activity.community) return false;
-    return Boolean(activity.community.telegramGroupId);
+    // Roadmap V2 C1 (Admin Web Panel v1, Phase B) — telegramEnabled lets an
+    // admin pause fan-out for a community without unlinking its group.
+    return (
+      Boolean(activity.community.telegramGroupId) &&
+      activity.community.telegramEnabled
+    );
   }
 
   private async resolveParticipant(
@@ -188,7 +236,7 @@ export class ActivityService {
       memberUserIds.length === 1
         ? await this.prisma.user.findUnique({
             where: { id: memberUserIds[0] },
-            select: { name: true, initials: true, tone: true },
+            select: { name: true, initials: true, tone: true, avatarUrl: true },
           })
         : null;
     const name = entry.name ?? user?.name ?? 'Unknown';
@@ -196,7 +244,35 @@ export class ActivityService {
       name,
       initials: user?.initials ?? name.slice(0, 2).toUpperCase(),
       tone: user?.tone ?? 'a1',
+      avatarUrl: user?.avatarUrl ?? null,
       rank: entry.standingEntry?.rank,
+    };
+  }
+
+  /**
+   * B9 (Roadmap V2) — resolves a plain User row (not an Entry) into the
+   * same `ActivityCardParticipant` shape, for the community-authored types
+   * (announcement/eventPosted/poll/worldNews) that have a real author
+   * rather than a competition Entry. `User.initials`/`.tone` are already
+   * stored columns (set at write time, mirroring the frontend's own
+   * initialsFor/toneFor) — no re-derivation needed, unlike
+   * `resolveParticipant`'s Entry-name fallback above.
+   */
+  private async resolveUserParticipant(
+    userId: string,
+  ): Promise<ActivityCardParticipant> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, initials: true, tone: true, avatarUrl: true },
+    });
+    if (!user) {
+      throw new NotFoundException(`User ${userId} no longer exists`);
+    }
+    return {
+      name: user.name,
+      initials: user.initials,
+      tone: user.tone,
+      avatarUrl: user.avatarUrl,
     };
   }
 
@@ -218,7 +294,13 @@ export class ActivityService {
       where: { id: activityId },
       include: { competition: true, community: true },
     });
-    if (!activity) throw new NotFoundException('Activity not found');
+    // Roadmap V2 C1 — a moderation-deleted Activity is treated as not-found
+    // here, same as a never-existed one: this route is what feeds the
+    // Telegram card-render pipeline (see this method's own doc comment
+    // above), so a deleted card must never render into a group post.
+    if (!activity || activity.deletedAt) {
+      throw new NotFoundException('Activity not found');
+    }
     // Unauthenticated route (see this method's own doc comment below) — no
     // viewer, so likedByMe is always false here.
     return this.buildCardData(activity);
@@ -237,7 +319,11 @@ export class ActivityService {
       this.prisma.comment.count({ where: { activityId, deletedAt: null } }),
       viewerUserId
         ? this.prisma.like
-            .findUnique({ where: { userId_activityId: { userId: viewerUserId, activityId } } })
+            .findUnique({
+              where: {
+                userId_activityId: { userId: viewerUserId, activityId },
+              },
+            })
             .then((r) => r != null)
         : Promise.resolve(false),
     ]);
@@ -295,6 +381,108 @@ export class ActivityService {
       };
     }
 
+    // B9 (Roadmap V2) — the 5 originally-mock card types, now real.
+    if (activity.type === 'fixtureScheduled') {
+      const [entryA, entryB] = await Promise.all([
+        this.resolveParticipant(payload.entryAId as string),
+        this.resolveParticipant(payload.entryBId as string),
+      ]);
+      return {
+        ...base,
+        entryA,
+        entryB,
+        scheduledAt: payload.scheduledAt as string,
+        venueId: (payload.venueId as string | undefined) ?? null,
+        court: (payload.court as string | undefined) ?? null,
+      };
+    }
+
+    if (activity.type === 'announcement') {
+      const announcementAuthor = await this.resolveUserParticipant(
+        payload.authorUserId as string,
+      );
+      return {
+        ...base,
+        announcementTitle: (payload.title as string | undefined) ?? null,
+        announcementBody: payload.body as string,
+        announcementAuthor,
+      };
+    }
+
+    if (activity.type === 'worldNews') {
+      const newsAuthor = await this.resolveUserParticipant(
+        payload.authorUserId as string,
+      );
+      return {
+        ...base,
+        newsHeadline: payload.headline as string,
+        newsBody: (payload.body as string | undefined) ?? null,
+        newsUrl: (payload.url as string | undefined) ?? null,
+        newsImageUrl: (payload.imageUrl as string | undefined) ?? null,
+        newsAuthor,
+      };
+    }
+
+    if (activity.type === 'eventPosted') {
+      const event = await this.prisma.event.findUnique({
+        where: { id: payload.eventId as string },
+      });
+      if (!event) {
+        throw new NotFoundException('Event no longer exists');
+      }
+      const [eventGoingCount, myRsvp] = await Promise.all([
+        this.prisma.eventRsvp.count({
+          where: { eventId: event.id, status: 'going' },
+        }),
+        viewerUserId
+          ? this.prisma.eventRsvp.findUnique({
+              where: {
+                eventId_userId: { eventId: event.id, userId: viewerUserId },
+              },
+            })
+          : Promise.resolve(null),
+      ]);
+      return {
+        ...base,
+        eventId: event.id,
+        eventTitle: event.title,
+        eventStartAt: event.startAt.toISOString(),
+        eventVenueId: event.venueId,
+        eventCourt: event.court,
+        eventCapacity: event.capacity,
+        eventGoingCount,
+        eventMyRsvp: myRsvp?.status ?? null,
+      };
+    }
+
+    if (activity.type === 'poll') {
+      const poll = await this.prisma.poll.findUnique({
+        where: { id: payload.pollId as string },
+        include: { votes: true },
+      });
+      if (!poll) {
+        throw new NotFoundException('Poll no longer exists');
+      }
+      const pollOptions = poll.options as string[];
+      const pollCounts = pollOptions.map(
+        (_, i) => poll.votes.filter((v) => v.optionIndex === i).length,
+      );
+      const pollMyVote = viewerUserId
+        ? (poll.votes.find((v) => v.userId === viewerUserId)?.optionIndex ??
+          null)
+        : null;
+      return {
+        ...base,
+        pollId: poll.id,
+        pollQuestion: poll.question,
+        pollOptions,
+        pollCounts,
+        pollTotalVotes: poll.votes.length,
+        pollMyVote,
+        pollEndsAt: poll.endsAt?.toISOString() ?? null,
+      };
+    }
+
     throw new BadRequestException(
       `Card rendering isn't supported for activity type "${activity.type}"`,
     );
@@ -318,9 +506,9 @@ export class ActivityService {
     });
     if (!activity) return [];
     const payload = activity.payload as Record<string, unknown>;
-    const entryIds = ENTRY_PAYLOAD_KEYS.map((key) => payload[key] as string | undefined).filter(
-      (v): v is string => Boolean(v),
-    );
+    const entryIds = ENTRY_PAYLOAD_KEYS.map(
+      (key) => payload[key] as string | undefined,
+    ).filter((v): v is string => Boolean(v));
     if (!entryIds.length) return [];
     const entries = await this.prisma.entry.findMany({
       where: { id: { in: entryIds } },
@@ -369,14 +557,21 @@ export class ActivityService {
         .filter((e) => (e.memberUserIds as string[]).includes(userId))
         .map((e) => e.id),
     );
-    if (!communityIds.length && !myEntryIds.size) {
-      return { items: [], nextBefore: null };
-    }
+    // B9 (Roadmap V2) — no early-return here anymore: `worldNews` is a
+    // genuine platform-wide broadcast (no communityId, no Entry-based
+    // ownership) that every caller can see regardless of their own
+    // memberships/entries, so "this caller has neither" no longer implies
+    // "this caller's feed is necessarily empty" the way it used to.
 
     const isMine = (activity: ActivityWithRelations): boolean => {
       if (activity.communityId) return true; // already membership-filtered below
+      // A genuine platform-wide broadcast — no per-user ownership concept
+      // applies (see the comment above); every caller sees it.
+      if (activity.type === 'worldNews') return true;
       const payload = activity.payload as Record<string, unknown>;
-      return ENTRY_PAYLOAD_KEYS.some((key) => myEntryIds.has(payload[key] as string));
+      return ENTRY_PAYLOAD_KEYS.some((key) =>
+        myEntryIds.has(payload[key] as string),
+      );
     };
 
     const collected: ActivityWithRelations[] = [];
@@ -386,6 +581,7 @@ export class ActivityService {
       const rows = await this.prisma.activity.findMany({
         where: {
           type: { in: SUPPORTED_FEED_TYPES },
+          deletedAt: null, // Roadmap V2 C1 — moderation-deleted, never in a real feed
           OR: [{ communityId: { in: communityIds } }, { communityId: null }],
           ...(cursor ? { createdAt: { lt: cursor } } : {}),
         },
@@ -401,10 +597,14 @@ export class ActivityService {
 
     const hasMore = collected.length > opts.limit;
     const page = collected.slice(0, opts.limit);
-    const items = await Promise.all(page.map((a) => this.buildCardData(a, userId)));
+    const items = await Promise.all(
+      page.map((a) => this.buildCardData(a, userId)),
+    );
     return {
       items,
-      nextBefore: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+      nextBefore: hasMore
+        ? page[page.length - 1].createdAt.toISOString()
+        : null,
     };
   }
 }

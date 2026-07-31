@@ -40,8 +40,7 @@ export function resolveFormatRulesConfig(
   sportTeamShape?: TeamEntryShapeDefault,
 ): FormatRulesConfig {
   if (formatType === 'ladder') {
-    const variant =
-      (overrides.variant as LadderRules['variant']) ?? 'standard';
+    const variant = (overrides.variant as LadderRules['variant']) ?? 'standard';
     return { ...defaultLadderRules(variant), ...overrides, variant };
   }
   if (formatType === 'bracket') {

@@ -11,11 +11,15 @@ import { ConversationsService } from '../chat/conversations.service';
 import { MessagesService } from '../chat/messages.service';
 
 /**
- * Relationship — v2.1 §4 (coaching) reused by v2.3 §1.1 (connection), one
- * generic entity, `type` discriminates. Coaching convention: partyA =
- * coach, partyB = student (documented here since the schema itself keeps
- * the generic partyA/partyB naming to share one table with connection,
- * which has no named roles).
+ * Relationship — v2.1 §4 (coaching). Also carries historical `type:
+ * 'connection'` rows (v2.3 §1.1's Connection feature, removed Phase 5 —
+ * see CLAUDE.md's "Social Graph & Ladder Rules — v2.3" section and its
+ * Phase 5 writeup) that are never written to anymore but are kept
+ * readable, not deleted — `listForUser` below still returns them if
+ * queried with `type=connection`. Coaching convention: partyA = coach,
+ * partyB = student (documented here since the schema itself keeps the
+ * generic partyA/partyB naming, a leftover of the table having once been
+ * shared with connection's request/accept flow too).
  */
 @Injectable()
 export class RelationshipsService {
@@ -45,28 +49,6 @@ export class RelationshipsService {
       throw new ConflictException(
         `A ${type} relationship already exists between these two accounts (${existing.status})`,
       );
-  }
-
-  async requestConnection(userId: string, targetUserId: string) {
-    if (userId === targetUserId)
-      throw new BadRequestException('Cannot connect with yourself');
-    await this.assertNoActiveOrPending('connection', userId, targetUserId);
-    const relationship = await this.prisma.relationship.create({
-      data: {
-        type: 'connection',
-        partyAId: userId,
-        partyBId: targetUserId,
-        status: 'requested',
-        requestedById: userId,
-      },
-    });
-    await this.notifications.notify(
-      targetUserId,
-      'community',
-      'notif_connection_request',
-      { relationshipId: relationship.id, fromUserId: userId },
-    );
-    return relationship;
   }
 
   async requestCoaching(
@@ -100,17 +82,11 @@ export class RelationshipsService {
       coachUserId,
       studentUserId,
     );
-    await this.prisma.message.create({
-      data: {
-        conversationId: conversation.id,
-        kind: 'training_request',
-        payload: {
-          relationshipId: relationship.id,
-          status: 'pending',
-          requestedByUserId: userId,
-        },
-      },
-    });
+    await this.messages.postTrainingRequest(
+      conversation.id,
+      relationship.id,
+      userId,
+    );
 
     const otherParty = userId === coachUserId ? studentUserId : coachUserId;
     await this.notifications.notify(

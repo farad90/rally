@@ -26,14 +26,20 @@ describe('Reporting (e2e)', () => {
     }).compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+      }),
     );
     await app.init();
     prisma = moduleFixture.get(PrismaService);
   });
 
   afterAll(async () => {
-    const testUsers = await prisma.user.findMany({ where: { name: { in: createdUserNames } } });
+    const testUsers = await prisma.user.findMany({
+      where: { name: { in: createdUserNames } },
+    });
     await prisma.competition.deleteMany({
       where: { createdByUserId: { in: testUsers.map((u) => u.id) } },
     });
@@ -55,7 +61,9 @@ describe('Reporting (e2e)', () => {
     return captured;
   }
 
-  async function signUpPlayer(name: string): Promise<{ userId: string; token: string }> {
+  async function signUpPlayer(
+    name: string,
+  ): Promise<{ userId: string; token: string }> {
     createdUserNames.push(name);
     const email = `${name.replace(/\s+/g, '').toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
     const code = await requestOtpAndCapture(email);
@@ -80,7 +88,10 @@ describe('Reporting (e2e)', () => {
     return players;
   }
 
-  async function createCompetition(token: string, body: Record<string, unknown>) {
+  async function createCompetition(
+    token: string,
+    body: Record<string, unknown>,
+  ) {
     const res = await request(server())
       .post('/competitions')
       .set('Authorization', `Bearer ${token}`)
@@ -102,7 +113,11 @@ describe('Reporting (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Reporting Pool',
         formatType: 'pool',
-        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { variant: 'roundRobin' },
       });
       const fixture = competition.stages[0].fixtures[0];
@@ -110,7 +125,12 @@ describe('Reporting (e2e)', () => {
       await request(server())
         .post(`/fixtures/${fixture.id}/result`)
         .set('Authorization', `Bearer ${players[0].token}`)
-        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .send({
+          sets: [
+            { you: 6, opp: 2 },
+            { you: 6, opp: 3 },
+          ],
+        })
         .expect(201);
 
       await request(server())
@@ -124,7 +144,9 @@ describe('Reporting (e2e)', () => {
         .expect(201);
 
       const afterDispute = await getCompetition(competition.id);
-      const disputedFixture = afterDispute.stages[0].fixtures.find((f: { id: string }) => f.id === fixture.id);
+      const disputedFixture = afterDispute.stages[0].fixtures.find(
+        (f: { id: string }) => f.id === fixture.id,
+      );
       expect(disputedFixture.result.disputedAt).toBeTruthy();
       expect(disputedFixture.result.confirmedByUserId).toBeFalsy();
     });
@@ -138,7 +160,11 @@ describe('Reporting (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Override',
         formatType: 'pool',
-        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { variant: 'roundRobin' },
       });
       const fixture = competition.stages[0].fixtures[0];
@@ -148,7 +174,12 @@ describe('Reporting (e2e)', () => {
       await request(server())
         .post(`/fixtures/${fixture.id}/result`)
         .set('Authorization', `Bearer ${players[0].token}`)
-        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .send({
+          sets: [
+            { you: 6, opp: 2 },
+            { you: 6, opp: 3 },
+          ],
+        })
         .expect(201);
       await request(server())
         .post(`/fixtures/${fixture.id}/result/dispute`)
@@ -159,24 +190,38 @@ describe('Reporting (e2e)', () => {
       await request(server())
         .post(`/fixtures/${fixture.id}/result/override`)
         .set('Authorization', `Bearer ${players[0].token}`)
-        .send({ sets: [{ a: 6, b: 2 }, { a: 6, b: 3 }] })
+        .send({
+          sets: [
+            { a: 6, b: 2 },
+            { a: 6, b: 3 },
+          ],
+        })
         .expect(403);
 
       const overrideWinner = entryB === fixture.entryBId ? entryB : entryA;
       await request(server())
         .post(`/fixtures/${fixture.id}/result/override`)
         .set('Authorization', `Bearer ${organizer.token}`)
-        .send({ sets: [{ a: 3, b: 6 }, { a: 2, b: 6 }] }) // entryB wins
+        .send({
+          sets: [
+            { a: 3, b: 6 },
+            { a: 2, b: 6 },
+          ],
+        }) // entryB wins
         .expect(201);
 
       const after = await getCompetition(competition.id);
       const stage = after.stages[0];
-      const fx = stage.fixtures.find((f: { id: string }) => f.id === fixture.id);
+      const fx = stage.fixtures.find(
+        (f: { id: string }) => f.id === fixture.id,
+      );
       expect(fx.status).toBe('played');
       expect(fx.result.confirmedByUserId).toBe(organizer.userId);
       expect(fx.result.disputedAt).toBeFalsy();
       expect(fx.result.winnerEntryId).toBe(overrideWinner);
-      const winnerStanding = stage.standingEntries.find((s: { entryId: string }) => s.entryId === entryB);
+      const winnerStanding = stage.standingEntries.find(
+        (s: { entryId: string }) => s.entryId === entryB,
+      );
       expect(winnerStanding.record.wins).toBe(1);
     });
 
@@ -187,14 +232,23 @@ describe('Reporting (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Override Confirmed',
         formatType: 'pool',
-        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { variant: 'roundRobin' },
       });
       const fixture = competition.stages[0].fixtures[0];
       await request(server())
         .post(`/fixtures/${fixture.id}/result`)
         .set('Authorization', `Bearer ${players[0].token}`)
-        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .send({
+          sets: [
+            { you: 6, opp: 2 },
+            { you: 6, opp: 3 },
+          ],
+        })
         .expect(201);
       await request(server())
         .post(`/fixtures/${fixture.id}/result/confirm`)
@@ -221,25 +275,46 @@ describe('Reporting (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Team Reporting',
         formatType: 'team',
-        entries: players.map((p) => ({ type: 'team', memberUserIds: [p.userId], name: p.name })),
+        entries: players.map((p) => ({
+          type: 'team',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         formatRulesConfig: { seedingMethod: 'registrationOrder' },
       });
 
       let stage = competition.stages[0];
       const ties = stage.fixtures.filter(
-        (f: { parentFixtureId: string | null; entryAId: string | null; entryBId: string | null }) =>
-          !f.parentFixtureId && f.entryAId && f.entryBId,
+        (f: {
+          parentFixtureId: string | null;
+          entryAId: string | null;
+          entryBId: string | null;
+        }) => !f.parentFixtureId && f.entryAId && f.entryBId,
       );
       expect(ties).toHaveLength(2);
       const tie = ties[0];
       const teamAId = tie.entryAId;
       const teamBId = tie.entryBId;
-      const teamAPlayer = players.find((p) => p.userId === (stage.entries.find((e: { id: string }) => e.id === teamAId)?.memberUserIds ?? [])[0])!;
-      const teamBPlayer = players.find((p) => p.userId === (stage.entries.find((e: { id: string }) => e.id === teamBId)?.memberUserIds ?? [])[0])!;
+      const teamAPlayer = players.find(
+        (p) =>
+          p.userId ===
+          (stage.entries.find((e: { id: string }) => e.id === teamAId)
+            ?.memberUserIds ?? [])[0],
+      )!;
+      const teamBPlayer = players.find(
+        (p) =>
+          p.userId ===
+          (stage.entries.find((e: { id: string }) => e.id === teamBId)
+            ?.memberUserIds ?? [])[0],
+      )!;
 
       const rubbers = stage.fixtures
-        .filter((f: { parentFixtureId: string }) => f.parentFixtureId === tie.id)
-        .sort((a: { round: number }, b: { round: number }) => a.round - b.round);
+        .filter(
+          (f: { parentFixtureId: string }) => f.parentFixtureId === tie.id,
+        )
+        .sort(
+          (a: { round: number }, b: { round: number }) => a.round - b.round,
+        );
       expect(rubbers).toHaveLength(3);
 
       // Team A wins rubbers 1 and 2 — 2-of-3 clinches mostRubbersWon
@@ -248,7 +323,12 @@ describe('Reporting (e2e)', () => {
         await request(server())
           .post(`/fixtures/${rubber.id}/result`)
           .set('Authorization', `Bearer ${teamAPlayer.token}`)
-          .send({ sets: [{ you: 6, opp: 1 }, { you: 6, opp: 2 }] })
+          .send({
+            sets: [
+              { you: 6, opp: 1 },
+              { you: 6, opp: 2 },
+            ],
+          })
           .expect(201);
         await request(server())
           .post(`/fixtures/${rubber.id}/result/confirm`)
@@ -258,12 +338,16 @@ describe('Reporting (e2e)', () => {
 
       const afterClinch = await getCompetition(competition.id);
       stage = afterClinch.stages[0];
-      const resolvedTie = stage.fixtures.find((f: { id: string }) => f.id === tie.id);
+      const resolvedTie = stage.fixtures.find(
+        (f: { id: string }) => f.id === tie.id,
+      );
       expect(resolvedTie.status).toBe('played');
       expect(resolvedTie.result.winnerEntryId).toBe(teamAId);
 
       // The third rubber is still unplayed and untouched — not required.
-      const thirdRubber = stage.fixtures.find((f: { id: string }) => f.id === rubbers[2].id);
+      const thirdRubber = stage.fixtures.find(
+        (f: { id: string }) => f.id === rubbers[2].id,
+      );
       expect(thirdRubber.status).toBe('pending');
       expect(thirdRubber.result).toBeFalsy();
 
@@ -272,10 +356,12 @@ describe('Reporting (e2e)', () => {
       // fix targets) — Team A's id must appear in exactly the round-2
       // shell fed by this tie, nowhere else.
       const round2 = stage.fixtures.filter(
-        (f: { parentFixtureId: string | null; round: number | null }) => !f.parentFixtureId && f.round === 2,
+        (f: { parentFixtureId: string | null; round: number | null }) =>
+          !f.parentFixtureId && f.round === 2,
       );
       const round2SlotsWithTeamA = round2.filter(
-        (f: { entryAId: string | null; entryBId: string | null }) => f.entryAId === teamAId || f.entryBId === teamAId,
+        (f: { entryAId: string | null; entryBId: string | null }) =>
+          f.entryAId === teamAId || f.entryBId === teamAId,
       );
       expect(round2SlotsWithTeamA).toHaveLength(1);
     });
@@ -294,14 +380,23 @@ describe('Reporting (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E League Reporting',
         formatType: 'league',
-        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
       });
       const fixture = competition.stages[0].fixtures[0];
 
       await request(server())
         .post(`/fixtures/${fixture.id}/result`)
         .set('Authorization', `Bearer ${players[0].token}`)
-        .send({ sets: [{ you: 6, opp: 2 }, { you: 6, opp: 3 }] })
+        .send({
+          sets: [
+            { you: 6, opp: 2 },
+            { you: 6, opp: 3 },
+          ],
+        })
         .expect(201);
       await request(server())
         .post(`/fixtures/${fixture.id}/result/confirm`)
@@ -326,10 +421,18 @@ describe('Reporting (e2e)', () => {
         sportId: 'tennis',
         name: 'E2E Custom Reporting',
         formatType: 'custom',
-        entries: players.map((p) => ({ type: 'player', memberUserIds: [p.userId], name: p.name })),
+        entries: players.map((p) => ({
+          type: 'player',
+          memberUserIds: [p.userId],
+          name: p.name,
+        })),
         stages: [
           { type: 'pool', config: { variant: 'roundRobin' } },
-          { type: 'bracket', config: {}, fromCondition: { type: 'top-n-exit', n: 1 } },
+          {
+            type: 'bracket',
+            config: {},
+            fromCondition: { type: 'top-n-exit', n: 1 },
+          },
         ],
       });
       const poolStage = competition.stages[0];
@@ -338,7 +441,12 @@ describe('Reporting (e2e)', () => {
       await request(server())
         .post(`/fixtures/${fixture.id}/result`)
         .set('Authorization', `Bearer ${players[0].token}`)
-        .send({ sets: [{ you: 6, opp: 1 }, { you: 6, opp: 2 }] })
+        .send({
+          sets: [
+            { you: 6, opp: 1 },
+            { you: 6, opp: 2 },
+          ],
+        })
         .expect(201);
       await request(server())
         .post(`/fixtures/${fixture.id}/result/confirm`)
@@ -346,7 +454,9 @@ describe('Reporting (e2e)', () => {
         .expect(201);
 
       const after = await getCompetition(competition.id);
-      const resolvedPool = after.stages.find((s: { id: string }) => s.id === poolStage.id);
+      const resolvedPool = after.stages.find(
+        (s: { id: string }) => s.id === poolStage.id,
+      );
       const winnerStanding = resolvedPool.standingEntries.find(
         (s: { entryId: string }) => s.entryId === fixture.entryAId,
       );
@@ -354,7 +464,9 @@ describe('Reporting (e2e)', () => {
       // stages[1] (the placeholder bracket) is untouched by this —
       // populating it is the organizer-triggered advance step, not
       // implicit on a single confirmed result.
-      const bracketStage = after.stages.find((s: { id: string }) => s.id !== poolStage.id);
+      const bracketStage = after.stages.find(
+        (s: { id: string }) => s.id !== poolStage.id,
+      );
       expect(bracketStage.entries).toHaveLength(0);
     });
   });

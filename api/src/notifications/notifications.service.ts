@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushNotifier } from './push-notifier';
 import { TelegramNotifier } from './telegram-notifier';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 export type NotificationChannelName = 'in_app' | 'push' | 'telegram';
 
@@ -25,6 +26,7 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
     private readonly push: PushNotifier,
     private readonly telegram: TelegramNotifier,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async notify(
@@ -66,6 +68,11 @@ export class NotificationsService {
       await this.push.send(userId, templateKey, params);
     if (effectiveChannels.includes('telegram'))
       await this.telegram.send(userId, templateKey, params);
+
+    // Roadmap V2 B12 — real-time push over the socket, on top of (never
+    // instead of) the row this method already wrote; GET /me/notifications
+    // stays the source of truth a client re-syncs from on reconnect.
+    this.realtime.emitToUser(userId, 'notification:new', event);
 
     return event;
   }

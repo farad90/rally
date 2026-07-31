@@ -21,7 +21,10 @@ export class ToursController {
   }
 
   @Post(':tourKey/complete')
-  complete(@CurrentUser() user: RequestUser, @Param('tourKey') tourKey: string) {
+  complete(
+    @CurrentUser() user: RequestUser,
+    @Param('tourKey') tourKey: string,
+  ) {
     return this.tours.upsertProgress(user.userId, tourKey, false);
   }
 

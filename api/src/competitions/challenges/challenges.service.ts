@@ -200,6 +200,11 @@ export class ChallengesService {
       );
     }
     await this.assertNotInCooldown(stageId, challengerEntryId, rules);
+    await this.assertNotBlockedByDeclinePenalty(
+      stageId,
+      challengerEntryId,
+      rules,
+    );
 
     const eligible = await this.getChallengeableEntries(
       stageId,
@@ -518,5 +523,58 @@ export class ChallengesService {
         status: { in: ['declined', 'expired'] },
       },
     });
+  }
+
+  /**
+   * v2.3 §2.4 `declinePenalty` — a real disincentive against an entry that
+   * keeps declining/ducking challenges once `declineCountThisCycle` reaches
+   * `maxDeclinesBeforePenalty`. The doc names the two penalty kinds but
+   * doesn't spell out their exact mechanics — applied, documented judgment
+   * call, kept consistent with this file's existing win/loss cooldown
+   * mechanism (`assertNotInCooldown`) rather than inventing a new one:
+   *  - `cooldownPenalty`: blocks the offending entry from ISSUING a new
+   *    challenge, using the same `loserCooldownHours` window a real match
+   *    loss already imposes (treats "ducked past the threshold" as
+   *    equivalent to a loss for cooldown purposes), measured from their
+   *    most recent decline/expiry.
+   *  - `rankingBlock`: blocks issuing any further challenge for the rest
+   *    of the cycle, no time-based lift — a ladder's only path to climb is
+   *    by winning a challenge you initiate, so blocking issuance is
+   *    functionally a rank freeze without new StandingsService machinery.
+   *  - `none` is a no-op, matching the field's own semantics.
+   */
+  private async assertNotBlockedByDeclinePenalty(
+    stageId: string,
+    entryId: string,
+    rules: LadderRules,
+  ) {
+    if (rules.declinePenalty === 'none') return;
+    const count = await this.declineCountThisCycle(stageId, entryId);
+    if (count < rules.maxDeclinesBeforePenalty) return;
+
+    if (rules.declinePenalty === 'rankingBlock') {
+      throw new BadRequestException(
+        `This entry has declined/ducked ${count} challenges this cycle and is blocked from issuing new challenges for the rest of the cycle`,
+      );
+    }
+
+    const lastViolation = await this.prisma.challenge.findFirst({
+      where: {
+        stageId,
+        challengedEntryId: entryId,
+        status: { in: ['declined', 'expired'] },
+      },
+      orderBy: { respondedAt: 'desc' },
+    });
+    if (!lastViolation?.respondedAt || rules.loserCooldownHours <= 0) return;
+    const readyAt = new Date(
+      lastViolation.respondedAt.getTime() +
+        rules.loserCooldownHours * 3_600_000,
+    );
+    if (readyAt > new Date()) {
+      throw new BadRequestException(
+        `This entry is in a decline-penalty cooldown until ${readyAt.toISOString()}`,
+      );
+    }
   }
 }

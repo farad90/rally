@@ -36,6 +36,10 @@ import {
     TelegramCardPosterService,
     TelegramCharterPosterService,
   ],
-  exports: [NotificationsService, TelegramCardPosterService, TelegramCharterPosterService],
+  exports: [
+    NotificationsService,
+    TelegramCardPosterService,
+    TelegramCharterPosterService,
+  ],
 })
 export class NotificationsModule {}

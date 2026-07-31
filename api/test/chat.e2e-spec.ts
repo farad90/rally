@@ -64,7 +64,10 @@ describe('Chat (e2e)', () => {
       .send({ method: 'email', identifier })
       .expect(200);
     const captured = (res.body as { devCode?: string }).devCode;
-    if (!captured) throw new Error('OTP request did not return a devCode (non-production only)');
+    if (!captured)
+      throw new Error(
+        'OTP request did not return a devCode (non-production only)',
+      );
     return captured;
   }
 
@@ -165,7 +168,7 @@ describe('Chat (e2e)', () => {
         .get(`/conversations/${dm.id}/messages`)
         .set('Authorization', `Bearer ${p1.token}`)
         .expect(200);
-      const scheduleMessage = messages.body.find(
+      const scheduleMessage = messages.body.items.find(
         (m: { kind: string }) => m.kind === 'schedule_proposal',
       );
       expect(scheduleMessage).toBeDefined();
@@ -218,7 +221,7 @@ describe('Chat (e2e)', () => {
         .get(`/conversations/${dm.id}/messages`)
         .set('Authorization', `Bearer ${p1.token}`)
         .expect(200);
-      const p1ScoreMsg = p1View.body.find(
+      const p1ScoreMsg = p1View.body.items.find(
         (m: { id: string }) => m.id === scoreMsg.body.id,
       );
       expect(p1ScoreMsg.score.youWon).toBe(false);
@@ -307,7 +310,7 @@ describe('Chat (e2e)', () => {
         .get(`/conversations/${dm.id}/messages`)
         .set('Authorization', `Bearer ${student.token}`)
         .expect(200);
-      const requestMsg = messagesBefore.body.find(
+      const requestMsg = messagesBefore.body.items.find(
         (m: { kind: string }) => m.kind === 'training_request',
       );
       expect(requestMsg).toBeDefined();
@@ -322,7 +325,7 @@ describe('Chat (e2e)', () => {
         .get(`/conversations/${dm.id}/messages`)
         .set('Authorization', `Bearer ${student.token}`)
         .expect(200);
-      const systemMsg = messagesAfter.body.find(
+      const systemMsg = messagesAfter.body.items.find(
         (m: { kind: string }) => m.kind === 'system',
       );
       expect(systemMsg).toBeDefined();

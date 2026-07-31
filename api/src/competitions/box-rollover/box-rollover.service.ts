@@ -14,9 +14,7 @@ export const BOX_ROLLOVER_QUEUE = 'box-league-rollover';
  */
 @Injectable()
 export class BoxRolloverService {
-  constructor(
-    @InjectQueue(BOX_ROLLOVER_QUEUE) private readonly queue: Queue,
-  ) {}
+  constructor(@InjectQueue(BOX_ROLLOVER_QUEUE) private readonly queue: Queue) {}
 
   async scheduleCycleEnd(
     competitionId: string,

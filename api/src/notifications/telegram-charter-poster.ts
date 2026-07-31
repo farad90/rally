@@ -32,7 +32,10 @@ export class TelegramCharterPosterService {
     @InjectQueue(TELEGRAM_CHARTER_QUEUE) private readonly queue: Queue,
   ) {}
 
-  async enqueueIfEligible(charterActivityId: string, competitionId: string): Promise<void> {
+  async enqueueIfEligible(
+    charterActivityId: string,
+    competitionId: string,
+  ): Promise<void> {
     const eligible =
       await this.activity.isEligibleForTelegramFanout(charterActivityId);
     if (!eligible) return;

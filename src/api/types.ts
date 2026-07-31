@@ -117,6 +117,15 @@ export interface WireMessage {
   training?: { relationshipId: string; status: 'pending' | 'accepted' | 'declined' };
 }
 
+// GET /conversations/:id/messages — Roadmap V2 A9, cursor-paginated the
+// same way GET /activities already is (ActivityFeedPage). `nextBefore` is
+// an ISO string (matches ActivityFeedPage's convention), not epoch-ms like
+// WireMessage.createdAt — it's a raw query-param cursor, not a display value.
+export interface WireMessagePage {
+  items: WireMessage[];
+  nextBefore: string | null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Competition Engine                                                   */
 /* ------------------------------------------------------------------ */
@@ -416,9 +425,17 @@ export interface Follow {
   status: FollowStatus;
   createdAt: string;
   follower?: { id: string; name: string; initials: string; tone: string; avatarUrl: string | null };
+  // Phase 5 (Follow-Only Social Graph) — set only on the two Follow rows
+  // that migration backfilled from a formerly-active Connection
+  // Relationship; null for every organic Follow. Also the real signal
+  // the `follow_system` tour auto-triggers on — see TourProvider.tsx.
+  migratedFromRelationshipId: string | null;
 }
 
-export type ProfileTier = 'none' | 'follow' | 'public' | 'connection';
+// Single-tier as of Phase 5 (Follow-Only Social Graph) — 'connection'
+// removed, an active/approved 'follow' now unlocks the same full payload
+// 'connection' used to. See CLAUDE.md's Phase 5 section.
+export type ProfileTier = 'none' | 'follow' | 'public';
 
 export interface ProfileBasics {
   id: string;
@@ -473,6 +490,36 @@ export interface UserSearchResult {
   tone: string;
   avatarUrl: string | null;
   avatarSource: 'telegram' | 'upload' | 'initials';
+  // B8 (Roadmap V2) additions — real Explore "Players" search/shelf.
+  city: string;
+  sports: Array<{ sport: string; level: number }>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Coach profile (B8, Roadmap V2) — api/src/coach/coach.service.ts      */
+/* ------------------------------------------------------------------ */
+export interface MyCoachProfile {
+  active: boolean;
+  sportsCoached: Array<{ sport: string; level: number }>;
+  experienceYears: number;
+  languages: string[];
+  venues: string[];
+  certificationOnFile: boolean;
+}
+
+export interface CoachDirectoryEntry {
+  id: string;
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  bio: string;
+  city: string;
+  sportsCoached: Array<{ sport: string; level: number }>;
+  experienceYears: number;
+  languages: string[];
+  venues: string[];
+  certificationOnFile: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -484,6 +531,7 @@ export interface ActivityCardParticipant {
   name: string;
   initials: string;
   tone: string;
+  avatarUrl: string | null;
   rank?: number;
 }
 
@@ -501,6 +549,39 @@ export interface ActivityCardData {
   challenged?: ActivityCardParticipant;
   respondBy?: string;
   joined?: ActivityCardParticipant;
+  // B9 (Roadmap V2) — fixtureScheduled
+  entryA?: ActivityCardParticipant;
+  entryB?: ActivityCardParticipant;
+  scheduledAt?: string;
+  venueId?: string | null;
+  court?: string | null;
+  // B9 — announcement
+  announcementTitle?: string | null;
+  announcementBody?: string;
+  announcementAuthor?: ActivityCardParticipant;
+  // B9 — eventPosted
+  eventId?: string;
+  eventTitle?: string;
+  eventStartAt?: string;
+  eventVenueId?: string | null;
+  eventCourt?: string | null;
+  eventCapacity?: number | null;
+  eventGoingCount?: number;
+  eventMyRsvp?: 'going' | 'notGoing' | null;
+  // B9 — poll
+  pollId?: string;
+  pollQuestion?: string;
+  pollOptions?: string[];
+  pollCounts?: number[];
+  pollTotalVotes?: number;
+  pollMyVote?: number | null;
+  pollEndsAt?: string | null;
+  // B9 — worldNews
+  newsHeadline?: string;
+  newsBody?: string | null;
+  newsUrl?: string | null;
+  newsImageUrl?: string | null;
+  newsAuthor?: ActivityCardParticipant;
   // Phase 4 (Comment/Like rules) — public engagement counts. likedByMe is
   // only ever true from GET /activities (authenticated) — the headless
   // card-render route (GET /activities/:id/card) has no session, so it's
@@ -528,6 +609,7 @@ export interface CommentDto {
   authorName: string;
   authorInitials: string;
   authorTone: string;
+  authorAvatarUrl: string | null;
   content: string | null; // null when deleted — render the "[deleted]" placeholder
   deleted: boolean;
   createdAt: string;

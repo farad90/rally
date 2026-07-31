@@ -27,7 +27,7 @@
 import { create } from 'zustand';
 import { MatchFormat, PartnerRequest, SportId } from '@/types/engine';
 import { apiFetch } from '@/api/client';
-import { VenueAvailability, VisibleProfile, WireConversation, WireMessage } from '@/api/types';
+import { VenueAvailability, VisibleProfile, WireConversation, WireMessage, WireMessagePage } from '@/api/types';
 import { useAuthStore } from '@/store/auth';
 
 export interface Opponent {
@@ -71,7 +71,7 @@ export function findOpponent(id: string): Opponent | undefined {
  * this registry doesn't recognize — so a real dm/challenge thread renders
  * a name instead of crashing on `findPerson(id)!`.
  */
-export interface Contact { id: string; name: string; initials: string; tone: string; }
+export interface Contact { id: string; name: string; initials: string; tone: string; avatarUrl?: string | null; }
 const EXTRA_CONTACTS: Record<string, Contact> = {};
 export function registerContacts(contacts: Contact[]) {
   contacts.forEach((c) => { EXTRA_CONTACTS[c.id] = c; });
@@ -87,7 +87,7 @@ export async function resolveContact(userId: string): Promise<Contact> {
   let pending = contactFetches.get(userId);
   if (!pending) {
     pending = apiFetch<VisibleProfile>(`/users/${userId}/profile`).then((profile) => {
-      const contact: Contact = { id: profile.id, name: profile.name, initials: profile.initials, tone: profile.tone };
+      const contact: Contact = { id: profile.id, name: profile.name, initials: profile.initials, tone: profile.tone, avatarUrl: profile.avatarUrl };
       registerContacts([contact]);
       return contact;
     });
@@ -195,7 +195,7 @@ export function latestMessage(messages: Message[], conversationId: string): Mess
     .sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
-function toMessage(wire: WireMessage): Message {
+export function toMessage(wire: WireMessage): Message {
   return wire as Message; // field-for-field identical shape (src/api/types.ts's WireMessage)
 }
 function toConversation(wire: WireConversation): Conversation {
@@ -221,6 +221,13 @@ function replaceMessagesForConversation(existing: Message[], conversationId: str
   const others = existing.filter((m) => m.conversationId !== conversationId);
   return [...others, ...fetched];
 }
+/** Older page fetched via fetchOlderMessages — prepended, de-duped by id (a
+ *  page boundary can never legitimately overlap since the cursor is strict
+ *  `createdAt < before`, but a duplicate id is cheap insurance either way). */
+function prependMessagesForConversation(existing: Message[], older: Message[]): Message[] {
+  const existingIds = new Set(existing.map((m) => m.id));
+  return [...older.filter((m) => !existingIds.has(m.id)), ...existing];
+}
 
 const SEED_PARTNER_REQUESTS: PartnerRequest[] = [
   { id: 'pr1', creatorId: 'p6', sport: 'tennis', levelMin: 4, levelMax: 5, dayOffset: 2, hour: 18, venueId: 'v1', format: 'singles', playersNeeded: 1, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
@@ -232,9 +239,22 @@ interface ChatState {
   conversations: Conversation[];
   messages: Message[];
   partnerRequests: PartnerRequest[];
+  // Roadmap V2 A9 — per-conversation pagination cursor. Absent key = never
+  // fetched; null = fetched and exhausted (no older page); a string = the
+  // cursor for the next fetchOlderMessages call.
+  messagesNextBefore: Record<string, string | null>;
+  loadingOlderMessages: Record<string, boolean>;
 
   fetchConversations: () => Promise<void>;
+  /** Initial/refresh load — most recent page, replaces local state for this conversation. */
   fetchMessages: (conversationId: string) => Promise<void>;
+  /** Prepends the next-older page. No-op if already exhausted or already loading. */
+  fetchOlderMessages: (conversationId: string) => Promise<void>;
+  /** Roadmap V2 B12 — src/lib/realtime.ts's `message:new` handler feeds a
+   *  live-pushed message in through here, the same upsert every REST
+   *  action (postScore, confirmScore, ...) already uses — a socket push
+   *  and a REST response are just two ways the same Message shape arrives. */
+  receiveMessage: (message: Message) => void;
 
   proposeSchedule: (conversationId: string, slot: ScheduleSlot) => Promise<void>;
 
@@ -267,6 +287,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   messages: [],
   partnerRequests: SEED_PARTNER_REQUESTS,
+  messagesNextBefore: {},
+  loadingOlderMessages: {},
 
   fetchConversations: async () => {
     const wire = await apiFetch<WireConversation[]>('/conversations');
@@ -275,8 +297,33 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   fetchMessages: async (conversationId) => {
-    const wire = await apiFetch<WireMessage[]>(`/conversations/${conversationId}/messages`);
-    set((s) => ({ messages: replaceMessagesForConversation(s.messages, conversationId, wire.map(toMessage)) }));
+    const page = await apiFetch<WireMessagePage>(`/conversations/${conversationId}/messages`);
+    set((s) => ({
+      messages: replaceMessagesForConversation(s.messages, conversationId, page.items.map(toMessage)),
+      messagesNextBefore: { ...s.messagesNextBefore, [conversationId]: page.nextBefore },
+    }));
+  },
+
+  fetchOlderMessages: async (conversationId) => {
+    const { messagesNextBefore, loadingOlderMessages } = get();
+    const cursor = messagesNextBefore[conversationId];
+    if (cursor === null || cursor === undefined || loadingOlderMessages[conversationId]) return;
+    set((s) => ({ loadingOlderMessages: { ...s.loadingOlderMessages, [conversationId]: true } }));
+    try {
+      const page = await apiFetch<WireMessagePage>(
+        `/conversations/${conversationId}/messages?before=${encodeURIComponent(cursor)}`,
+      );
+      set((s) => ({
+        messages: prependMessagesForConversation(s.messages, page.items.map(toMessage)),
+        messagesNextBefore: { ...s.messagesNextBefore, [conversationId]: page.nextBefore },
+      }));
+    } finally {
+      set((s) => ({ loadingOlderMessages: { ...s.loadingOlderMessages, [conversationId]: false } }));
+    }
+  },
+
+  receiveMessage: (message) => {
+    set((s) => ({ messages: upsertMessage(s.messages, message) }));
   },
 
   proposeSchedule: async (conversationId, slot) => {

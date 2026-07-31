@@ -35,14 +35,20 @@ describe('computeBoxRollover', () => {
   });
 
   it('top box has no promotion target — promotees effectively stay at the top', () => {
-    const boxes = [['A1', 'A2'], ['B1', 'B2']];
+    const boxes = [
+      ['A1', 'A2'],
+      ['B1', 'B2'],
+    ];
     const result = computeBoxRollover(boxes, 1, 1);
     expect(result.promotedOutOf[0]).toEqual([]); // nothing above the top box
     expect(result.nextBoxMembers[0].sort()).toEqual(['A1', 'B1'].sort());
   });
 
   it('bottom box has no relegation target — relegatees effectively stay at the bottom', () => {
-    const boxes = [['A1', 'A2'], ['B1', 'B2']];
+    const boxes = [
+      ['A1', 'A2'],
+      ['B1', 'B2'],
+    ];
     const result = computeBoxRollover(boxes, 1, 1);
     expect(result.relegatedOutOf[1]).toEqual([]); // nothing below the bottom box
     expect(result.nextBoxMembers[1].sort()).toEqual(['B2', 'A2'].sort());
@@ -70,7 +76,10 @@ describe('computeBoxRollover', () => {
   });
 
   it('odd counts / uneven box sizes are tolerated (no crash, full conservation)', () => {
-    const boxes = [['A1', 'A2', 'A3', 'A4', 'A5'], ['B1', 'B2']];
+    const boxes = [
+      ['A1', 'A2', 'A3', 'A4', 'A5'],
+      ['B1', 'B2'],
+    ];
     const result = computeBoxRollover(boxes, 2, 1);
     const total = result.nextBoxMembers.flat();
     expect(total.sort()).toEqual(boxes.flat().sort());

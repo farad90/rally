@@ -14,7 +14,10 @@ import { AuthModule } from '../auth/auth.module';
  *  importing this one (to route UsersService.deleteMe through
  *  AccountDeletionService.deleteImmediately) stays acyclic. */
 @Module({
-  imports: [AuthModule, BullModule.registerQueue({ name: ACCOUNT_DELETION_QUEUE })],
+  imports: [
+    AuthModule,
+    BullModule.registerQueue({ name: ACCOUNT_DELETION_QUEUE }),
+  ],
   controllers: [AccountDeletionController],
   providers: [AccountDeletionService, AccountDeletionProcessor],
   exports: [AccountDeletionService],

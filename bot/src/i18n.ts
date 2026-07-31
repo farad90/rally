@@ -273,13 +273,9 @@ const NOTIFICATION_TEMPLATES: Record<string, Record<SupportedLocale, string>> = 
     tr: 'Maç sonucunuz onaylandı.',
     de: 'Dein Spielergebnis wurde bestätigt.',
   },
-  notif_connection_request: {
-    en: 'You have a new connection request on Rally.',
-    fa: 'یک درخواست ارتباط جدید در رالی دارید.',
-    ar: 'لديك طلب اتصال جديد على رالي.',
-    tr: "Rally'de yeni bir bağlantı isteğiniz var.",
-    de: 'Du hast eine neue Kontaktanfrage bei Rally.',
-  },
+  // notif_connection_request removed Phase 5 (Follow-Only Social Graph) —
+  // the backend never emits this templateKey anymore (Connection is no
+  // longer a creatable feature, see CLAUDE.md's Phase 5 section).
   notif_training_request: {
     en: 'You have a new training request on Rally.',
     fa: 'یک درخواست تمرین با مربی جدید در رالی دارید.',

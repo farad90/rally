@@ -55,7 +55,9 @@ export class BoxRolloverProcessor extends WorkerHost {
     if (boxes.length === 0) return; // competition/format changed under us — nothing to do
 
     const currentCycle = Math.max(
-      ...boxes.map((s) => (s.config as unknown as BoxStageConfigShape).cycleNumber!),
+      ...boxes.map(
+        (s) => (s.config as unknown as BoxStageConfigShape).cycleNumber!,
+      ),
     );
     const rules = boxes[0].config as unknown as BoxStageConfigShape;
     const cycleLengthDays = rules.cycleLengthDays ?? 21;

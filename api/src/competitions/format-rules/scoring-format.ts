@@ -34,9 +34,18 @@ export type ScoringFormatConfig =
 // never a service change" rule — a plain data table, not an if/switch on
 // `sport`, so adding sport #4 means adding a key here, nothing else.
 const DEFAULT_SCORING_FORMAT: { [S in SportId]: () => ScoringFormatConfig } = {
-  tennis: () => ({ sport: 'tennis', preset: 'bestOf3MatchTiebreak', noAd: false }),
+  tennis: () => ({
+    sport: 'tennis',
+    preset: 'bestOf3MatchTiebreak',
+    noAd: false,
+  }),
   padel: () => ({ sport: 'padel', goldenPoint: true }),
-  pickleball: () => ({ sport: 'pickleball', pointsToWin: 11, winBy2: true, gamesToWin: 2 }),
+  pickleball: () => ({
+    sport: 'pickleball',
+    pointsToWin: 11,
+    winBy2: true,
+    gamesToWin: 2,
+  }),
 };
 
 export function defaultScoringFormat(sport: SportId): ScoringFormatConfig {
@@ -61,7 +70,11 @@ export interface ResolvedScoringRules {
   winBy2: boolean; // points model only
 }
 
-const RESOLVE_SCORING_RULES: { [S in SportId]: (config: Extract<ScoringFormatConfig, { sport: S }>) => ResolvedScoringRules } = {
+const RESOLVE_SCORING_RULES: {
+  [S in SportId]: (
+    config: Extract<ScoringFormatConfig, { sport: S }>,
+  ) => ResolvedScoringRules;
+} = {
   tennis: (config) => ({
     model: 'sets',
     unitsToWin: config.preset === 'proSet' ? 1 : 2,
@@ -71,15 +84,33 @@ const RESOLVE_SCORING_RULES: { [S in SportId]: (config: Extract<ScoringFormatCon
     winBy2: true,
   }),
   padel: () => ({
-    model: 'sets', unitsToWin: 2, isProSet: false, matchTiebreakDecider: false, pointsToWin: 0, winBy2: true,
+    model: 'sets',
+    unitsToWin: 2,
+    isProSet: false,
+    matchTiebreakDecider: false,
+    pointsToWin: 0,
+    winBy2: true,
   }),
   pickleball: (config) => ({
-    model: 'points', unitsToWin: config.gamesToWin, isProSet: false, matchTiebreakDecider: false,
-    pointsToWin: config.pointsToWin, winBy2: config.winBy2,
+    model: 'points',
+    unitsToWin: config.gamesToWin,
+    isProSet: false,
+    matchTiebreakDecider: false,
+    pointsToWin: config.pointsToWin,
+    winBy2: config.winBy2,
   }),
 };
 
-export function resolveScoringRules(config: ScoringFormatConfig): ResolvedScoringRules {
+export function resolveScoringRules(
+  config: ScoringFormatConfig,
+): ResolvedScoringRules {
+  // Indexing a mapped type by a union-typed key (config.sport) doesn't let
+  // tsc verify the resulting function accepts the general union back — this
+  // cast is load-bearing, not redundant. eslint's no-unnecessary-type-assertion
+  // --fix disagrees and WILL delete it again on the next `npm run lint`,
+  // breaking `nest build` with a real TS2345 — hence the disable comment,
+  // not just the cast.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   const resolve = RESOLVE_SCORING_RULES[config.sport] as (
     config: ScoringFormatConfig,
   ) => ResolvedScoringRules;

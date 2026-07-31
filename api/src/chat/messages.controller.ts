@@ -1,10 +1,21 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
 import { MessagesService } from './messages.service';
 import { ProposeScheduleDto } from './dto/propose-schedule.dto';
 import { PostScoreDto } from './dto/post-score.dto';
+
+const DEFAULT_MESSAGE_LIMIT = 50;
+const MAX_MESSAGE_LIMIT = 100;
 
 @UseGuards(JwtAuthGuard)
 @Controller('conversations/:conversationId/messages')
@@ -15,8 +26,18 @@ export class MessagesController {
   list(
     @Param('conversationId') conversationId: string,
     @CurrentUser() user: RequestUser,
+    @Query('before') before?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.messages.listMessages(conversationId, user.userId);
+    const parsedLimit = Math.min(
+      Math.max(parseInt(limit ?? '', 10) || DEFAULT_MESSAGE_LIMIT, 1),
+      MAX_MESSAGE_LIMIT,
+    );
+    const parsedBefore = before ? new Date(before) : undefined;
+    return this.messages.listMessages(conversationId, user.userId, {
+      before: parsedBefore,
+      limit: parsedLimit,
+    });
   }
 
   @Post('schedule')

@@ -16,7 +16,18 @@
  */
 import { Feather } from '@expo/vector-icons';
 
-export type TourAutoTrigger = 'first_app_open' | 'manual';
+/**
+ * `legacy_connection_migrated` (Phase 5, Follow-Only Social Graph) — auto-
+ * triggers for a user who has real evidence of having used the
+ * now-removed Connection feature: at least one `Follow` row carrying
+ * `migratedFromRelationshipId` (set only by that phase's data-backfill
+ * migration on the two Follow rows it mirrors from a formerly-active
+ * Connection Relationship — see schema.prisma's comment on that column
+ * and CLAUDE.md's Phase 5 section). TourProvider.tsx checks this via
+ * `useSocialStore`'s `following` list, the same data the profile screen
+ * already fetches for its own Follow button state.
+ */
+export type TourAutoTrigger = 'first_app_open' | 'manual' | 'legacy_connection_migrated';
 
 /**
  * `placement` drives TourStep.tsx's honestly-scoped overlay: NOT a
@@ -96,9 +107,40 @@ export const TOURS: Record<string, TourDefinition> = {
       },
     ],
   },
-  // Future phases (5/6/7 per the executive spec) add new entries HERE —
-  // e.g. ladder_challenge_flow, follow_system — edit this file, don't
-  // rewrite it. Each new tour just needs a `key`/`nameKey`/`autoTriggerOn`/
-  // `steps` following the same shape; no backend change is ever required
+  // Phase 5 (Follow-Only Social Graph) — explains the Connection->Follow
+  // simplification to users who actually used Connection before. Shown
+  // only to users with real legacy-connection evidence (see
+  // TourAutoTrigger's doc comment above), never to a brand-new signup.
+  follow_system: {
+    key: 'follow_system',
+    nameKey: 'tour_follow_system_name',
+    autoTriggerOn: 'legacy_connection_migrated',
+    steps: [
+      {
+        key: 'intro',
+        titleKey: 'tour_follow_system_step_intro_title',
+        bodyKey: 'tour_follow_system_step_intro_body',
+        placement: 'center',
+      },
+      {
+        key: 'unified',
+        titleKey: 'tour_follow_system_step_unified_title',
+        bodyKey: 'tour_follow_system_step_unified_body',
+        placement: 'center',
+        icon: 'user-check',
+      },
+      {
+        key: 'done',
+        titleKey: 'tour_follow_system_step_done_title',
+        bodyKey: 'tour_follow_system_step_done_body',
+        placement: 'center',
+        icon: 'check-circle',
+      },
+    ],
+  },
+  // Future phases (6/7 per the executive spec) add new entries HERE —
+  // e.g. ladder_challenge_flow — edit this file, don't rewrite it. Each
+  // new tour just needs a `key`/`nameKey`/`autoTriggerOn`/`steps`
+  // following the same shape; no backend change is ever required
   // (UserTourProgress.tourKey is a plain string column, not an enum).
 };

@@ -41,7 +41,10 @@ function isValidSetScore(set: SetScore, rules: ResolvedScoringRules): boolean {
 
 // Generic "points" model — covers every sport whose ResolvedScoringRules.model
 // is 'points' (pickleball today).
-function isValidPointsGame(game: SetScore, rules: ResolvedScoringRules): boolean {
+function isValidPointsGame(
+  game: SetScore,
+  rules: ResolvedScoringRules,
+): boolean {
   const max = Math.max(game.a, game.b);
   const min = Math.min(game.a, game.b);
   if (max < rules.pointsToWin) return false;

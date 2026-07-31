@@ -62,11 +62,24 @@ enum Visibility {
   private
 }
 
+// Phase 5 (Follow-Only Social Graph) removed the `connections` value —
+// its entire premise (gating by the now-removed Connection feature) no
+// longer exists, and it was already confirmed unenforced anywhere before
+// removal. `anyone` is kept as a single-value enum rather than dropping
+// the field/column entirely, since ChallengePolicy-based enforcement is a
+// real, still-open product gap (CLAUDE.md's Business Rules note it),
+// just not this phase's scope to build.
 enum ChallengePolicy {
   anyone
-  connections
 }
 
+// Phase 5 (Follow-Only Social Graph, v2.3 supersession) removed Connection
+// as a creatable feature — `connection` is kept here ONLY so historical
+// `Relationship` rows (now all `status: active` mirrored into two Follow
+// rows by that phase's migration, `status: ended/declined` left as-is)
+// remain valid, readable data. Nothing in the app creates a new
+// `type: 'connection'` row anymore; `coaching` is completely unaffected —
+// see CLAUDE.md's "Coach & Student — v2.1" section, unchanged by this.
 enum RelationshipType {
   coaching
   connection
@@ -178,6 +191,17 @@ enum ActivityType {
   achievement
   membershipJoined
   charterPublished
+  // B9 (Roadmap V2) — real backend for the 3 remaining originally-mock
+  // feed card types that had no matching enum value yet (announcement/poll
+  // already existed, unused, reused as-is).
+  fixtureScheduled
+  eventPosted
+  worldNews
+}
+
+enum RsvpStatus {
+  going
+  notGoing
 }
 
 enum ConversationType {
@@ -254,6 +278,17 @@ model User {
 
   deletionFeedback AccountDeletionFeedback[]
 
+  // Roadmap V2 C1 (Admin Web Panel v1, Phase A) — a plain internal-staff
+  // flag, deliberately NOT modeled as a RoleType/Role value (that enum is
+  // reserved for user-facing product capabilities — player/coach/organizer/
+  // club_manager/vendor — never internal Rally-staff access, per the v2
+  // architecture doc's own framing). No self-service grant path exists
+  // anywhere (unlike coach's activate()) — the only way to set this is
+  // api/scripts/grant-admin.ts, run by someone with direct DB access.
+  // UpdateMeDto never exposes it, so there is no way to self-grant over the
+  // API either.
+  isPlatformAdmin Boolean @default(false) @map("is_platform_admin")
+
   // AUTH-DONE.md's SessionUser additive fields — field-for-field contract.
   onboarded          Boolean         @default(false)
   profileVisibility  Visibility      @default(public)
@@ -291,6 +326,11 @@ model User {
   tourProgress        UserTourProgress[]
   comments            Comment[]
   likes               Like[]
+
+  eventsCreated Event[]     @relation("EventCreatedBy")
+  eventRsvps    EventRsvp[] @relation("EventRsvps")
+  pollsCreated  Poll[]      @relation("PollCreatedBy")
+  pollVotes     PollVote[]  @relation("PollVotes")
 
   @@map("users")
 }
@@ -391,6 +431,23 @@ model PlayerProfile {
   @@map("player_profiles")
 }
 
+// Roadmap V2 C1 (Admin Web Panel v1, Phase C) — the organizer/coach
+// verification queue. unverified: no claim made yet (the default, and
+// where a freshly-activated coach profile starts). pending: the coach set
+// certificationOnFile: true (CoachService.updateMyProfile auto-bumps
+// unverified -> pending on that transition — see its own comment) and is
+// awaiting admin review. verified / rejected: an admin decision, recorded
+// with who and when (verifiedByUserId/verifiedAt — the "verifier" field
+// name covers both outcomes, matching this file's existing
+// deletedBy/confirmedByUserId naming convention for "who acted" audit
+// fields regardless of which way the decision went).
+enum CoachVerificationStatus {
+  unverified
+  pending
+  verified
+  rejected
+}
+
 // Coach doc §2 "reserved" fields exist as columns but no endpoint surfaces
 // them yet — render nothing in v1.
 model CoachProfile {
@@ -408,6 +465,12 @@ model CoachProfile {
   reviewCountReserved         Int?
   availabilityReserved        Json?
   studentCountPublicReserved  Boolean @default(false)
+
+  // Roadmap V2 C1 (Admin Web Panel v1, Phase C).
+  verificationStatus CoachVerificationStatus @default(unverified)
+  verificationNotes  String?
+  verifiedByUserId   String? // admin userId — no FK, mirrors Comment.deletedBy's own precedent
+  verifiedAt         DateTime?
 
   @@map("coach_profiles")
 }
@@ -468,6 +531,15 @@ model Follow {
   followeeCommunity   Community?   @relation(fields: [followeeCommunityId], references: [id], onDelete: Cascade)
   status              FollowStatus
   createdAt           DateTime     @default(now())
+  // Phase 5 (Follow-Only Social Graph) — set only on the two mirrored Follow
+  // rows the removal migration backfills from a formerly-active
+  // `Relationship{type:'connection'}` row, referencing that row's original
+  // id (the Relationship row itself is left in place, unremoved, as the
+  // historical record). NULL for every organically-created Follow, past or
+  // future. This is also the real signal `follow_system`'s tour
+  // (src/components/tour/tours.config.ts) auto-triggers on — see
+  // TourProvider.tsx and CLAUDE.md's Phase 5 section for the full reasoning.
+  migratedFromRelationshipId String?
 
   // No compound @@unique here on purpose: with two nullable polymorphic FK
   // columns, Postgres treats NULL <> NULL, so a naive
@@ -493,6 +565,13 @@ model Community {
   joinPolicy            JoinPolicy          @default(open)
   telegramGroupId       String?
   telegramGroupLanguage String?
+  // Roadmap V2 C1 (Admin Web Panel v1, Phase B) — decouples "linked"
+  // (telegramGroupId is set) from "currently posting" so an admin can pause
+  // fan-out for one community without losing the link/language config.
+  // Defaults true so every already-linked community's existing behavior
+  // (post whenever telegramGroupId is set) is unchanged. Checked alongside
+  // telegramGroupId in ActivityService.isEligibleForTelegramFanout.
+  telegramEnabled       Boolean             @default(true)
   createdAt             DateTime            @default(now())
 
   memberships  Membership[]
@@ -500,6 +579,8 @@ model Community {
   activities   Activity[]
   followedBy   Follow[]
   conversations Conversation[]
+  events       Event[]
+  polls        Poll[]
 
   @@map("communities")
 }
@@ -750,12 +831,101 @@ model Activity {
   visibility    Visibility   @default(public)
   createdAt     DateTime     @default(now())
 
+  // Roadmap V2 C1 (Admin Web Panel v1, Phase A) — moderation soft-delete,
+  // mirrors Comment.deletedAt/deletedBy exactly (same nullable pair, same
+  // "who did it" audit field). Enforced in ActivityService.listMyFeed and
+  // getCardData (both filter deletedAt: null) — a soft-delete that nothing
+  // reads is not moderation. Reversible via POST /admin/activities/:id/restore,
+  // matching this codebase's standing "never destroy data" convention.
+  deletedAt DateTime? @map("deleted_at")
+  deletedBy String?   @map("deleted_by") // userId of the admin who deleted it
+
   comments Comment[]
   likes    Like[]
+  event    Event? // back-relation for Event.activityId (below)
+  poll     Poll? // back-relation for Poll.activityId (below)
 
   @@index([competitionId])
   @@index([communityId])
   @@map("activities")
+}
+
+/* ------------------------------------------------------------------ */
+/* Event / Poll — B9 (Roadmap V2). Community-authored feed content with  */
+/* real state beyond a one-time Activity.payload write (RSVP/vote counts */
+/* change over time, need per-user tracking) — Announcement/News have no */
+/* such state and live entirely in Activity.payload instead, no model    */
+/* needed for those two. Each links back to the Activity that announces  */
+/* it via a nullable, unique activityId (set right after creation).      */
+/* ------------------------------------------------------------------ */
+
+model Event {
+  id              String      @id @default(uuid())
+  communityId     String
+  community       Community   @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdByUserId String
+  createdBy       User        @relation("EventCreatedBy", fields: [createdByUserId], references: [id])
+  title           String
+  sportId         String?
+  startAt         DateTime
+  venueId         String?
+  court           String?
+  capacity        Int?
+  description     String?
+  activityId      String?     @unique
+  activity        Activity?   @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  createdAt       DateTime    @default(now())
+
+  rsvps EventRsvp[]
+
+  @@index([communityId])
+  @@map("events")
+}
+
+model EventRsvp {
+  id        String     @id @default(uuid())
+  eventId   String
+  event     Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation("EventRsvps", fields: [userId], references: [id], onDelete: Cascade)
+  status    RsvpStatus
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([eventId, userId])
+  @@map("event_rsvps")
+}
+
+model Poll {
+  id              String     @id @default(uuid())
+  communityId     String
+  community       Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdByUserId String
+  createdBy       User       @relation("PollCreatedBy", fields: [createdByUserId], references: [id])
+  question        String
+  options         Json // string[]
+  endsAt          DateTime?
+  activityId      String?    @unique
+  activity        Activity?  @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  createdAt       DateTime   @default(now())
+
+  votes PollVote[]
+
+  @@index([communityId])
+  @@map("polls")
+}
+
+model PollVote {
+  id          String   @id @default(uuid())
+  pollId      String
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("PollVotes", fields: [userId], references: [id], onDelete: Cascade)
+  optionIndex Int
+  createdAt   DateTime @default(now())
+
+  @@unique([pollId, userId])
+  @@map("poll_votes")
 }
 
 /* ------------------------------------------------------------------ */

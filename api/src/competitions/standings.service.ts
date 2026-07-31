@@ -11,6 +11,7 @@ interface PoolRecord {
   gamesFor: number;
   gamesAgainst: number;
   headToHead: Record<string, 'win' | 'loss'>;
+  opponents: string[]; // every decided fixture's opponent entryId — Buchholz's own input
 }
 
 /**
@@ -95,7 +96,13 @@ export class StandingsService {
       });
     }
     await this.prisma.standingEntry.create({
-      data: { stageId, entryId: newEntryId, rank: insertAt + 1, points: 0, record: {} },
+      data: {
+        stageId,
+        entryId: newEntryId,
+        rank: insertAt + 1,
+        points: 0,
+        record: {},
+      },
     });
   }
 
@@ -131,6 +138,7 @@ export class StandingsService {
         gamesFor: 0,
         gamesAgainst: 0,
         headToHead: {},
+        opponents: [],
       });
     }
 
@@ -152,6 +160,8 @@ export class StandingsService {
       loserRecord.losses++;
       winnerRecord.headToHead[loserId] = 'win';
       loserRecord.headToHead[winnerId] = 'loss';
+      winnerRecord.opponents.push(loserId);
+      loserRecord.opponents.push(winnerId);
 
       const sets =
         (
@@ -184,6 +194,22 @@ export class StandingsService {
       );
     }
 
+    // Buchholz (§3.3) — the sum of an entry's own opponents' points totals,
+    // computed AFTER every entry's own points are final so it reflects the
+    // whole field. Standard Swiss-tournament math: a higher Buchholz score
+    // means tougher opposition faced, so it ranks better on a tie, same
+    // "higher wins" direction as points/setRatio/gameRatio above.
+    const buchholz = new Map<string, number>();
+    for (const [entryId, record] of records) {
+      buchholz.set(
+        entryId,
+        record.opponents.reduce(
+          (sum, opponentId) => sum + (points.get(opponentId) ?? 0),
+          0,
+        ),
+      );
+    }
+
     const compareByTiebreaker = (
       a: string,
       b: string,
@@ -203,6 +229,7 @@ export class StandingsService {
             rb.gamesFor - rb.gamesAgainst - (ra.gamesFor - ra.gamesAgainst)
           );
         case 'buchholz':
+          return (buchholz.get(b) ?? 0) - (buchholz.get(a) ?? 0);
         case 'random':
         default:
           return 0;

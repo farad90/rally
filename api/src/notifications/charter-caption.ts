@@ -19,7 +19,8 @@ const T: Record<CaptionLocale, (competitionName: string) => string> = {
   fa: (name) => `📋 قوانین ${name} نهایی شد — اساسنامه کامل را بخوانید.`,
   ar: (name) => `📋 تم تحديد قواعد ${name} — اقرأ الميثاق الكامل.`,
   tr: (name) => `📋 ${name} kuralları belirlendi — tam tüzüğü okuyun.`,
-  de: (name) => `📋 Die Regeln für ${name} stehen fest — lies die vollständige Satzung.`,
+  de: (name) =>
+    `📋 Die Regeln für ${name} stehen fest — lies die vollständige Satzung.`,
 };
 
 export function composeCharterCaption(

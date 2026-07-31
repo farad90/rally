@@ -44,8 +44,8 @@ const cardData: ActivityCardData = {
   competitionName: 'Metro Ladder',
   communityName: 'Riverside',
   sportId: 'tennis',
-  winner: { name: 'A', initials: 'A', tone: 'a1' },
-  loser: { name: 'B', initials: 'B', tone: 'a2' },
+  winner: { name: 'A', initials: 'A', tone: 'a1', avatarUrl: null },
+  loser: { name: 'B', initials: 'B', tone: 'a2', avatarUrl: null },
   sets: [{ a: 6, b: 4 }],
 };
 

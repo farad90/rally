@@ -38,14 +38,14 @@ export function conversationPreview(t: (k: string, opts?: Record<string, unknown
  *  forwards the other person's contact info, a group joins member names
  *  (Stage 5 addition, see messages.tsx). Keeps this primitive ignorant
  *  of dm-vs-group. */
-export function ConversationRow({ title, initials, tone, message, onPress }: {
-  title: string; initials: string; tone: string; message: Message | undefined; onPress: () => void;
+export function ConversationRow({ title, initials, tone, photoUrl, message, onPress }: {
+  title: string; initials: string; tone: string; photoUrl?: string | null; message: Message | undefined; onPress: () => void;
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
   return (
     <Pressable onPress={onPress} style={st.row}>
-      <Avatar initials={initials} tone={tone} size={44} />
+      <Avatar initials={initials} tone={tone} photoUrl={photoUrl} size={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={[st.rowName, { fontFamily: f.bodyBold }]}>{title}</Text>
         <Text numberOfLines={1} style={[st.rowPreview, { fontFamily: f.body }]}>

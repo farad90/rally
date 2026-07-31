@@ -1,5 +1,7 @@
 # Rally — Social Graph & Ladder Rules Engine (v2.3 addendum)
 
+> **Superseded 2026-07-30 (Phase 5 — Follow-Only Social Graph):** §1 below (Connection & Follow, the two-tier Connection-above-Follow visibility model) is no longer the shipped design. Connection was removed as a creatable feature by an explicit, informed product decision; an active/approved Follow alone now unlocks the same full profile payload an active Connection used to. Per this repo's own stated convention ("if this table conflicts with the actual repo state, trust the repo" — `CLAUDE.md`), **`CLAUDE.md`'s "Social Graph & Ladder Rules — v2.3" section and its "Phase 5 — Settings & Feature Additions: Follow-Only Social Graph" section are the authoritative current state**, not §1 below. §2 (Ladder Rules Engine) and §3 (Charter) are unaffected and still accurate. This file is left otherwise unedited as the historical record of the original two-tier design.
+
 Extends *UX/UI System v2.0*, *Coach & Student Architecture v2.1*, and *Telegram Integration v2.2*. Two additions: (1) a formal **Connection/Follow** social graph — retroactively backing the "connections-only" privacy tier and the "My connections" feed chip that have existed since v1 without a real entity behind them; (2) the **Ladder Rules Engine** — every algorithmically load-bearing parameter an organizer must set, precisely typed, because (your words) these values drive the algorithm, not just the UI.
 
 ---

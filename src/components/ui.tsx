@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Dimensions, Image, Modal, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
+  Alert, Animated, Dimensions, Easing, Image, Modal, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -58,12 +58,19 @@ export function ScreenTitle({ children }: { children: string }) {
 export function TopBar({ onAvatar, onMessages, unread = false }: {
   onAvatar?: () => void; onMessages?: () => void; unread?: boolean;
 }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
   return (
     <View style={[styles.topbar, { paddingTop: insets.top + space.sm }]}>
-      <Pressable style={[styles.avatarBtn, shadow.card]} onPress={onAvatar} hitSlop={8}>
-        <Avatar initials={user?.initials ?? 'ME'} tone={user?.tone ?? 'a1'} size={32} />
+      <Pressable
+        style={[styles.avatarBtn, shadow.card]}
+        onPress={onAvatar}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={t('account_title')}
+      >
+        <Avatar initials={user?.initials ?? 'ME'} tone={user?.tone ?? 'a1'} photoUrl={user?.avatarUrl} size={32} />
       </Pressable>
       <View style={styles.wordmarkWrap}>
         {/* Brand wordmark: always Latin Archivo, never localized */}
@@ -72,7 +79,13 @@ export function TopBar({ onAvatar, onMessages, unread = false }: {
           <View style={styles.ballDot} />
         </View>
       </View>
-      <Pressable style={[styles.iconBtn, shadow.card]} onPress={onMessages} hitSlop={8}>
+      <Pressable
+        style={[styles.iconBtn, shadow.card]}
+        onPress={onMessages}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={t('messages_title')}
+      >
         <Feather name="message-circle" size={17} color={color.ink} />
         {unread ? <View style={styles.msgBadge} /> : null}
       </Pressable>
@@ -84,7 +97,13 @@ export function TopBar({ onAvatar, onMessages, unread = false }: {
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
   const f = useFonts2();
   return (
-    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipOn]}>
+    <Pressable
+      onPress={onPress}
+      style={[styles.chip, active && styles.chipOn]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!active }}
+    >
       <Text style={[styles.chipText, { fontFamily: f.bodyMed }, active && styles.chipTextOn]}>{label}</Text>
     </Pressable>
   );
@@ -263,6 +282,9 @@ export function Btn({ label, kind = 'court', onPress }: {
         kind === 'ghost' && st2.btnGhost,
         pressed && { transform: [{ scale: 0.98 }] },
       ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !onPress }}
     >
       <Text style={[st2.btnText, { fontFamily: f.bodyBold }, kind === 'ghost' && { color: color.ink }]}>
         {label}
@@ -300,25 +322,56 @@ export function ActionBar({
   const [disliked, setDisliked] = React.useState(false);
   const liked = controlled ? !!likedProp : localLiked;
   const displayLikes = controlled ? likes : likes + (localLiked ? 1 : 0);
+  // C7 — a quick "pop" on tap (Instagram/Twitter-style like feedback),
+  // never on the initial mount/whatever `liked` happens to render as.
+  const likeScale = useRef(new Animated.Value(1)).current;
 
   const pressLike = () => {
-    if (onToggleLike) { onToggleLike(); return; }
-    setLocalLiked(!localLiked);
-    if (!localLiked) setDisliked(false);
+    if (onToggleLike) { onToggleLike(); } else {
+      setLocalLiked(!localLiked);
+      if (!localLiked) setDisliked(false);
+    }
+    Animated.sequence([
+      Animated.timing(likeScale, { toValue: 1.3, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.spring(likeScale, { toValue: 1, friction: 4, useNativeDriver: true }),
+    ]).start();
   };
 
   return (
     <View style={st2.actions}>
-      <Pressable style={st2.act} onPress={pressLike} hitSlop={6}>
-        <Feather name="thumbs-up" size={16} color={liked ? color.court : color.ink2} />
+      <Pressable
+        style={st2.act}
+        onPress={pressLike}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={t('a11y_like')}
+        accessibilityState={{ selected: liked }}
+      >
+        <Animated.View style={{ transform: [{ scale: likeScale }] }}>
+          <Feather name="thumbs-up" size={16} color={liked ? color.court : color.ink2} />
+        </Animated.View>
         <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, liked && { color: color.court }]}>
           {fmtNumber(displayLikes)}
         </Text>
       </Pressable>
-      <Pressable style={st2.act} onPress={() => { setDisliked(!disliked); if (!disliked) setLocalLiked(false); }} hitSlop={6}>
+      <Pressable
+        style={st2.act}
+        onPress={() => { setDisliked(!disliked); if (!disliked) setLocalLiked(false); }}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={t('a11y_dislike')}
+        accessibilityState={{ selected: disliked }}
+      >
         <Feather name="thumbs-down" size={16} color={disliked ? color.loss : color.ink2} />
       </Pressable>
-      <Pressable style={st2.act} onPress={onToggleComments} hitSlop={6}>
+      <Pressable
+        style={st2.act}
+        onPress={onToggleComments}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={t('a11y_toggle_comments')}
+        accessibilityState={{ selected: !!commentsExpanded }}
+      >
         <Feather name="message-circle" size={16} color={commentsExpanded ? color.court : color.ink2} />
         {comments != null && (
           <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, commentsExpanded && { color: color.court }]}>
@@ -327,7 +380,7 @@ export function ActionBar({
         )}
       </Pressable>
       <View style={{ flex: 1 }} />
-      <Pressable style={st2.act} onPress={onShare} hitSlop={6}>
+      <Pressable style={st2.act} onPress={onShare} hitSlop={6} accessibilityRole="button">
         <Feather name="share" size={16} color={color.ink2} />
         <Text style={[st2.actText, { fontFamily: f.bodyMed }]}>{t('share')}</Text>
       </Pressable>
@@ -388,7 +441,15 @@ export function SegmentedControl({ segments, active, onChange }: {
       {segments.map((s) => {
         const on = s.key === active;
         return (
-          <Pressable key={s.key} onPress={() => onChange(s.key)} style={[st3.seg, on && st3.segOn]} hitSlop={4}>
+          <Pressable
+            key={s.key}
+            onPress={() => onChange(s.key)}
+            style={[st3.seg, on && st3.segOn]}
+            hitSlop={4}
+            accessibilityRole="tab"
+            accessibilityLabel={s.label}
+            accessibilityState={{ selected: on }}
+          >
             <Text numberOfLines={1} style={[st3.segText, { fontFamily: f.bodyBold }, on && st3.segTextOn]}>
               {s.label}
             </Text>
@@ -424,13 +485,20 @@ const st3 = StyleSheet.create({
 export function StepHeader({ title, onBack, right, safeTop }: {
   title?: string; onBack?: () => void; right?: React.ReactNode; safeTop?: boolean;
 }) {
+  const { t } = useTranslation();
   const f = useFonts2();
   const insets = useSafeAreaInsets();
   const rtl = useIsRTL();
   return (
     <View style={[st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm }]}>
       {onBack ? (
-        <Pressable onPress={onBack} hitSlop={10} style={st6.stepBack}>
+        <Pressable
+          onPress={onBack}
+          hitSlop={10}
+          style={st6.stepBack}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y_back')}
+        >
           <Feather name={rtl ? 'arrow-right' : 'arrow-left'} size={20} color={color.ink} />
         </Pressable>
       ) : <View style={st6.stepBack} />}
@@ -471,6 +539,7 @@ export function TextField({ label, value, onChangeText, placeholder, error, secu
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         multiline={multiline}
+        accessibilityLabel={label ?? placeholder}
         style={[
           st6.field, { fontFamily: f.body, color: color.ink },
           multiline && st6.fieldMultiline, error && st6.fieldErrorBorder,
@@ -523,8 +592,14 @@ export function UserSearchPicker({ role, onPick }: {
         <Text style={[st6.searchHint, { fontFamily: f.body }]}>{t('user_search_empty')}</Text>
       ) : (
         results.map((u) => (
-          <Pressable key={u.id} style={[st6.searchRow, shadow.card]} onPress={() => onPick(u)}>
-            <Avatar initials={u.initials} tone={u.tone} size={36} />
+          <Pressable
+            key={u.id}
+            style={[st6.searchRow, shadow.card]}
+            onPress={() => onPick(u)}
+            accessibilityRole="button"
+            accessibilityLabel={u.name}
+          >
+            <Avatar initials={u.initials} tone={u.tone} photoUrl={u.avatarUrl} size={36} />
             <Text style={[st6.searchName, { fontFamily: f.bodyMed }]}>{u.name}</Text>
           </Pressable>
         ))
@@ -536,6 +611,7 @@ export function UserSearchPicker({ role, onPick }: {
 /** 6-digit OTP entry — individual boxes with auto-advance, kept as an
  *  LTR island (i18n doc §4: codes stay LTR even inside RTL layouts). */
 export function OTPInput({ length = 6, value, onChange }: { length?: number; value: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation();
   const refs = React.useRef<Array<TextInput | null>>([]);
   const digits = Array.from({ length }, (_, i) => value[i] ?? '');
 
@@ -559,6 +635,7 @@ export function OTPInput({ length = 6, value, onChange }: { length?: number; val
           keyboardType="number-pad"
           maxLength={1}
           textAlign="center"
+          accessibilityLabel={t('a11y_otp_digit', { n: i + 1 })}
           style={st6.otpBox}
         />
       ))}
@@ -570,10 +647,26 @@ export function OTPInput({ length = 6, value, onChange }: { length?: number; val
  *  lands on the reading-start side without any manual left/right logic. */
 export function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   const f = useFonts2();
+  // C7 — the checkmark pops in/out rather than just appearing; the box's
+  // own background flip stays instant (matches the common WhatsApp/
+  // Telegram-style checkbox feel — one animated element, not two).
+  const checkScale = useRef(new Animated.Value(checked ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(checkScale, { toValue: checked ? 1 : 0, friction: 5, useNativeDriver: true }).start();
+  }, [checked, checkScale]);
   return (
-    <Pressable onPress={() => onChange(!checked)} style={st6.checkRow} hitSlop={4}>
+    <Pressable
+      onPress={() => onChange(!checked)}
+      style={st6.checkRow}
+      hitSlop={4}
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+    >
       <View style={[st6.checkbox, checked && st6.checkboxOn]}>
-        {checked ? <Feather name="check" size={13} color={color.white} /> : null}
+        <Animated.View style={{ transform: [{ scale: checkScale }] }}>
+          <Feather name="check" size={13} color={color.white} />
+        </Animated.View>
       </View>
       <Text style={[st6.checkLabel, { fontFamily: f.body }]}>{label}</Text>
     </Pressable>
@@ -588,7 +681,13 @@ export function ListRow({ label, value, icon, onPress, danger }: {
   const f = useFonts2();
   const rtl = useIsRTL();
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={st6.listRow}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={st6.listRow}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={value ? `${label}, ${value}` : label}
+    >
       {icon ? <Feather name={icon} size={17} color={danger ? color.loss : color.ink2} /> : null}
       <Text numberOfLines={1} style={[st6.listRowLabel, { fontFamily: f.body }, danger && { color: color.loss }]}>{label}</Text>
       <View style={{ flex: 1 }} />
@@ -598,20 +697,43 @@ export function ListRow({ label, value, icon, onPress, danger }: {
   );
 }
 
-/** Toggle switch. `justifyContent: 'flex-start'/'flex-end'` inside a row
- *  auto-mirrors under RTL along with the row itself — no manual left/right. */
-export function Toggle({ value, onChange, disabled }: { value: boolean; onChange?: (v: boolean) => void; disabled?: boolean }) {
+// Track inner width (44 - 2*3 padding) minus knob width (20) — how far the
+// knob slides. Kept alongside the styles it's derived from, below.
+const TOGGLE_KNOB_TRAVEL = 44 - 3 * 2 - 20;
+
+/** Toggle switch. The knob's resting side is still the direction-agnostic
+ *  `justifyContent: 'flex-start'` (auto-mirrors under RTL along with the
+ *  row itself, same as every other logical-property use in this file) —
+ *  only the ANIMATED offset on top of that needs a manual RTL flip, same
+ *  reasoning as StepHeader's back-chevron choice (`useIsRTL()`), since
+ *  `transform: translateX` is a physical, not logical, property.
+ *  `label` is accessibility-only (every call site already renders its own
+ *  visible `<Text>` label as a sibling, per this component's own design —
+ *  passing it here just gives a screen reader something to announce
+ *  alongside the switch's on/off state, it renders nothing extra). */
+export function Toggle({ value, onChange, disabled, label }: {
+  value: boolean; onChange?: (v: boolean) => void; disabled?: boolean; label?: string;
+}) {
+  const rtl = useIsRTL();
+  const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: value ? 1 : 0, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [value, anim]);
+  const translateX = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: rtl ? [0, -TOGGLE_KNOB_TRAVEL] : [0, TOGGLE_KNOB_TRAVEL],
+  });
   return (
     <Pressable
       onPress={() => !disabled && onChange?.(!value)}
       disabled={disabled}
       hitSlop={6}
-      style={[
-        st6.toggle, { justifyContent: value ? 'flex-end' : 'flex-start' },
-        value && !disabled && st6.toggleOn, disabled && st6.toggleDisabled,
-      ]}
+      style={[st6.toggle, value && !disabled && st6.toggleOn, disabled && st6.toggleDisabled]}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
     >
-      <View style={st6.toggleKnob} />
+      <Animated.View style={[st6.toggleKnob, { transform: [{ translateX }] }]} />
     </Pressable>
   );
 }
@@ -665,7 +787,7 @@ const st6 = StyleSheet.create({
   listRowLabel: { fontSize: 14, color: color.ink },
   listRowValue: { fontSize: 13, color: color.ink3, maxWidth: 140 },
 
-  toggle: { width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: color.line, flexDirection: 'row' },
+  toggle: { width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: color.line, flexDirection: 'row', justifyContent: 'flex-start' },
   toggleOn: { backgroundColor: color.court },
   toggleDisabled: { opacity: 0.5 },
   toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: color.white },
@@ -681,6 +803,12 @@ export function ToastHost() {
   const f = useFonts2();
   const insets = useSafeAreaInsets();
   const { message, kind, dismiss } = useToastStore();
+  // C7 — slides/fades in on show, out on dismiss, instead of just
+  // appearing/disappearing. `rendered` keeps the last non-null
+  // message/kind on screen for the duration of the exit animation, since
+  // `message` itself already flips to null the instant `dismiss()` runs.
+  const [rendered, setRendered] = useState<{ message: string; kind: typeof kind } | null>(null);
+  const anim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!message) return;
@@ -688,21 +816,48 @@ export function ToastHost() {
     return () => clearTimeout(timer);
   }, [message, dismiss]);
 
-  if (!message) return null;
+  useEffect(() => {
+    if (message) {
+      setRendered({ message, kind });
+      anim.setValue(0);
+      Animated.timing(anim, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      return;
+    }
+    Animated.timing(anim, { toValue: 0, duration: 160, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start();
+    // Animated's own completion callback is the normal unmount path, but
+    // it's not guaranteed to fire — e.g. a second toast interrupting this
+    // exit animation before it finishes calls back with `finished: false`
+    // (confirmed: the previous version of this component relied on
+    // `finished` alone and could get stuck showing stale text forever if
+    // that happened, or if the callback was simply delayed/dropped for any
+    // other reason). A plain timer bounded to the animation's own duration
+    // clears `rendered` regardless — harmless to call twice, since
+    // `setRendered(null)` is idempotent.
+    const timer = setTimeout(() => setRendered(null), 160);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [message]);
+
+  if (!rendered) return null;
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] });
   return (
-    <Pressable
-      onPress={dismiss}
-      style={[st7.toast, { top: insets.top + space.sm }, kind === 'error' && st7.toastError]}
+    <Animated.View
+      style={[st7.toastWrap, { top: insets.top + space.sm, opacity: anim, transform: [{ translateY }] }]}
     >
-      <Feather name={kind === 'error' ? 'wifi-off' : 'info'} size={16} color={color.white} />
-      <Text style={[st7.toastText, { fontFamily: f.body }]}>{t(message)}</Text>
-    </Pressable>
+      <Pressable
+        onPress={dismiss}
+        style={[st7.toast, rendered.kind === 'error' && st7.toastError]}
+      >
+        <Feather name={rendered.kind === 'error' ? 'wifi-off' : 'info'} size={16} color={color.white} />
+        <Text style={[st7.toastText, { fontFamily: f.body }]}>{t(rendered.message)}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const st7 = StyleSheet.create({
+  toastWrap: { position: 'absolute', start: space.md, end: space.md, zIndex: 999 },
   toast: {
-    position: 'absolute', start: space.md, end: space.md, zIndex: 999,
     flexDirection: 'row', alignItems: 'center', gap: space.sm,
     backgroundColor: color.ink, borderRadius: radius.btn, paddingHorizontal: space.md, paddingVertical: 12,
     ...shadow.card,

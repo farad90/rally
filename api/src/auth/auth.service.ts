@@ -13,7 +13,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OtpService } from './otp.service';
 import { SessionService, TokenPair } from './session.service';
 import { TelegramAuthService } from './telegram-auth.service';
-import { getCalendarForLocale, initialsFor, toneFor } from '../common/user-derived';
+import {
+  getCalendarForLocale,
+  initialsFor,
+  toneFor,
+} from '../common/user-derived';
 import { toSessionUser, SessionUserDto } from '../users/session-user.mapper';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';

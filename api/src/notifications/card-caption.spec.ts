@@ -8,8 +8,8 @@ const matchResult: ActivityCardData = {
   competitionName: 'Metro Singles Ladder',
   communityName: 'Riverside Club',
   sportId: 'tennis',
-  winner: { name: 'Lena Kovač', initials: 'LK', tone: 'a2' },
-  loser: { name: 'Marco Ruiz', initials: 'MR', tone: 'a3' },
+  winner: { name: 'Lena Kovač', initials: 'LK', tone: 'a2', avatarUrl: null },
+  loser: { name: 'Marco Ruiz', initials: 'MR', tone: 'a3', avatarUrl: null },
   sets: [
     { a: 6, b: 4 },
     { a: 6, b: 3 },
@@ -23,8 +23,20 @@ const challengeIssued: ActivityCardData = {
   competitionName: 'Metro Singles Ladder',
   communityName: null,
   sportId: 'padel',
-  challenger: { name: 'Aisha Rahman', initials: 'AR', tone: 'a5', rank: 9 },
-  challenged: { name: 'Sam Ortiz', initials: 'SO', tone: 'a1', rank: 7 },
+  challenger: {
+    name: 'Aisha Rahman',
+    initials: 'AR',
+    tone: 'a5',
+    avatarUrl: null,
+    rank: 9,
+  },
+  challenged: {
+    name: 'Sam Ortiz',
+    initials: 'SO',
+    tone: 'a1',
+    avatarUrl: null,
+    rank: 7,
+  },
   respondBy: '2026-01-16T18:30:00.000Z',
 };
 
