@@ -39,7 +39,7 @@ import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useCompetitionsStore } from '@/store/competitions';
-import { useCommunityStore } from '@/store/community';
+import { useCommunityQuery } from '@/queries/community';
 import { useToastStore } from '@/store/toast';
 import { Competition, Entry, Fixture, Stage } from '@/api/types';
 
@@ -996,12 +996,7 @@ function DetailHero({
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const community = useCommunityStore((s) => (competition.communityId ? s.byId[competition.communityId] : undefined));
-  const fetchCommunity = useCommunityStore((s) => s.fetchCommunity);
-
-  useEffect(() => {
-    if (competition.communityId) fetchCommunity(competition.communityId).catch(() => {});
-  }, [competition.communityId, fetchCommunity]);
+  const { data: community } = useCommunityQuery(competition.communityId ?? undefined);
 
   return (
     <View style={dv.hero}>

@@ -6,13 +6,13 @@
  * at all, unlike the other 3 creation screens — News is genuinely
  * platform-wide. POSTs to POST /news (api/src/posts/news.controller.ts).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Btn, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
-import { useCommunityStore } from '@/store/community';
+import { useManagedCommunitiesQuery } from '@/queries/community';
 import { apiFetch } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
@@ -21,13 +21,8 @@ export default function CreateNewsScreen() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const managed = useCommunityStore((s) => s.managed);
-  const fetchManagedCommunities = useCommunityStore((s) => s.fetchManagedCommunities);
-
-  const [managedLoaded, setManagedLoaded] = useState(false);
-  useEffect(() => {
-    fetchManagedCommunities().finally(() => setManagedLoaded(true));
-  }, [fetchManagedCommunities]);
+  const { data: managed = [], isLoading: managedLoading } = useManagedCommunitiesQuery();
+  const managedLoaded = !managedLoading;
 
   const [headline, setHeadline] = useState('');
   const [body, setBody] = useState('');

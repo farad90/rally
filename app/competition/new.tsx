@@ -28,7 +28,7 @@ import {
 import { SPORT_CONFIGS } from '@/components/explore';
 import { useAuthStore } from '@/store/auth';
 import { useCompetitionsStore } from '@/store/competitions';
-import { useCommunityStore } from '@/store/community';
+import { useManagedCommunitiesQuery } from '@/queries/community';
 import { ApiError } from '@/api/errors';
 import { FormatType, SportId, UserSearchResult } from '@/api/types';
 import { fmtNum } from '@/i18n';
@@ -118,13 +118,8 @@ export default function NewCompetition() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const createCompetition = useCompetitionsStore((s) => s.createCompetition);
-  const managed = useCommunityStore((s) => s.managed);
-  const fetchManagedCommunities = useCommunityStore((s) => s.fetchManagedCommunities);
-
-  const [managedLoaded, setManagedLoaded] = useState(false);
-  useEffect(() => {
-    fetchManagedCommunities().finally(() => setManagedLoaded(true));
-  }, [fetchManagedCommunities]);
+  const { data: managed = [], isLoading: managedLoading } = useManagedCommunitiesQuery();
+  const managedLoaded = !managedLoading;
 
   const [step, setStep] = useState<Step>('format');
   const [tile, setTile] = useState<FormatTile | null>(null);

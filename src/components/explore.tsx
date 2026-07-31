@@ -23,7 +23,7 @@ import {
   VENUES as CHAT_VENUES, findPerson, slotDate, useChatStore,
 } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
-import { useCommunityStore } from '@/store/community';
+import { useCommunitySearchQuery } from '@/queries/community';
 import { searchUsers } from '@/store/social';
 import { searchCoaches } from '@/store/coach';
 import { CoachDirectoryEntry, UserSearchResult } from '@/api/types';
@@ -222,8 +222,13 @@ export function ExploreScreen() {
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const myId = useAuthStore((s) => s.user?.id) ?? '';
   const myCity = useAuthStore((s) => s.user?.city) || '';
-  const communityResults = useCommunityStore((s) => s.searchResults);
-  const searchCommunities = useCommunityStore((s) => s.searchCommunities);
+  // Real Clubs data (deliverable 5c, migrated to React Query by B6) — the
+  // query key includes the debounced search term, so React Query itself
+  // handles the "fires on mount and again on every debounced query change"
+  // behavior (plus caching/dedup) the old useEffect+zustand version had to
+  // hand-roll. Every other section here stays a local mock filter; only
+  // Clubs has a real backend list to call.
+  const { data: communityResults = [] } = useCommunitySearchQuery(debounced.trim() || undefined);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 300);
@@ -235,14 +240,6 @@ export function ExploreScreen() {
     if (q.length < 2) return;
     setRecent((prev) => [q, ...prev.filter((r) => r.toLocaleLowerCase(tag) !== q.toLocaleLowerCase(tag))].slice(0, 5));
   }, [debounced, tag]);
-
-  // Real Clubs data (deliverable 5c) — fires on mount (empty query, zero-
-  // state suggestions) and again on every debounced query change. Every
-  // other section here stays a local mock filter; only Clubs has a real
-  // backend list to call.
-  useEffect(() => {
-    searchCommunities(debounced.trim() || undefined).catch(() => {});
-  }, [debounced, searchCommunities]);
 
   // Real Players/Coaches data (B8, Roadmap V2) — same "fires on mount and
   // on every debounced query change" shape as Clubs above. Sport/level/city

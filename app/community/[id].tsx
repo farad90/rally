@@ -6,14 +6,17 @@
  * invite_only); member list is real once you can see it (member list
  * itself is public regardless of your own membership, per the backend).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar, Btn, initialsFromName, toneFromSeed, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { useAuthStore } from '@/store/auth';
-import { useCommunityStore } from '@/store/community';
+import {
+  useCommunityMembersQuery, useCommunityQuery,
+  useJoinCommunityMutation, useLeaveCommunityMutation,
+} from '@/queries/community';
 import { ApiError } from '@/api/errors';
 
 export default function CommunityDetail() {
@@ -22,21 +25,14 @@ export default function CommunityDetail() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const myId = useAuthStore((s) => s.user?.id);
-  const community = useCommunityStore((s) => s.byId[id]);
-  const activeMembers = useCommunityStore((s) => s.activeMembers[id] ?? []);
-  const requestedMembers = useCommunityStore((s) => s.requestedMembers[id] ?? []);
-  const fetchCommunity = useCommunityStore((s) => s.fetchCommunity);
-  const fetchMembers = useCommunityStore((s) => s.fetchMembers);
-  const joinAction = useCommunityStore((s) => s.join);
-  const leaveAction = useCommunityStore((s) => s.leave);
+  const { data: community } = useCommunityQuery(id);
+  const { data: members } = useCommunityMembersQuery(id);
+  const activeMembers = members?.active ?? [];
+  const requestedMembers = members?.requested ?? [];
+  const joinMutation = useJoinCommunityMutation(id);
+  const leaveMutation = useLeaveCommunityMutation(id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-
-  useEffect(() => {
-    if (!id) return;
-    fetchCommunity(id).catch(() => {});
-    fetchMembers(id).catch(() => {});
-  }, [id, fetchCommunity, fetchMembers]);
 
   if (!community) return null;
 
@@ -59,8 +55,7 @@ export default function CommunityDetail() {
     setBusy(true);
     setError(undefined);
     try {
-      await joinAction(id);
-      await fetchMembers(id);
+      await joinMutation.mutateAsync();
     } catch (err) {
       if (err instanceof ApiError && !err.isNetworkError) setError(err.message);
     } finally {
@@ -75,8 +70,7 @@ export default function CommunityDetail() {
         text: t('community_leave_btn'), style: 'destructive',
         onPress: async () => {
           try {
-            await leaveAction(id);
-            await fetchMembers(id);
+            await leaveMutation.mutateAsync();
           } catch {
             // network errors are already toasted by the api client
           }

@@ -15,6 +15,7 @@ import { Stack, useRouter, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Archivo_700Bold, Archivo_800ExtraBold } from '@expo-google-fonts/archivo';
 import { Inter_400Regular, Inter_500Medium, Inter_700Bold } from '@expo-google-fonts/inter';
@@ -29,6 +30,7 @@ import { ToastHost } from '@/components/ui';
 import { useToastStore } from '@/store/toast';
 import { getInitData, initTelegramWebApp, isTelegramWebApp } from '@/telegram/webapp';
 import { TourProvider } from '@/components/tour/TourProvider';
+import { queryClient } from '@/lib/queryClient';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -171,6 +173,7 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
+    <QueryClientProvider client={queryClient}>
     <SafeAreaProvider>
       <StatusBar style="dark" backgroundColor="#F3F4F1" />
       <TourProvider>
@@ -248,5 +251,6 @@ export default function RootLayout() {
       </Stack>
       </TourProvider>
     </SafeAreaProvider>
+    </QueryClientProvider>
   );
 }
