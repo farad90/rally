@@ -36,7 +36,7 @@ jobs:
           fi
 
   mobile:
-    name: Mobile (Expo) — typecheck
+    name: Mobile (Expo) — typecheck, unit tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,11 +45,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      # No test runner exists yet for mobile (Roadmap V2 B10, not started)
-      # and a real native/EAS build needs credentials this workflow doesn't
-      # have — typecheck (which already includes the route-registry guard,
-      # scripts/check-routes.js) is the real, honest gate for now.
+      # Real native/EAS build needs credentials this workflow doesn't have —
+      # typecheck (which already includes the route-registry guard,
+      # scripts/check-routes.js) is the honest build-equivalent gate here.
       - run: npm run typecheck
+      # jest-expo + React Native Testing Library, added by Roadmap V2 B10 —
+      # this repo had zero automated mobile tests before that task.
+      - run: npm test
 
   api:
     name: API (NestJS) — build, lint, unit + e2e

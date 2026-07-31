@@ -83,7 +83,6 @@ const resources = {
     youre_in_event: 'You’re in!',
     action_error_title: 'Something went wrong',
     going: 'I\u2019m participating', not_going: 'Not this time',
-    youre_in: 'You\u2019re in · spot {n} of {total}',
     marked_out: 'Marked as not participating',
     poll_meta: 'Poll · Anonymous voting',
     votes: '{n} votes', ends_in: 'Ends in {n} days', poll_ends_at: 'Ends {date}',
