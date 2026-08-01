@@ -25,6 +25,7 @@ import { EngagementModule } from './engagement/engagement.module';
 import { CoachModule } from './coach/coach.module';
 import { PostsModule } from './posts/posts.module';
 import { AdminModule } from './admin/admin.module';
+import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 
 @Module({
   imports: [
@@ -73,6 +74,7 @@ import { AdminModule } from './admin/admin.module';
     CoachModule,
     PostsModule,
     AdminModule,
+    FeatureFlagsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

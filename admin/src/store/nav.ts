@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type Page = 'activities' | 'communities' | 'coach-verifications';
+export type Page = 'activities' | 'communities' | 'coach-verifications' | 'feature-flags';
 
 interface NavState {
   page: Page;

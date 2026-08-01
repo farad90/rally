@@ -5,6 +5,7 @@ const TABS: { page: Page; label: string }[] = [
   { page: 'activities', label: 'Activity Log' },
   { page: 'communities', label: 'Communities' },
   { page: 'coach-verifications', label: 'Coach Verifications' },
+  { page: 'feature-flags', label: 'Feature Flags' },
 ];
 
 export function Nav() {

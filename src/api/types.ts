@@ -638,3 +638,10 @@ export interface WireTourProgress {
   completedAt: string;
   skipped: boolean;
 }
+
+/* ------------------------------------------------------------------ */
+/* Feature flags (Roadmap V2 C4) — GET /feature-flags. Resolved per the */
+/* caller server-side (rollout-percentage hashing, if any); the mobile   */
+/* app only ever sees the final key -> boolean map, never a percentage.  */
+/* ------------------------------------------------------------------ */
+export type FeatureFlags = Record<string, boolean>;

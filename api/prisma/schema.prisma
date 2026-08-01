@@ -1087,3 +1087,30 @@ model Message {
   @@index([fixtureId])
   @@map("messages")
 }
+
+/**
+ * Roadmap V2 C4 — feature flags. `key` is the primary key directly (a
+ * slug, e.g. "new_onboarding_flow") rather than a synthetic uuid/cuid —
+ * this table has no incoming foreign keys and is always looked up by its
+ * business key, never by a generated id, so a synthetic id would only
+ * add an unused column. `enabled: false` short-circuits to "off for
+ * everyone" regardless of `rolloutPercentage`; `enabled: true` with
+ * `rolloutPercentage: null` means "on for everyone"; `enabled: true`
+ * with a percentage set means a deterministic, stable subset of users
+ * (hashed per (userId, key) — see FeatureFlagsService.isEnabledForUser)
+ * see it, so a given user's flag state never flickers between requests.
+ * Managed exclusively via the Admin Web Panel (C1) — no self-service
+ * creation path, matching this app's `isPlatformAdmin`-gated precedent
+ * for other staff-only config.
+ */
+model FeatureFlag {
+  key               String   @id
+  name              String
+  description       String
+  enabled           Boolean  @default(false)
+  rolloutPercentage Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("feature_flags")
+}
