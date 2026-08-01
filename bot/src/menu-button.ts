@@ -1,5 +1,6 @@
 import { Bot } from 'grammy';
 import { config } from './config';
+import { logger } from './logger';
 
 /**
  * Stage 8 deliverable 6 — the bot's persistent "🎾 Open Rally" menu
@@ -11,7 +12,7 @@ import { config } from './config';
  */
 export async function syncMenuButton(bot: Bot): Promise<void> {
   if (!config.miniAppUrl) {
-    console.log('MINI_APP_URL not set — skipping the Mini App menu button.');
+    logger.info('MINI_APP_URL not set — skipping the Mini App menu button.');
     return;
   }
   await bot.api.setChatMenuButton({
@@ -21,5 +22,5 @@ export async function syncMenuButton(bot: Bot): Promise<void> {
       web_app: { url: config.miniAppUrl },
     },
   });
-  console.log(`Mini App menu button set to ${config.miniAppUrl}`);
+  logger.info({ miniAppUrl: config.miniAppUrl }, 'Mini App menu button set');
 }

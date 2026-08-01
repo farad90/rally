@@ -1,5 +1,6 @@
 import { Bot } from 'grammy';
 import { config } from './config';
+import { logger } from './logger';
 import { registerStartHandler } from './handlers/start';
 import { registerHelpHandler } from './handlers/help';
 import { registerCompetitionsHandler } from './handlers/competitions';
@@ -21,7 +22,7 @@ import { syncMenuButton } from './menu-button';
 export const bot = new Bot(config.telegramBotToken);
 
 bot.catch((err) => {
-  console.error(`Unhandled bot error for update ${err.ctx.update.update_id}:`, err.error);
+  logger.error({ err: err.error, updateId: err.ctx.update.update_id }, 'Unhandled bot error');
 });
 
 // Skeleton health-check — proves the wiring works end to end once a real
@@ -44,10 +45,10 @@ registerActionHandlers(bot);
 
 export async function startBot(): Promise<void> {
   await bot.init();
-  console.log(`Rally bot @${bot.botInfo.username} starting (long polling)…`);
+  logger.info({ username: bot.botInfo.username }, 'Rally bot starting (long polling)…');
   await syncMenuButton(bot);
   await bot.start({
-    onStart: () => console.log('Rally bot is polling for updates.'),
+    onStart: () => logger.info('Rally bot is polling for updates.'),
   });
 }
 

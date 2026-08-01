@@ -3,16 +3,17 @@ import { startBot, stopBot } from './bot';
 import { startNotificationWorker } from './notification-worker';
 import { startCardPostWorker } from './card-post-worker-runtime';
 import { startCharterPostWorker } from './charter-post-worker-runtime';
+import { logger } from './logger';
 
 async function main() {
   startBot().catch((err) => {
-    console.error('Failed to start Rally bot:', err);
+    logger.error({ err }, 'Failed to start Rally bot');
     process.exit(1);
   });
 
   const notificationWorker = startNotificationWorker();
   notificationWorker.on('failed', (job, err) => {
-    console.error(`Telegram notification job ${job?.id} failed:`, err);
+    logger.error({ err, jobId: job?.id }, 'Telegram notification job failed');
   });
 
   // ONE headless Chromium instance shared by both the card and charter
@@ -46,16 +47,16 @@ async function main() {
   });
   const cardPostWorkerHandle = startCardPostWorker(browser);
   cardPostWorkerHandle.worker.on('failed', (job, err) => {
-    console.error(`Telegram card-post job ${job?.id} failed:`, err);
+    logger.error({ err, jobId: job?.id }, 'Telegram card-post job failed');
   });
   const charterPostWorkerHandle = startCharterPostWorker(browser);
   charterPostWorkerHandle.worker.on('failed', (job, err) => {
-    console.error(`Telegram charter-post job ${job?.id} failed:`, err);
+    logger.error({ err, jobId: job?.id }, 'Telegram charter-post job failed');
   });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
-      console.log(`${signal} received, stopping Rally bot…`);
+      logger.info({ signal }, 'Signal received, stopping Rally bot…');
       Promise.all([
         stopBot(),
         notificationWorker.close(),
@@ -68,6 +69,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Failed to start Rally bot process:', err);
+  logger.error({ err }, 'Failed to start Rally bot process');
   process.exit(1);
 });

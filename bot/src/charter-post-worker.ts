@@ -2,6 +2,7 @@ import { InputFile } from 'grammy';
 import type { Browser } from 'puppeteer';
 import { bot } from './bot';
 import { config } from './config';
+import { logger } from './logger';
 
 // Must match api/src/notifications/telegram-charter-poster.ts's
 // TELEGRAM_CHARTER_QUEUE/TelegramCharterJob exactly — two processes, one
@@ -63,9 +64,9 @@ export async function processCharterJob(
         disable_notification: true,
       });
     } catch (err) {
-      console.warn(
-        `Charter posted to group ${data.groupId} but couldn't be pinned (bot likely isn't an admin there):`,
-        err,
+      logger.warn(
+        { err, groupId: data.groupId },
+        "Charter posted but couldn't be pinned (bot likely isn't an admin there)",
       );
     }
   } finally {
