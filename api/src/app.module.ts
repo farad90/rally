@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { GLOBAL_THROTTLE } from './common/throttle-config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { validateEnv } from './config/env.validation';
@@ -75,6 +76,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
     PostsModule,
     AdminModule,
     FeatureFlagsModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -35,6 +35,7 @@ All notable changes to Rally, tracked per the post-audit remediation plan (see `
 ### Internal
 
 - **Split the Home feed's code into two files (B11).** No visible change — the file that renders every feed card had grown large enough to mix two different concerns together; it's now organized as the feed screen itself plus a separate file for the individual card designs, matching how the competition pages are already organized.
+- **The backend now exposes a real health check (A5).** No visible change for users — this is what a hosting platform or load balancer will poll to know if the server (and its database/Redis connections) are actually working, ahead of an eventual deployment.
 
 ### Added
 
