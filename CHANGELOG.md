@@ -32,6 +32,10 @@ All notable changes to Rally, tracked per the post-audit remediation plan (see `
 - Backend and bot lint checks were both quietly broken (bot's had never once actually run; the backend's had a long list of tolerated false-positive warnings) — both now genuinely pass cleanly.
 - **A leftover, unused translation string was inconsistent across languages (found by the new mobile test suite, B10).** A dead label from an earlier feature existed only in English, not the other four languages — harmless since nothing ever displayed it, but exactly the kind of drift this app's own "every string in every language" rule exists to prevent. Removed.
 
+### Internal
+
+- **Split the Home feed's code into two files (B11).** No visible change — the file that renders every feed card had grown large enough to mix two different concerns together; it's now organized as the feed screen itself plus a separate file for the individual card designs, matching how the competition pages are already organized.
+
 ### Added
 
 - **The mobile app now has an automated test suite (B10).** A first layer of real, running tests — covering translation completeness across all 5 languages, core shared UI controls (buttons, toggles, checkboxes, chips), and the login/logout flow — now runs automatically on every change, the same as the backend already does. This is a foundation, not full coverage yet: most individual screens don't have their own tests.
