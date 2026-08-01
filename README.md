@@ -72,3 +72,22 @@ token lives only in memory and is re-derived from the refresh token on
 every app boot. There's no real SMS/email provider in local dev — OTP
 codes are logged by the API process (or query `SELECT code FROM
 otp_codes ORDER BY "createdAt" DESC LIMIT 1;` against the local Postgres).
+
+### Running api/ and bot/ in Docker instead (Roadmap V2 A7)
+
+The steps above (`npm run start:dev`) are still the normal day-to-day
+dev flow — a bare `docker compose up -d` only ever starts Postgres/Redis,
+unchanged. `api/` and `bot/` also have real Dockerfiles now, useful for
+testing the actual production build or for a non-native deployment
+target; they live behind Compose's `full` profile so they never start
+by accident:
+
+1. `cp api/.env.example api/.env` and `cp bot/.env.example bot/.env`,
+   filling in real secrets — same files the native dev flow already
+   needs.
+2. `docker compose --profile full up -d --build` — builds and starts
+   Postgres, Redis, `api` (runs `prisma migrate deploy` on boot, then
+   serves on `http://localhost:3000`), and `bot`, in real dependency
+   order (`bot` only starts once `api`'s own `/health/ready` reports
+   healthy).
+3. `docker compose --profile full down` to stop everything.

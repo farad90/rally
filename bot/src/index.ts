@@ -21,7 +21,29 @@ async function main() {
   // the other workers, not gated behind MINI_APP_URL being set: without
   // it, jobs fail individually (visible via 'failed', same as any other
   // bad job) rather than silently never running.
-  const browser = await puppeteer.launch({ headless: true });
+  //
+  // Roadmap V2 A7 — two flags required to launch Chromium at all inside
+  // the Docker image, both found via a real container run, not assumed:
+  // `--no-sandbox`/`--disable-setuid-sandbox` (without them, launch
+  // fails outright with "Failed to launch the browser process" / a
+  // crashpad socket error — Puppeteer's own documented symptom of its
+  // sandbox needing capabilities a container's non-root user doesn't
+  // have by default; safe here specifically because this browser only
+  // ever navigates to Rally's own trusted card-render/charter-render
+  // routes, never third-party or user-supplied URLs — Docker's own
+  // container boundary is the actual isolation this process relies on),
+  // and `--disable-dev-shm-usage` (Docker's default `/dev/shm` is 64MB,
+  // confirmed via `df -h /dev/shm` inside the built image — too small
+  // for Chromium's shared-memory needs and a well-documented cause of
+  // exactly the same crashpad failure on its own; this flag makes
+  // Chromium use `/tmp` instead, the standard fix, rather than this
+  // repo's Dockerfile/compose needing a `shm_size` override). Harmless
+  // outside Docker too (dev/CI), so this stays one unconditional launch
+  // call rather than branching on environment.
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+  });
   const cardPostWorkerHandle = startCardPostWorker(browser);
   cardPostWorkerHandle.worker.on('failed', (job, err) => {
     console.error(`Telegram card-post job ${job?.id} failed:`, err);

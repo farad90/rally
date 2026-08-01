@@ -10,6 +10,11 @@ services:
       - '5432:5432'
     volumes:
       - rally_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U rally']
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -18,7 +23,77 @@ services:
       - '6379:6379'
     volumes:
       - rally_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Roadmap V2 A7 — real app services, on top of the postgres/redis this
+  # file already had. Both behind the "full" profile (see `profiles:`
+  # below) — a bare `docker compose up -d` (this README's own documented
+  # first step, run BEFORE api/.env or bot/.env exist) must keep working
+  # exactly as it already did; these two only start when explicitly
+  # requested with `docker compose --profile full up -d --build`, once
+  # both .env files are in place. `env_file` (not inline `environment:`)
+  # so real secrets never live in this checked-in file — copy
+  # api/.env.example to api/.env (and bot/.env.example to bot/.env)
+  # first, the exact same step already needed to run the api without
+  # Docker at all. `depends_on: condition: service_healthy` uses each
+  # dependency's own real healthcheck (postgres/redis above, api's own
+  # HEALTHCHECK baked into its Dockerfile) rather than a fixed startup
+  # delay, so `bot` genuinely waits for `api` to be able to serve
+  # requests, not just for its process to exist.
+  api:
+    build:
+      context: ./api
+    restart: unless-stopped
+    profiles: ['full']
+    env_file:
+      - ./api/.env
+    # api/.env's own DATABASE_URL/REDIS_HOST point at `localhost` — the
+    # right default for running `npm run start:dev` natively against
+    # this same compose file's postgres/redis (already the documented
+    # local-dev flow). Inside this network those services are reachable
+    # by their compose service name instead, never localhost — these
+    # `environment:` entries override just the connection wiring
+    # on top of env_file (secrets like JWT/TELEGRAM_BOT_TOKEN still come
+    # from api/.env, untouched), confirmed against a real docker compose
+    # run rather than assumed.
+    environment:
+      DATABASE_URL: postgresql://rally:rally@postgres:5432/rally?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - '3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - rally_uploads:/app/uploads
+
+  bot:
+    build:
+      context: ./bot
+    restart: unless-stopped
+    profiles: ['full']
+    env_file:
+      - ./bot/.env
+    # Same reasoning as api's own override above — RALLY_API_URL/
+    # REDIS_HOST need the compose service name, not localhost.
+    environment:
+      RALLY_API_URL: http://api:3000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
 
 volumes:
   rally_pg_data:
   rally_redis_data:
+  rally_uploads:

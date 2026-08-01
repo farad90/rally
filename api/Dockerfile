@@ -1,0 +1,78 @@
+# Roadmap V2 A7 — multi-stage build. node:20-slim (Debian), not
+# node:20-alpine: Prisma's native query engine has a well-documented
+# history of OpenSSL/musl-libc compatibility issues on Alpine that
+# Debian-based images don't hit — not worth the smaller base image for
+# a dependency this load-bearing.
+
+# ---- deps: full install (incl. devDependencies) + build -------------
+FROM node:20-slim AS deps
+WORKDIR /app
+# node:20-slim has no OpenSSL preinstalled — confirmed by a real build:
+# without this, `prisma generate` below logs "Prisma failed to detect
+# the libssl/openssl version to use... Defaulting to openssl-1.1.x" and
+# silently guesses, which can generate the wrong query-engine binary for
+# whatever OpenSSL actually ends up on the runtime image. Installing it
+# explicitly here (and again in the runtime stage, since these are
+# separate base-image layers) removes the guess entirely.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
+COPY package*.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN npm ci
+COPY tsconfig*.json nest-cli.json ./
+COPY src ./src
+RUN npx prisma generate
+RUN npm run build
+
+# ---- runtime -----------------------------------------------------
+# Deliberately reuses the deps stage's FULL node_modules (including
+# devDependencies) rather than a separate `npm ci --omit=dev` pass. The
+# real reason: `prisma migrate deploy` (this container's own startup
+# step, below) needs the `prisma` CLI package, which is a devDependency
+# — cherry-picking just that one package out of a prod-only install
+# without also carrying its own transitive deps is exactly the kind of
+# fragile, easy-to-silently-break Docker pattern not worth taking on for
+# this repo's first Dockerfile. Reusing the whole node_modules tree the
+# build stage already has is simpler and more reliable; a smaller,
+# prod-only image is real future optimization if this ever matters.
+FROM node:20-slim AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+# Same OpenSSL install as the deps stage, and for the same reason — the
+# generated Prisma query engine binary needs a matching OpenSSL actually
+# present at runtime, not just at generate-time.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+# A non-root user, per standard container-hardening practice — nothing
+# in this app needs root, and running as root inside a container is a
+# real, avoidable privilege-escalation surface if the process is ever
+# compromised.
+RUN groupadd --system rally && useradd --system --gid rally rally
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/dist ./dist
+COPY --from=deps /app/prisma ./prisma
+COPY --from=deps /app/prisma.config.ts ./
+COPY package*.json ./
+
+RUN mkdir -p uploads && chown -R rally:rally /app
+USER rally
+
+EXPOSE 3000
+
+# No curl/wget in node:20-slim by default — Node's own http module avoids
+# adding a package just for this. Polls A5's readiness endpoint (real DB/
+# Redis checks), not the bare liveness one, since "the process answered"
+# isn't the same as "this instance should actually receive traffic."
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3000/health/ready',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+
+# `prisma migrate deploy` is safe to run from every replica on every
+# start — Prisma's own documented guarantee, not an assumption made
+# here — so this stays a single self-contained CMD rather than a
+# separate migration job/init-container this app's current scale
+# doesn't need yet.
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
