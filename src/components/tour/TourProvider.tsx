@@ -22,8 +22,8 @@
  *         second, redundant pathname check duplicated here.
  *      b. `follow_system` (`legacy_connection_migrated`) — only for a
  *         user with real evidence of legacy Connection use: fetches
- *         `useSocialStore`'s own following list (the same data the
- *         profile screen already fetches for its Follow button) and
+ *         the same cached following list (src/queries/social.ts) the
+ *         profile screen already fetches for its Follow button, and
  *         checks for any row carrying `migratedFromRelationshipId` — see
  *         tours.config.ts's `TourAutoTrigger` doc comment for the full
  *         reasoning. A brand-new signup never matches this.
@@ -39,7 +39,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/auth';
 import { useTourStore } from '@/store/tours';
-import { useSocialStore } from '@/store/social';
+import { fetchFollowing } from '@/queries/social';
 import { TOURS } from './tours.config';
 import { TourStepOverlay } from './TourStep';
 
@@ -65,7 +65,6 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const fetchProgress = useTourStore((s) => s.fetchProgress);
   const completeTour = useTourStore((s) => s.completeTour);
   const skipTour = useTourStore((s) => s.skipTour);
-  const fetchFollowing = useSocialStore((s) => s.fetchFollowing);
 
   // Guards the auto-trigger check to run at most once per "became ready"
   // transition — re-armed only if the session drops back out of the
@@ -90,9 +89,10 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       fetchFollowing().catch(() => {
         // Best-effort — a failed fetch just means follow_system can't
         // auto-trigger this session; main_onboarding is unaffected.
+        return [];
       }),
     ])
-      .then(() => {
+      .then(([, following]) => {
         const progress = useTourStore.getState().progress;
         const mainTour = TOURS.main_onboarding;
         if (mainTour?.autoTriggerOn === 'first_app_open' && !progress[mainTour.key]) {
@@ -102,9 +102,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
         }
 
         const followTour = TOURS.follow_system;
-        const hasLegacyConnection = useSocialStore
-          .getState()
-          .following.some((f) => Boolean(f.migratedFromRelationshipId));
+        const hasLegacyConnection = following.some((f) => Boolean(f.migratedFromRelationshipId));
         if (
           followTour?.autoTriggerOn === 'legacy_connection_migrated' &&
           !progress[followTour.key] &&

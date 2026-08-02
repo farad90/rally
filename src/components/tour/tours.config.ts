@@ -24,8 +24,8 @@ import { Feather } from '@expo/vector-icons';
  * migration on the two Follow rows it mirrors from a formerly-active
  * Connection Relationship — see schema.prisma's comment on that column
  * and CLAUDE.md's Phase 5 section). TourProvider.tsx checks this via
- * `useSocialStore`'s `following` list, the same data the profile screen
- * already fetches for its own Follow button state.
+ * src/queries/social.ts's cached `following` list, the same data the
+ * profile screen already fetches for its own Follow button state.
  */
 export type TourAutoTrigger = 'first_app_open' | 'manual' | 'legacy_connection_migrated';
 

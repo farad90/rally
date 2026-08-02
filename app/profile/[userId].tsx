@@ -16,7 +16,7 @@
  * src/store/social.ts's header comment for why that cross-reference is
  * needed).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams } from 'expo-router';
@@ -24,26 +24,23 @@ import { Feather } from '@expo/vector-icons';
 import { Avatar, Btn, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { useAuthStore } from '@/store/auth';
-import { useSocialStore } from '@/store/social';
+import {
+  useFollowingQuery,
+  useFollowMutation,
+  useProfileQuery,
+  useUnfollowMutation,
+} from '@/queries/social';
 
 export default function OtherUserProfile() {
   const { t } = useTranslation();
   const f = useFonts2();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const myId = useAuthStore((s) => s.user?.id);
-  const profile = useSocialStore((s) => s.profiles[userId]);
-  const following = useSocialStore((s) => s.following);
-  const fetchProfile = useSocialStore((s) => s.fetchProfile);
-  const fetchFollowing = useSocialStore((s) => s.fetchFollowing);
-  const followAction = useSocialStore((s) => s.follow);
-  const unfollowAction = useSocialStore((s) => s.unfollow);
+  const { data: profile } = useProfileQuery(userId);
+  const { data: following = [] } = useFollowingQuery();
+  const followMutation = useFollowMutation();
+  const unfollowMutation = useUnfollowMutation();
   const [busy, setBusy] = useState<'follow' | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    fetchProfile(userId).catch(() => {});
-    fetchFollowing().catch(() => {});
-  }, [userId, fetchProfile, fetchFollowing]);
 
   if (!profile) return null;
 
@@ -52,8 +49,8 @@ export default function OtherUserProfile() {
   const onFollow = async () => {
     setBusy('follow');
     try {
-      if (myFollow) await unfollowAction(myFollow.id);
-      else await followAction(userId);
+      if (myFollow) await unfollowMutation.mutateAsync(myFollow.id);
+      else await followMutation.mutateAsync(userId);
     } catch {
       // network/validation errors are already toasted by the api client
     } finally {

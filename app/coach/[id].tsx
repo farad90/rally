@@ -34,7 +34,7 @@ import { CoachDirectoryEntry } from '@/api/types';
 import { fetchCoachDetail } from '@/store/coach';
 import { useChatStore } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
-import { useSocialStore } from '@/store/social';
+import { useRequestCoachingMutation } from '@/queries/social';
 
 export default function CoachDetail() {
   const { t } = useTranslation();
@@ -44,7 +44,7 @@ export default function CoachDetail() {
   const myId = useAuthStore((s) => s.user?.id);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const fetchConversations = useChatStore((s) => s.fetchConversations);
-  const requestCoaching = useSocialStore((s) => s.requestCoaching);
+  const requestCoachingMutation = useRequestCoachingMutation();
   const [requesting, setRequesting] = useState(false);
   const [coach, setCoach] = useState<CoachDirectoryEntry | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -74,7 +74,7 @@ export default function CoachDetail() {
     if (!myId || requesting) return;
     setRequesting(true);
     try {
-      await requestCoaching(coach.id, myId);
+      await requestCoachingMutation.mutateAsync({ coachUserId: coach.id, studentUserId: myId });
       await fetchConversations();
       const dm = useChatStore.getState().conversations.find((c) => c.type === 'dm' && c.opponentId === coach.id);
       if (dm) router.push({ pathname: '/chat/[id]', params: { id: dm.id } });
