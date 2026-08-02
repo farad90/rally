@@ -35,6 +35,7 @@ All notable changes to Rally, tracked per the post-audit remediation plan (see `
 ### Internal
 
 - **Split the Home feed's code into two files (B11).** No visible change — the file that renders every feed card had grown large enough to mix two different concerns together; it's now organized as the feed screen itself plus a separate file for the individual card designs, matching how the competition pages are already organized.
+- **Split Explore's code into two files too (B11, continued).** No visible change — same treatment as the Home feed above: the search/filter screen itself is now separate from the row/card/shelf designs it renders.
 - **The backend now exposes a real health check (A5).** No visible change for users — this is what a hosting platform or load balancer will poll to know if the server (and its database/Redis connections) are actually working, ahead of an eventual deployment.
 - **The backend and Telegram bot can now run as real Docker containers (A7).** No visible change for users, and the normal local dev setup (native `npm run start:dev`) is completely unchanged — this is an alternative, opt-in way to run the full stack (`docker compose --profile full up -d --build`), useful for testing the actual production build or a future real deployment.
 - **The Telegram bot's logs are now structured, not plain text (B14).** No visible change for users — the backend already logged this way; the bot now does too, which will matter once its logs are actually being collected somewhere real instead of just scrolling by in a terminal.
