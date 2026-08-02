@@ -22,4 +22,8 @@ export const config = {
   // it the bot still runs, it just skips setting the persistent
   // "🎾 Open Rally" menu button (see bot/README.md's Mini App section).
   miniAppUrl: process.env.MINI_APP_URL,
+  // Roadmap V2 C9 — the port the internal health-check HTTP server
+  // listens on (see health-server.ts). Not exposed to Telegram/the Mini
+  // App at all, purely for a container orchestrator's own HEALTHCHECK.
+  healthPort: Number(process.env.BOT_HEALTH_PORT ?? 3100),
 };

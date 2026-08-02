@@ -43,15 +43,30 @@ registerCompetitionsHandler(bot);
 registerNeedsHandler(bot);
 registerActionHandlers(bot);
 
+// Roadmap V2 C9 — grammY's `bot.start()` promise only resolves once
+// polling has been stopped (it's the long-running loop itself), so
+// index.ts deliberately never awaits it — this flag is the only way for
+// health-server.ts to know whether polling actually reached "started"
+// without awaiting that same promise itself.
+let polling = false;
+
+export function isBotPolling(): boolean {
+  return polling;
+}
+
 export async function startBot(): Promise<void> {
   await bot.init();
   logger.info({ username: bot.botInfo.username }, 'Rally bot starting (long polling)…');
   await syncMenuButton(bot);
   await bot.start({
-    onStart: () => logger.info('Rally bot is polling for updates.'),
+    onStart: () => {
+      polling = true;
+      logger.info('Rally bot is polling for updates.');
+    },
   });
 }
 
 export async function stopBot(): Promise<void> {
   await bot.stop();
+  polling = false;
 }

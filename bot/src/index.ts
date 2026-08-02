@@ -1,10 +1,12 @@
 import puppeteer from 'puppeteer';
-import { startBot, stopBot } from './bot';
+import { startBot, stopBot, isBotPolling } from './bot';
 import { startNotificationWorker } from './notification-worker';
 import { startCardPostWorker } from './card-post-worker-runtime';
 import { startCharterPostWorker } from './charter-post-worker-runtime';
 import { logger } from './logger';
 import { logJobFailure } from './job-failure-logging';
+import { startHealthServer } from './health-server';
+import { config } from './config';
 
 async function main() {
   startBot().catch((err) => {
@@ -55,9 +57,23 @@ async function main() {
     logJobFailure(logger, 'Telegram charter-post job', job, err);
   });
 
+  // Roadmap V2 C9 — the container HEALTHCHECK this unblocks (bot/Dockerfile)
+  // polls this; see health-server.ts's own header comment for why each of
+  // these 4 signals matters independently.
+  const healthServer = startHealthServer(
+    () => ({
+      botPolling: isBotPolling(),
+      notificationWorkerRunning: notificationWorker.isRunning(),
+      cardPostWorkerRunning: cardPostWorkerHandle.worker.isRunning(),
+      charterPostWorkerRunning: charterPostWorkerHandle.worker.isRunning(),
+    }),
+    config.healthPort,
+  );
+
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
       logger.info({ signal }, 'Signal received, stopping Rally bot…');
+      healthServer.close();
       Promise.all([
         stopBot(),
         notificationWorker.close(),

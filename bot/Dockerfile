@@ -2,6 +2,9 @@
 # health checks and restart-policy tuning are C9's own explicitly scoped
 # follow-up, not attempted here). node:20-slim (Debian), same reasoning
 # as api/Dockerfile.
+# Roadmap V2 C9 — that follow-up: a real HEALTHCHECK against the internal
+# health-server.ts (health-server.ts's own header comment explains what
+# it actually checks) and `tini` as PID 1.
 
 # ---- deps: install + build --------------------------------------
 FROM node:20-slim AS deps
@@ -31,10 +34,20 @@ WORKDIR /app
 # (nss, atk, fonts, …) are present, since the `chromium` Debian package
 # pulls those in as real dependencies rather than this Dockerfile having
 # to enumerate them by hand.
+#
+# `tini` is also installed here (Debian packages it) rather than relying
+# on the caller passing `docker run --init` / compose's `init: true` —
+# this process genuinely needs a real init at PID 1 regardless of how
+# it's launched: Puppeteer spawns a real Chromium child process (not a
+# library call), and plain Node as PID 1 neither reaps that child if it
+# becomes a zombie nor correctly forwards SIGTERM to it, both standard,
+# well-documented gaps for any containerized Node process with real
+# subprocesses.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     fonts-liberation \
     ca-certificates \
+    tini \
     && rm -rf /var/lib/apt/lists/*
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
@@ -57,7 +70,14 @@ RUN chown -R rally:rally /app
 USER rally
 ENV HOME=/home/rally
 
-# No HTTP server of its own (long-polling Telegram bot) — nothing to
-# HEALTHCHECK against yet; a real health/liveness signal for this
-# service is exactly C9's own scoped follow-up work, not duplicated here.
+# Internal-only (not part of the Telegram/Mini-App-facing surface at
+# all) — see health-server.ts and bot/src/config.ts's `healthPort`.
+EXPOSE 3100
+
+# Node's own `http` module again, same reasoning as api/Dockerfile's
+# HEALTHCHECK (no curl/wget on node:20-slim by default).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3100/health', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+
+ENTRYPOINT ["tini", "--"]
 CMD ["node", "dist/index.js"]
