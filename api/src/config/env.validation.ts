@@ -26,9 +26,11 @@ class EnvVars {
   @IsString()
   JWT_ACCESS_TTL!: string;
 
-  @IsString()
-  JWT_REFRESH_SECRET!: string;
-
+  // Roadmap V2 B13 — no JWT_REFRESH_SECRET here on purpose: refresh
+  // tokens are opaque random values (SessionService.issue, randomBytes(48))
+  // stored server-side as a sha256 hash, never a JWT — nothing in this
+  // codebase has ever signed or verified one with a secret. A real,
+  // confirmed dead env var, removed rather than invented a use for.
   @IsString()
   JWT_REFRESH_TTL!: string;
 

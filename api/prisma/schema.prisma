@@ -733,6 +733,13 @@ model Result {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  // Roadmap V2 B13 — reportedByUserId/confirmedByUserId are real FK
+  // columns to User with no index (fixtureId is already covered by its
+  // own @unique) — standard practice for any FK column, and needed the
+  // moment a future feature queries "results I reported/confirmed" by
+  // user rather than only ever reaching a Result via its Fixture.
+  @@index([reportedByUserId])
+  @@index([confirmedByUserId])
   @@map("results")
 }
 
@@ -1083,8 +1090,11 @@ model Message {
   fixture        Fixture?     @relation(fields: [fixtureId], references: [id], onDelete: SetNull)
   createdAt      DateTime     @default(now())
 
+  // Roadmap V2 B13 — senderId is a real FK to User with no index, same
+  // reasoning as Result.reportedByUserId/confirmedByUserId below.
   @@index([conversationId])
   @@index([fixtureId])
+  @@index([senderId])
   @@map("messages")
 }
 

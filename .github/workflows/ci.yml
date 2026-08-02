@@ -85,7 +85,6 @@ jobs:
       REDIS_PORT: '6379'
       JWT_ACCESS_SECRET: ci-access-secret
       JWT_ACCESS_TTL: 15m
-      JWT_REFRESH_SECRET: ci-refresh-secret
       JWT_REFRESH_TTL: 30d
       TELEGRAM_BOT_TOKEN: ci-telegram-token
       BOT_SERVICE_TOKEN: ci-bot-service-token
