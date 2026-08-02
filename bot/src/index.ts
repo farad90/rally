@@ -4,6 +4,7 @@ import { startNotificationWorker } from './notification-worker';
 import { startCardPostWorker } from './card-post-worker-runtime';
 import { startCharterPostWorker } from './charter-post-worker-runtime';
 import { logger } from './logger';
+import { logJobFailure } from './job-failure-logging';
 
 async function main() {
   startBot().catch((err) => {
@@ -13,7 +14,7 @@ async function main() {
 
   const notificationWorker = startNotificationWorker();
   notificationWorker.on('failed', (job, err) => {
-    logger.error({ err, jobId: job?.id }, 'Telegram notification job failed');
+    logJobFailure(logger, 'Telegram notification job', job, err);
   });
 
   // ONE headless Chromium instance shared by both the card and charter
@@ -47,11 +48,11 @@ async function main() {
   });
   const cardPostWorkerHandle = startCardPostWorker(browser);
   cardPostWorkerHandle.worker.on('failed', (job, err) => {
-    logger.error({ err, jobId: job?.id }, 'Telegram card-post job failed');
+    logJobFailure(logger, 'Telegram card-post job', job, err);
   });
   const charterPostWorkerHandle = startCharterPostWorker(browser);
   charterPostWorkerHandle.worker.on('failed', (job, err) => {
-    logger.error({ err, jobId: job?.id }, 'Telegram charter-post job failed');
+    logJobFailure(logger, 'Telegram charter-post job', job, err);
   });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
