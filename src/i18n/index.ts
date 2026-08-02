@@ -48,7 +48,7 @@ const resources = {
     /* ---- feed (stage 2) ---- */
     role_player: 'Player', role_org: 'Organizer', role_club: 'Club manager', role_coach: 'Coach',
     winner: 'Winner', defeated: 'Defeated', vs: 'VS', share: 'Share',
-    a11y_back: 'Back', a11y_like: 'Like', a11y_dislike: 'Dislike', a11y_toggle_comments: 'Toggle comments', a11y_otp_digit: 'Digit {{n}}',
+    a11y_back: 'Back', a11y_like: 'Like', a11y_toggle_comments: 'Toggle comments', a11y_otp_digit: 'Digit {{n}}',
     feed_empty: 'No activity yet — play a match or send a challenge to get started.',
     rank_move: '{name} moved up {n} positions · now #{rank}',
     kicker_challenge: 'Challenge',
@@ -597,7 +597,7 @@ const resources = {
     /* ---- feed (stage 2) ---- */
     role_player: 'بازیکن', role_org: 'برگزارکننده', role_club: 'مدیر باشگاه', role_coach: 'مربی',
     winner: 'برنده', defeated: 'بازنده', vs: 'مقابل', share: 'اشتراک‌گذاری',
-    a11y_back: 'بازگشت', a11y_like: 'پسندیدن', a11y_dislike: 'نپسندیدن', a11y_toggle_comments: 'نمایش نظرات', a11y_otp_digit: 'رقم {{n}}',
+    a11y_back: 'بازگشت', a11y_like: 'پسندیدن', a11y_toggle_comments: 'نمایش نظرات', a11y_otp_digit: 'رقم {{n}}',
     feed_empty: 'هنوز فعالیتی نیست — یک بازی انجام بده یا چالشی بفرست تا شروع کنی.',
     rank_move: '{name}\u200F {n} پله صعود کرد · اکنون رتبه {rank}',
     kicker_challenge: 'چالش',
@@ -1146,7 +1146,7 @@ const resources = {
     /* ---- feed (stage 2) ---- */
     role_player: 'لاعب', role_org: 'منظِّم', role_club: 'مدير النادي', role_coach: 'مدرب',
     winner: 'الفائز', defeated: 'الخاسر', vs: 'ضد', share: 'مشاركة',
-    a11y_back: 'رجوع', a11y_like: 'إعجاب', a11y_dislike: 'عدم إعجاب', a11y_toggle_comments: 'إظهار التعليقات', a11y_otp_digit: 'الرقم {{n}}',
+    a11y_back: 'رجوع', a11y_like: 'إعجاب', a11y_toggle_comments: 'إظهار التعليقات', a11y_otp_digit: 'الرقم {{n}}',
     feed_empty: 'لا يوجد نشاط بعد — العب مباراة أو أرسل تحديًا للبدء.',
     rank_move: 'صعد {name} {n} مراكز · الآن في المركز {rank}',
     kicker_challenge: 'تحدٍّ',
@@ -1694,7 +1694,7 @@ const resources = {
     /* ---- feed (stage 2) ---- */
     role_player: 'Oyuncu', role_org: 'Organizatör', role_club: 'Kulüp yöneticisi', role_coach: 'Antrenör',
     winner: 'Kazanan', defeated: 'Kaybeden', vs: 'VS', share: 'Paylaş',
-    a11y_back: 'Geri', a11y_like: 'Beğen', a11y_dislike: 'Beğenme', a11y_toggle_comments: 'Yorumları göster', a11y_otp_digit: '{{n}}. hane',
+    a11y_back: 'Geri', a11y_like: 'Beğen', a11y_toggle_comments: 'Yorumları göster', a11y_otp_digit: '{{n}}. hane',
     feed_empty: 'Henüz etkinlik yok — başlamak için bir maç oyna ya da meydan okuma gönder.',
     rank_move: '{name} {n} sıra yükseldi · şimdi {rank}. sırada',
     kicker_challenge: 'Meydan okuma',
@@ -2242,7 +2242,7 @@ const resources = {
     /* ---- feed (stage 2) ---- */
     role_player: 'Spieler', role_org: 'Veranstalter', role_club: 'Vereinsleitung', role_coach: 'Trainer',
     winner: 'Sieger', defeated: 'Besiegt', vs: 'VS', share: 'Teilen',
-    a11y_back: 'Zurück', a11y_like: 'Gefällt mir', a11y_dislike: 'Gefällt mir nicht', a11y_toggle_comments: 'Kommentare anzeigen', a11y_otp_digit: 'Ziffer {{n}}',
+    a11y_back: 'Zurück', a11y_like: 'Gefällt mir', a11y_toggle_comments: 'Kommentare anzeigen', a11y_otp_digit: 'Ziffer {{n}}',
     feed_empty: 'Noch keine Aktivität — spiele ein Match oder sende eine Forderung, um loszulegen.',
     rank_move: '{name} ist {n} Plätze aufgestiegen · jetzt Platz {rank}',
     kicker_challenge: 'Forderung',

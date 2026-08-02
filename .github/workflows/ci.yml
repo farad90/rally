@@ -163,3 +163,58 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  # Roadmap V2 1.10 — deploy stage, gated on every quality gate above
+  # passing first (this is what closes the "CI verifies, it doesn't ship"
+  # gap the Launch Plan flagged). Only runs on a push to main/master, never
+  # on a PR, and only once RAILWAY_TOKEN actually exists as a repo secret
+  # (task 1.3/1.7's own provisioning work — see RUNBOOK.md) — the `if`
+  # guard means this job is a real no-op, not a failing one, until that
+  # secret is added, so merging this workflow change today can't break
+  # anything for the team.
+  deploy:
+    name: Deploy (Railway) — api + bot
+    needs: [sport-config-guard, mobile, api, bot, admin]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.RAILWAY_TOKEN_CONFIGURED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install -g @railway/cli
+      # Two separate `railway up` calls (one per service) rather than one
+      # monorepo deploy — api/ and bot/ are two independent Railway
+      # services (see RUNBOOK.md), each with its own Dockerfile already
+      # built by A7/C9. `--detach` so this step doesn't block on Railway's
+      # own build+health-check cycle finishing inside this job's timeout;
+      # the deploy's actual success is verified by the smoke-test step
+      # below, not by this command's own exit code.
+      - name: Deploy api
+        working-directory: api
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service api --detach
+      - name: Deploy bot
+        working-directory: bot
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service bot --detach
+      # Roadmap V2 1.10's own acceptance criteria: confirm the deploy
+      # actually took, not just that `railway up` returned 0 (a detached
+      # deploy can still fail its own build/healthcheck after this job
+      # exits). RALLY_API_URL is a repo variable (not a secret — it's a
+      # public URL), set once the real production domain exists.
+      - name: Smoke-test /health/ready
+        if: vars.RALLY_API_URL != ''
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sf "${{ vars.RALLY_API_URL }}/health/ready"; then
+              echo "Deploy verified healthy."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Post-deploy /health/ready check never succeeded — see RUNBOOK.md's rollback procedure."
+          exit 1

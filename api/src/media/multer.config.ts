@@ -2,8 +2,24 @@ import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { UnsupportedMediaTypeException } from '@nestjs/common';
-import { diskStorage } from 'multer';
+import { diskStorage, StorageEngine } from 'multer';
 import type { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
+import { ObjectStorageService } from './object-storage.service';
+
+// Roadmap V2 1.5 — ObjectStorageOrDiskEngine attaches this extra field
+// (its own custom StorageEngine metadata, exactly like multer's own
+// `filename`/`path`/`destination` fields diskStorage attaches) so
+// media.controller.ts has one single field to read regardless of which
+// backend actually handled the upload.
+declare global {
+  namespace Express {
+    namespace Multer {
+      interface File {
+        publicUrl?: string;
+      }
+    }
+  }
+}
 
 const ALLOWED_MIME_TYPES: Record<string, string> = {
   'image/jpeg': '.jpg',
@@ -14,26 +30,95 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB — CLAUDE.md Phase 1 spec
 
 // process.cwd() rather than __dirname — stays correct whether running from
 // ts-node (src/) or the compiled dist/ (main.ts's static-asset serving
-// imports this same constant, so the two never drift apart).
+// imports this same constant, so the two never drift apart). Still used
+// as the local-disk fallback destination when object storage isn't
+// configured (see ObjectStorageStorage below).
 export const UPLOADS_ROOT = join(process.cwd(), 'uploads');
 
-export function mediaMulterOptions(
-  subdir: 'avatars' | 'covers',
-): MulterOptions {
-  const dest = join(UPLOADS_ROOT, subdir);
-  return {
-    storage: diskStorage({
+/**
+ * Roadmap V2 1.5 — a custom multer StorageEngine, not a decorator-time
+ * choice between diskStorage/memoryStorage: `mediaMulterOptions()` is
+ * evaluated once at module load (inside `@UseInterceptors(...)`), well
+ * before Nest's DI container exists, so `ObjectStorageService` can't be
+ * injected here the normal way — it's instantiated directly (its own
+ * constructor reads process.env itself, exactly like TwilioSmsProvider/
+ * SendGridEmailProvider do for the same reason). At upload time, this
+ * engine uploads to S3-compatible storage when configured; otherwise it
+ * falls back to writing local disk, byte-for-byte the same behavior this
+ * file had before this task — local dev/CI never need a real bucket.
+ */
+class ObjectStorageOrDiskEngine implements StorageEngine {
+  private readonly objectStorage = new ObjectStorageService();
+  private readonly disk: StorageEngine;
+
+  constructor(private readonly subdir: 'avatars' | 'covers') {
+    const dest = join(UPLOADS_ROOT, this.subdir);
+    this.disk = diskStorage({
       destination: (_req, _file, cb) => {
         if (!existsSync(dest)) mkdirSync(dest, { recursive: true });
         cb(null, dest);
       },
       filename: (_req, file, cb) => {
-        cb(
-          null,
-          `${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`,
-        );
+        cb(null, `${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`);
       },
-    }),
+    });
+  }
+
+  _handleFile(
+    req: Parameters<StorageEngine['_handleFile']>[0],
+    file: Express.Multer.File,
+    callback: (error?: Error | null, info?: Partial<Express.Multer.File>) => void,
+  ): void {
+    if (!this.objectStorage.configured) {
+      this.disk._handleFile(req, file, (err, info) => {
+        if (err) return callback(err);
+        const filename = info?.filename ?? '';
+        callback(null, { ...info, publicUrl: publicUploadUrl(this.subdir, filename) } as Partial<Express.Multer.File>);
+      });
+      return;
+    }
+
+    const chunks: Buffer[] = [];
+    file.stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    file.stream.on('error', (err) => callback(err));
+    file.stream.on('end', () => {
+      const buffer = Buffer.concat(chunks);
+      const key = `${this.subdir}/${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`;
+      this.objectStorage
+        .upload(key, buffer, file.mimetype)
+        .then((publicUrl) => {
+          callback(null, {
+            size: buffer.length,
+            publicUrl,
+          } as Partial<Express.Multer.File>);
+        })
+        .catch((err: Error) => callback(err));
+    });
+  }
+
+  _removeFile(
+    req: Parameters<StorageEngine['_removeFile']>[0],
+    file: Express.Multer.File,
+    callback: (error: Error | null) => void,
+  ): void {
+    if (!this.objectStorage.configured) {
+      this.disk._removeFile(req, file, callback);
+      return;
+    }
+    // Object storage deletion on upload failure is a real, separate S3
+    // DeleteObject call this task's scope didn't extend to (the local-disk
+    // path already didn't guarantee cleanup on every error either) — a
+    // no-op here matches the existing risk profile rather than silently
+    // expanding scope.
+    callback(null);
+  }
+}
+
+export function mediaMulterOptions(
+  subdir: 'avatars' | 'covers',
+): MulterOptions {
+  return {
+    storage: new ObjectStorageOrDiskEngine(subdir),
     limits: { fileSize: MAX_FILE_SIZE_BYTES },
     fileFilter: (_req, file, cb) => {
       if (!(file.mimetype in ALLOWED_MIME_TYPES)) {

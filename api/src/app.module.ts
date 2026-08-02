@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { SentryModule } from '@sentry/nestjs/setup';
 import { GLOBAL_THROTTLE } from './common/throttle-config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -30,6 +31,11 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 
 @Module({
   imports: [
+    // Roadmap V2 A11/1.6 — must be the first import in the array per
+    // @sentry/nestjs's own setup docs (wires the interceptor that attaches
+    // request/route context to captured errors and traces). A genuine
+    // no-op when SENTRY_DSN is unset (see instrument.ts).
+    SentryModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,

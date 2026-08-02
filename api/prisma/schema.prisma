@@ -332,6 +332,9 @@ model User {
   pollsCreated  Poll[]      @relation("PollCreatedBy")
   pollVotes     PollVote[]  @relation("PollVotes")
 
+  // Roadmap V2 A12/1.2
+  pushTokens PushToken[]
+
   @@map("users")
 }
 
@@ -1123,4 +1126,25 @@ model FeatureFlag {
   updatedAt         DateTime @updatedAt
 
   @@map("feature_flags")
+}
+
+// Roadmap V2 A12/1.2 — device push tokens (Expo Push service, per the
+// founder's Phase 0 vendor decision). One row per device, not one column
+// on User: a user may have multiple devices (phone + a second phone,
+// reinstall leaving a stale token, etc.) and each needs its own delivery
+// attempt/failure handling independent of the others. `token` is globally
+// unique (an Expo push token identifies one Expo-registered device
+// install, not one user — the same physical device reinstalling the app
+// under a different Rally account must not keep two stale rows pointing
+// at it) — RealPushNotifier's own registration endpoint upserts on this
+// column for that reason.
+model PushToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_tokens")
 }

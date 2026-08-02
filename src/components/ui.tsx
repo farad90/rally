@@ -303,8 +303,11 @@ export function Btn({ label, kind = 'court', onPress }: {
  * them backed by a real Activity yet, see this file's own header comment)
  * omits those props and keeps the original local-only cosmetic toggle
  * exactly as it behaved before this phase — no behavior change for them.
- * Dislike stays local/cosmetic in both modes — this phase's spec only
- * covers Comment/Like, not a Dislike persistence model.
+ * Roadmap V2 execution — Product Bible Conflict #2 resolution: the
+ * Dislike control (thumbs-down) was removed entirely (2026-08-02).
+ * Bible Ch.13 §6 mandates a single "Appreciate" reaction and Article 17
+ * discourages public negativity; Dislike was never persisted to any
+ * backend model, so removing it has zero data-migration cost.
  */
 export function ActionBar({
   likes, comments, onShare,
@@ -319,7 +322,6 @@ export function ActionBar({
   const f = useFonts2();
   const controlled = onToggleLike != null;
   const [localLiked, setLocalLiked] = React.useState(false);
-  const [disliked, setDisliked] = React.useState(false);
   const liked = controlled ? !!likedProp : localLiked;
   const displayLikes = controlled ? likes : likes + (localLiked ? 1 : 0);
   // C7 — a quick "pop" on tap (Instagram/Twitter-style like feedback),
@@ -329,7 +331,6 @@ export function ActionBar({
   const pressLike = () => {
     if (onToggleLike) { onToggleLike(); } else {
       setLocalLiked(!localLiked);
-      if (!localLiked) setDisliked(false);
     }
     Animated.sequence([
       Animated.timing(likeScale, { toValue: 1.3, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }),
@@ -353,16 +354,6 @@ export function ActionBar({
         <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, liked && { color: color.court }]}>
           {fmtNumber(displayLikes)}
         </Text>
-      </Pressable>
-      <Pressable
-        style={st2.act}
-        onPress={() => { setDisliked(!disliked); if (!disliked) setLocalLiked(false); }}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel={t('a11y_dislike')}
-        accessibilityState={{ selected: disliked }}
-      >
-        <Feather name="thumbs-down" size={16} color={disliked ? color.loss : color.ink2} />
       </Pressable>
       <Pressable
         style={st2.act}

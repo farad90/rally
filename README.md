@@ -69,9 +69,23 @@ The app talks to the real NestJS backend in [`api/`](api/) — see
 
 Auth tokens: the refresh token is stored in `expo-secure-store`; the access
 token lives only in memory and is re-derived from the refresh token on
-every app boot. There's no real SMS/email provider in local dev — OTP
-codes are logged by the API process (or query `SELECT code FROM
-otp_codes ORDER BY "createdAt" DESC LIMIT 1;` against the local Postgres).
+every app boot. OTP delivery (Roadmap V2 A12/1.1) is real when
+`TWILIO_*`/`SENDGRID_*` are configured in `api/.env`; unconfigured (the
+local-dev default), the API still returns the raw code in its response
+outside `NODE_ENV=production` — logged by the API process too (or query
+`SELECT code FROM otp_codes ORDER BY "createdAt" DESC LIMIT 1;` against
+the local Postgres).
+
+### Push notifications (Roadmap V2 A12/1.2)
+
+Real push delivery talks directly to Expo's push API (no APNs/FCM
+credentials needed in this app — Expo's push service brokers those).
+Registration is a silent no-op until an EAS project exists for this app:
+run `npx eas init` once (requires an Expo account) to populate
+`extra.eas.projectId` in `app.json`, then rebuild. Until then — and on
+web/simulators, or if the user declines the permission prompt — the rest
+of the app is completely unaffected (in-app and Telegram notifications
+still work regardless).
 
 ### Running api/ and bot/ in Docker instead (Roadmap V2 A7)
 

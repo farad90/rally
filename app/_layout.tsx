@@ -31,10 +31,16 @@ import { useToastStore } from '@/store/toast';
 import { getInitData, initTelegramWebApp, isTelegramWebApp } from '@/telegram/webapp';
 import { TourProvider } from '@/components/tour/TourProvider';
 import { queryClient } from '@/lib/queryClient';
+import { initSentry, Sentry } from '@/lib/sentry';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+// Roadmap V2 A11/1.6 — initialized once, at module load, before the first
+// render (a genuine no-op when EXPO_PUBLIC_SENTRY_DSN is unset — see
+// src/lib/sentry.ts).
+initSentry();
+
+function RootLayout() {
   const [fontsLoaded] = useFonts({
     Archivo_700Bold, Archivo_800ExtraBold,
     Inter_400Regular, Inter_500Medium, Inter_700Bold,
@@ -254,3 +260,9 @@ export default function RootLayout() {
     </QueryClientProvider>
   );
 }
+
+// Sentry.wrap enables its React Navigation instrumentation (route-change
+// breadcrumbs/performance spans) and a top-level error boundary — a
+// no-op passthrough when EXPO_PUBLIC_SENTRY_DSN is unset, same as
+// initSentry() itself.
+export default Sentry.wrap(RootLayout);

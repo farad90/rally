@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import { Btn, Chip, Checkbox, Toggle } from '@/components/ui';
+import { ActionBar, Btn, Chip, Checkbox, Toggle } from '@/components/ui';
 
 // Covers A8's baseline accessibility props on shared primitives (roles,
 // labels, state) staying wired correctly, plus the actual interaction
@@ -86,5 +86,30 @@ describe('Toggle', () => {
     await render(<Toggle value={false} disabled label="Notifications" onChange={onChange} />);
     await fireEvent.press(screen.getByRole('switch', { name: 'Notifications' }));
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// Roadmap V2 execution, Product Bible Conflict #2 resolution (2026-08-02):
+// the Dislike control was removed from ActionBar entirely (Bible Ch.13 §6
+// mandates a single reaction; Dislike was never persisted server-side).
+// This suite exists to guard the removal — Like/Comment-toggle keep
+// working, and no Dislike-shaped control can ever silently creep back in.
+describe('ActionBar', () => {
+  it('renders Like and comment-toggle controls with no Dislike control', async () => {
+    await render(
+      <ActionBar likes={3} comments={2} onShare={jest.fn()} onToggleComments={jest.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: 'Like' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Toggle comments' })).toBeTruthy();
+    expect(screen.queryByLabelText('Dislike')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dislike' })).toBeNull();
+  });
+
+  it('toggles the Like state on press when uncontrolled', async () => {
+    await render(<ActionBar likes={5} />);
+    const likeBtn = screen.getByRole('button', { name: 'Like' });
+    expect(likeBtn.props.accessibilityState).toMatchObject({ selected: false });
+    await fireEvent.press(likeBtn);
+    expect(likeBtn.props.accessibilityState).toMatchObject({ selected: true });
   });
 });

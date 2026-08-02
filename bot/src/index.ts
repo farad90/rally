@@ -1,3 +1,8 @@
+// Roadmap V2 A11/1.6 — must be the first import, before anything else
+// (see instrument.ts's own header comment for why).
+import './instrument';
+import * as Sentry from '@sentry/node';
+
 import puppeteer from 'puppeteer';
 import { startBot, stopBot, isBotPolling } from './bot';
 import { startNotificationWorker } from './notification-worker';
@@ -11,6 +16,7 @@ import { config } from './config';
 async function main() {
   startBot().catch((err) => {
     logger.error({ err }, 'Failed to start Rally bot');
+    Sentry.captureException(err, { tags: { phase: 'bot-startup' } });
     process.exit(1);
   });
 
@@ -87,5 +93,6 @@ async function main() {
 
 main().catch((err) => {
   logger.error({ err }, 'Failed to start Rally bot process');
+  Sentry.captureException(err, { tags: { phase: 'process-startup' } });
   process.exit(1);
 });

@@ -11,6 +11,7 @@ import { color, fontsFor, type } from '@/theme/tokens';
 import { currentLocale } from '@/i18n';
 import { unreadCount, useNotificationsStore } from '@/store/notifications';
 import { connectRealtime, disconnectRealtime } from '@/lib/realtime';
+import { registerForPushNotificationsAsync } from '@/lib/push';
 
 function TabIcon({ name, focused }: { name: keyof typeof Feather.glyphMap; focused: boolean }) {
   return (
@@ -42,6 +43,13 @@ export default function TabsLayout() {
   useEffect(() => {
     connectRealtime();
     return () => disconnectRealtime();
+  }, []);
+
+  // Roadmap V2 A12/1.2 — same "whole authed+onboarded session" scope as
+  // the two effects above. A silent no-op on web/simulators/declined
+  // permission/unconfigured EAS project — see src/lib/push.ts.
+  useEffect(() => {
+    registerForPushNotificationsAsync().catch(() => {});
   }, []);
 
   return (

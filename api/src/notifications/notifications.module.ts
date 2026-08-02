@@ -1,8 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { NotificationsController } from './notifications.controller';
+import { PushTokenController } from './push-token.controller';
 import { NotificationsService } from './notifications.service';
-import { PushNotifier, StubPushNotifier } from './push-notifier';
+import { PushNotifier, RealPushNotifier } from './push-notifier';
 import { TelegramNotifier } from './telegram-notifier';
 import {
   RealTelegramNotifier,
@@ -60,10 +61,14 @@ const TELEGRAM_QUEUE_JOB_OPTIONS = {
       defaultJobOptions: TELEGRAM_QUEUE_JOB_OPTIONS,
     }),
   ],
-  controllers: [NotificationsController],
+  controllers: [NotificationsController, PushTokenController],
   providers: [
     NotificationsService,
-    { provide: PushNotifier, useClass: StubPushNotifier },
+    // Roadmap V2 A12/1.2 — real is the default binding (same convention as
+    // RealTelegramNotifier); RealPushNotifier no-ops gracefully for any
+    // user with zero registered device tokens, so this never breaks
+    // local dev/CI/staging without real push setup.
+    { provide: PushNotifier, useClass: RealPushNotifier },
     { provide: TelegramNotifier, useClass: RealTelegramNotifier },
     TelegramCardPosterService,
     TelegramCharterPosterService,

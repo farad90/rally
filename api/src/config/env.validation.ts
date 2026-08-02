@@ -58,6 +58,77 @@ class EnvVars {
   @IsOptional()
   @IsString()
   PUBLIC_API_URL?: string;
+
+  // Roadmap V2 A12/1.1 — real OTP delivery (Twilio SMS + SendGrid email).
+  // All optional, same reasoning as BOT_SERVICE_TOKEN: TwilioSmsProvider/
+  // SendGridEmailProvider each check these themselves at send-time and
+  // log-and-no-op when unset, so local dev/CI never need real vendor
+  // accounts to boot or to run the test suite.
+  @IsOptional()
+  @IsString()
+  TWILIO_ACCOUNT_SID?: string;
+
+  @IsOptional()
+  @IsString()
+  TWILIO_AUTH_TOKEN?: string;
+
+  @IsOptional()
+  @IsString()
+  TWILIO_FROM_NUMBER?: string;
+
+  @IsOptional()
+  @IsString()
+  SENDGRID_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  SENDGRID_FROM_EMAIL?: string;
+
+  // Roadmap V2 A2/1.8 — comma-separated CORS allowlist (main.ts). Optional;
+  // unset falls back to allow-all, correct for local dev but wrong for any
+  // real deployment — see .env.example for the required-in-production note.
+  @IsOptional()
+  @IsString()
+  ALLOWED_ORIGINS?: string;
+
+  // Roadmap V2 A11/1.6 — read directly by src/instrument.ts (must run
+  // before Nest's own DI/config machinery even exists, per Sentry's
+  // required import-order), not through ConfigService. Declared here
+  // anyway so it's part of the one documented env-var surface, same as
+  // every other optional vendor credential in this file.
+  @IsOptional()
+  @IsString()
+  SENTRY_DSN?: string;
+
+  // Roadmap V2 1.5 — read directly by ObjectStorageService, not through
+  // ConfigService (matches TwilioSmsProvider/SendGridEmailProvider's own
+  // reasoning) — declared here anyway for the one documented env-var
+  // surface. All optional; ObjectStorageService.configured is false
+  // unless every one of these is set, and multer.config.ts's storage
+  // engine falls back to local disk in that case.
+  @IsOptional()
+  @IsString()
+  OBJECT_STORAGE_ENDPOINT?: string;
+
+  @IsOptional()
+  @IsString()
+  OBJECT_STORAGE_BUCKET?: string;
+
+  @IsOptional()
+  @IsString()
+  OBJECT_STORAGE_ACCESS_KEY_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  OBJECT_STORAGE_PUBLIC_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  OBJECT_STORAGE_REGION?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

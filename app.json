@@ -27,7 +27,9 @@
       "expo-router",
       "expo-localization",
       "expo-secure-store",
-      "expo-asset"
+      "expo-asset",
+      "@sentry/react-native",
+      "expo-notifications"
     ]
   }
 }

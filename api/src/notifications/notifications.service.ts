@@ -51,9 +51,21 @@ export class NotificationsService {
       (await this.prisma.authMethod.findFirst({
         where: { userId, type: 'telegram' },
       })) !== null;
-    const effectiveChannels = hasLinkedTelegram
-      ? [...channels, 'telegram' as const]
-      : channels;
+    // Roadmap V2 A12/1.2 — same reasoning as Telegram above, and closes a
+    // real gap confirmed by grep before this change: no `notify()` call
+    // site anywhere in the codebase ever passed `'push'` in `channels`,
+    // so RealPushNotifier would otherwise never actually fire for any of
+    // the ~6 real notification call sites. A registered device (see
+    // push-token.controller.ts) is an always-on extra channel, exactly
+    // like a linked Telegram account.
+    const hasRegisteredPushToken =
+      !channels.includes('push') &&
+      (await this.prisma.pushToken.findFirst({ where: { userId } })) !== null;
+    const effectiveChannels = [
+      ...channels,
+      ...(hasLinkedTelegram ? ['telegram' as const] : []),
+      ...(hasRegisteredPushToken ? ['push' as const] : []),
+    ];
 
     const event = await this.prisma.notificationEvent.create({
       data: {
@@ -93,5 +105,28 @@ export class NotificationsService {
       where: { id },
       data: { readAt: new Date() },
     });
+  }
+
+  /**
+   * Roadmap V2 A12/1.2 — registers a device's Expo push token. Upserts on
+   * the token itself (globally unique — see PushToken's own schema
+   * comment), not on (userId, token): the same physical device
+   * reinstalling under a different Rally account must end up pointing at
+   * the NEW user, not keep two rows or silently stay attached to the old
+   * account.
+   */
+  async registerPushToken(userId: string, token: string) {
+    return this.prisma.pushToken.upsert({
+      where: { token },
+      create: { userId, token },
+      update: { userId },
+    });
+  }
+
+  /** Best-effort — a token that was never registered (already removed,
+   *  typo, etc.) is a silent no-op, not an error; the caller (typically
+   *  logout) doesn't need to know either way. */
+  async unregisterPushToken(userId: string, token: string) {
+    await this.prisma.pushToken.deleteMany({ where: { userId, token } });
   }
 }

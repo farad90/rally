@@ -12,7 +12,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
 import { UsersService } from '../users/users.service';
-import { mediaMulterOptions, publicUploadUrl } from './multer.config';
+import { mediaMulterOptions } from './multer.config';
 import { MulterExceptionFilter } from './multer-exception.filter';
 
 // Profile/cover photo upload — Phase 1 bug fix (this was previously fully
@@ -33,7 +33,10 @@ export class MediaController {
     @CurrentUser() user: RequestUser,
   ) {
     if (!file) throw new BadRequestException('No file uploaded');
-    const avatarUrl = publicUploadUrl('avatars', file.filename);
+    // Roadmap V2 1.5 — publicUrl is set by ObjectStorageOrDiskEngine
+    // regardless of which backend (S3-compatible storage or local disk)
+    // actually handled the upload — see multer.config.ts.
+    const avatarUrl = file.publicUrl!;
     return this.users.updateMe(user.userId, {
       avatarUrl,
       avatarSource: 'upload',
@@ -47,7 +50,7 @@ export class MediaController {
     @CurrentUser() user: RequestUser,
   ) {
     if (!file) throw new BadRequestException('No file uploaded');
-    const coverPhotoUrl = publicUploadUrl('covers', file.filename);
+    const coverPhotoUrl = file.publicUrl!;
     return this.users.updateMe(user.userId, { coverPhotoUrl });
   }
 }

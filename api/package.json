@@ -22,6 +22,7 @@
     "admin:grant": "ts-node scripts/grant-admin.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1101.0",
     "@nestjs/bullmq": "^11.0.4",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",
@@ -34,6 +35,8 @@
     "@nestjs/websockets": "^11.1.28",
     "@prisma/adapter-pg": "^7.9.0",
     "@prisma/client": "^7.9.0",
+    "@sendgrid/mail": "^8.1.6",
+    "@sentry/nestjs": "^10.69.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^5.80.9",
     "class-transformer": "^0.5.1",

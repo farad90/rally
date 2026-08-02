@@ -26,4 +26,8 @@ export const config = {
   // listens on (see health-server.ts). Not exposed to Telegram/the Mini
   // App at all, purely for a container orchestrator's own HEALTHCHECK.
   healthPort: Number(process.env.BOT_HEALTH_PORT ?? 3100),
+  // Roadmap V2 A11/1.6 — optional; unset is a genuine no-op (see
+  // instrument.ts), same convention as every other optional vendor
+  // credential in this codebase.
+  sentryDsn: process.env.SENTRY_DSN,
 };

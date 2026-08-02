@@ -15,6 +15,7 @@
     "lint:ci": "eslint \"src/**/*.ts\""
   },
   "dependencies": {
+    "@sentry/node": "^10.69.0",
     "bullmq": "^5.80.9",
     "dotenv": "^17.4.2",
     "grammy": "^1.45.1",

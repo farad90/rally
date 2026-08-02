@@ -1,5 +1,6 @@
 import type { Job } from 'bullmq';
 import type { Logger } from 'pino';
+import * as Sentry from '@sentry/node';
 
 /**
  * Roadmap V2 C8 — a Worker's 'failed' event fires once per exhausted
@@ -21,6 +22,7 @@ export function logJobFailure(
 ): void {
   if (!job) {
     logger.error({ err }, `${label} failed with no job context`);
+    Sentry.captureException(err, { tags: { label, jobContext: 'missing' } });
     return;
   }
 
@@ -30,6 +32,12 @@ export function logJobFailure(
 
   if (attemptsMade >= maxAttempts) {
     logger.error(fields, `${label} exhausted all retries — dead-lettered`);
+    // Roadmap V2 A11/1.6 — only the genuinely dead-lettered case is worth
+    // reporting to Sentry; a mid-retry 'warn' below is expected, routine
+    // BullMQ behavior (it's about to try again), not an incident.
+    Sentry.captureException(err, {
+      tags: { label, jobId: String(job.id), deadLettered: 'true' },
+    });
   } else {
     logger.warn(fields, `${label} failed, will retry`);
   }
