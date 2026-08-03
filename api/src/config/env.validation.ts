@@ -20,6 +20,13 @@ class EnvVars {
   @Max(65535)
   REDIS_PORT!: number;
 
+  // Optional — local dev Redis (docker-compose.yml) has no auth configured,
+  // but a real managed Redis (e.g. Liara's) requires one. Both BullMQ's
+  // connection config and HealthService's own ioredis client read this.
+  @IsOptional()
+  @IsString()
+  REDIS_PASSWORD?: string;
+
   @IsString()
   JWT_ACCESS_SECRET!: string;
 

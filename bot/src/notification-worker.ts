@@ -73,6 +73,12 @@ export function startNotificationWorker(): Worker<TelegramNotificationJob> {
   return new Worker<TelegramNotificationJob>(
     TELEGRAM_NOTIFICATIONS_QUEUE,
     (job) => processNotificationJob(job.data),
-    { connection: { host: config.redisHost, port: config.redisPort } },
+    {
+      connection: {
+        host: config.redisHost,
+        port: config.redisPort,
+        password: config.redisPassword,
+      },
+    },
   );
 }

@@ -22,7 +22,13 @@ export function startCharterPostWorker(browser: Browser): CharterPostWorkerHandl
   const worker = new Worker<TelegramCharterJob>(
     TELEGRAM_CHARTER_QUEUE,
     (job) => processCharterJob(job.data, browser),
-    { connection: { host: config.redisHost, port: config.redisPort } },
+    {
+      connection: {
+        host: config.redisHost,
+        port: config.redisPort,
+        password: config.redisPassword,
+      },
+    },
   );
   return {
     worker,

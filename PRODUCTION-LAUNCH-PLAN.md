@@ -145,11 +145,11 @@ These aren't launch blockers — the product functions and these are coherent, w
 Prioritized by user safety → data integrity → production stability → launch necessity.
 
 ### Phase 0 — Decisions Required (product/business owner, before further engineering) — ✅ ALL DECIDED (2026-08-02)
-1. ~~Hosting target~~ → **Railway**
-2. ~~OTP/SMS-email vendor~~ → **Twilio (SMS) + SendGrid (email)**
+1. ~~Hosting target~~ → **Railway** → superseded 2026-08-03: **Liara** (Railway's free tier had no real backup capability; see `EXECUTION-ROADMAP.md` 0.1)
+2. ~~OTP/SMS-email vendor~~ → **Twilio (SMS) + SendGrid (email)** → superseded 2026-08-03: **Kavenegar (SMS) + Liara SMTP (email)** (both original vendors are sanctions-blocked for Iran; see `EXECUTION-ROADMAP.md` 0.2)
 3. ~~Push notification vendor~~ → **Expo Push Notification service**
 4. ~~Sentry (or alternative) DSN/vendor~~ → **Sentry**
-5. ~~Object storage / CDN vendor~~ → **Railway-native / S3-compatible storage**
+5. ~~Object storage / CDN vendor~~ → **Railway-native / S3-compatible storage** → superseded 2026-08-03: **Liara Object Storage** (follows the hosting switch; still S3-compatible, zero code changes — see `EXECUTION-ROADMAP.md` 0.5)
 6. ~~Analytics vendor~~ → **PostHog**
 7. ~~Explicit ratification (or amendment) of the remaining Bible conflicts~~ → **Approved**: Follow-only ratified (Bible to be amended), Dislike control to be removed (tracked as `EXECUTION-ROADMAP.md` task 1.11), chronological feed deferred to Phase 6 with the Bible left intentionally unamended. Chat and Coaching were already resolved by direct Bible edits.
 

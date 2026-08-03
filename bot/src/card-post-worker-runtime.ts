@@ -29,7 +29,13 @@ export function startCardPostWorker(browser: Browser): CardPostWorkerHandle {
   const worker = new Worker<TelegramCardJob>(
     TELEGRAM_CARD_QUEUE,
     (job) => processCardJob(job.data, browser),
-    { connection: { host: config.redisHost, port: config.redisPort } },
+    {
+      connection: {
+        host: config.redisHost,
+        port: config.redisPort,
+        password: config.redisPassword,
+      },
+    },
   );
   return {
     worker,

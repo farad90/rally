@@ -43,6 +43,7 @@ export class HealthService implements OnModuleInit, OnModuleDestroy {
     this.redis = new Redis({
       host: this.config.getOrThrow<string>('REDIS_HOST'),
       port: this.config.getOrThrow<number>('REDIS_PORT'),
+      password: this.config.get<string>('REDIS_PASSWORD') || undefined,
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       retryStrategy: () => null,

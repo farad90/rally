@@ -10,24 +10,26 @@ Converts [`PRODUCTION-LAUNCH-PLAN.md`](PRODUCTION-LAUNCH-PLAN.md) into task-leve
 
 **✅ All 7 decisions made (2026-08-02).** Nothing in Phase 1 can fully complete without these; each decision below now records the actual choice, unblocking the corresponding Phase 1 task(s) to proceed once Phase 1 itself is approved.
 
-### 0.1 — Choose Hosting Target & Deployment Model — ✅ DECIDED: Railway
+### 0.1 — Choose Hosting Target & Deployment Model — ✅ DECIDED: Railway → ⚠️ SUPERSEDED: Liara
 
-- **Decision:** Railway. Container-native, matches the existing `api/Dockerfile`/`bot/Dockerfile` as-is, managed Postgres + Redis add-ons, simple secrets UI — a good fit for a beta given the bot needs a real always-on process for Puppeteer/Chromium and BullMQ workers, not serverless functions.
+- **Original decision (2026-08-02):** Railway. Container-native, matches the existing `api/Dockerfile`/`bot/Dockerfile` as-is, managed Postgres + Redis add-ons, simple secrets UI — a good fit for a beta given the bot needs a real always-on process for Puppeteer/Chromium and BullMQ workers, not serverless functions.
+- **Superseding decision (2026-08-03):** switched to **Liara** (an Iranian PaaS) after the founder confirmed Railway's free tier gave no real backup capability, and asked whether an Iran-based alternative existed — Liara's managed Postgres/Redis include automatic daily backups by default, plus it keeps every vendor in this stack (hosting, SMS, email) coherent with the same sanctions-driven constraint that already forced the OTP vendor switch (0.2, below). Container-native reasoning is unchanged — Liara's App Platform deploys the exact same Dockerfiles unmodified (`api/liara.json`/`bot/liara.json` declare the Docker-platform config, no Dockerfile changes needed).
 - **Why it matters:** Every deployment task in Phase 1 (secrets, TLS/domain, backup provisioning, the CI deploy stage) is sequenced behind this. Without it, deployment tooling is being built against an unknown target.
-- **Files/modules affected:** `api/Dockerfile`, `bot/Dockerfile`, `docker-compose.yml` (already built for dev; need production overrides once a host is chosen), `.github/workflows/ci.yml` (needs a deploy job appended later).
+- **Files/modules affected:** `api/Dockerfile`, `bot/Dockerfile` (unchanged by the switch), `api/liara.json`/`bot/liara.json` (new), `.github/workflows/ci.yml`'s `deploy` job (reworked for `liara deploy`), `RUNBOOK.md` (rewritten for Liara).
 - **Dependencies:** None — first decision on the critical path.
 - **Estimated complexity:** Decision only (S). Downstream provisioning work is M–L depending on the choice.
-- **Acceptance criteria:** Railway project created with billing configured; region selected (default to the region closest to the initial beta user base once known).
+- **Acceptance criteria:** A Liara account + two apps (`api`, `bot`) created with billing configured.
 - **Test requirements:** N/A at decision stage. Once chosen, "deploy a hello-world container to it" becomes the acceptance test for task 1.10.
 
-### 0.2 — OTP / SMS-Email Delivery Vendor — ✅ DECIDED: Twilio (SMS) + SendGrid (email)
+### 0.2 — OTP / SMS-Email Delivery Vendor — ✅ DECIDED: Twilio (SMS) + SendGrid (email) → ⚠️ SUPERSEDED: Kavenegar (SMS) + Liara SMTP (email)
 
-- **Decision:** Twilio for SMS, SendGrid for email — the most common, best-documented pairing, fastest to integrate against the existing `OtpService` stub.
+- **Original decision (2026-08-02):** Twilio for SMS, SendGrid for email — the most common, best-documented pairing, fastest to integrate against the existing `OtpService` stub.
+- **Superseding decision (2026-08-03):** discovered mid-implementation that both are sanctions-blocked for Iranian numbers/developers (Twilio stopped all SMS delivery to Iran in March 2025; SendGrid, Twilio-owned, is blocked the same way) — a genuine functional blocker for the actual target audience, not a preference change. Switched to **Kavenegar** (an Iranian SMS gateway, via its template-based `verify/lookup` OTP endpoint) and **Liara's SMTP email service** (via `nodemailer`) — see `api/src/auth/sms.provider.ts`/`email.provider.ts`.
 - **Why it matters:** Blocks the single most severe launch blocker (task 1.1) — no engineering work can complete without a vendor account to integrate against.
-- **Files/modules affected:** `api/src/auth/otp.service.ts` (currently a stub — logs the code, marked `// TODO(Stage 8 / SMS-email infra)`), `api/src/config/env.validation.ts`/`.env.example` (new required API-key vars once chosen).
+- **Files/modules affected:** `api/src/auth/otp.service.ts`, `sms.provider.ts`, `email.provider.ts`, `api/src/config/env.validation.ts`/`.env.example` (`KAVENEGAR_*`/`SMTP_*` vars).
 - **Dependencies:** None.
 - **Estimated complexity:** Decision + account setup (S).
-- **Acceptance criteria:** A vendor is chosen (e.g., Twilio for SMS + SendGrid/SES for email) and a sandbox/test API key is available to engineering.
+- **Acceptance criteria:** Both vendors chosen; a Kavenegar API key + approved OTP template, and Liara SMTP credentials, available to engineering.
 - **Test requirements:** N/A at decision stage; resolved by a real sent message during task 1.1.
 
 ### 0.3 — Push Notification Vendor — ✅ DECIDED: Expo Push Notification service
@@ -50,12 +52,13 @@ Converts [`PRODUCTION-LAUNCH-PLAN.md`](PRODUCTION-LAUNCH-PLAN.md) into task-leve
 - **Acceptance criteria:** A Sentry project exists with a DSN; a PII-scrubbing policy is agreed in writing (which fields — comment/chat content, phone numbers, emails — must never reach the vendor).
 - **Test requirements:** N/A at decision stage; resolved by task 1.6's verification.
 
-### 0.5 — Object Storage / CDN Vendor — ✅ DECIDED: Railway-native / S3-compatible storage
+### 0.5 — Object Storage / CDN Vendor — ✅ DECIDED: Railway-native / S3-compatible storage → ⚠️ SUPERSEDED: Liara Object Storage
 
-- **Decision:** Railway's own volume/S3-compatible object storage add-on — matches the Railway hosting choice (0.1), simplest to wire up with one platform, one bill, one set of credentials to manage rather than adding a separate cloud storage vendor.
+- **Original decision (2026-08-02):** Railway's own volume/S3-compatible object storage add-on — matches the Railway hosting choice (0.1), simplest to wire up with one platform, one bill, one set of credentials to manage rather than adding a separate cloud storage vendor.
+- **Superseding decision (2026-08-03):** follows 0.1's hosting switch to Liara — Liara's own Object Storage product is itself S3-compatible, so `api/src/media/object-storage.service.ts`'s generic S3 client needed zero code changes, only different `OBJECT_STORAGE_*` credential values (see `RUNBOOK.md` §3).
 - **Why it matters:** Blocks moving media off local disk (task 1.5) — `api/src/media/multer.config.ts` currently uses `diskStorage`, a real data-loss risk on any ephemeral-filesystem host.
 - **Files/modules affected:** `api/src/media/multer.config.ts`, `media.controller.ts`, `main.ts`'s `useStaticAssets` (serves `/uploads/` today).
-- **Dependencies:** Sequenced alongside 0.1 (Railway) — resolved.
+- **Dependencies:** Sequenced alongside 0.1 (now Liara) — resolved.
 - **Estimated complexity:** S.
 - **Acceptance criteria:** A bucket/container exists with credentials available to the API.
 - **Test requirements:** N/A at decision stage; resolved by task 1.5's upload/fetch round-trip test.
@@ -94,21 +97,21 @@ Ordered by user safety → data integrity → production stability → launch ne
 
 | # | Task | Status |
 |---|---|---|
-| 1.1 | Real OTP delivery | ✅ Code done, tested (Twilio/SendGrid providers, graceful no-op when unconfigured) — needs real vendor credentials (see `RUNBOOK.md` §1/§4) to activate live delivery |
+| 1.1 | Real OTP delivery | ✅ Code done, tested (Kavenegar SMS + Liara SMTP email providers — switched from the originally-planned Twilio/SendGrid after confirming both are sanctions-blocked for Iran, see 0.2 — graceful no-op when unconfigured) — needs real vendor credentials (see `RUNBOOK.md` §1/§4) to activate live delivery |
 | 1.2 | Real push notifications | ✅ Code done, tested (direct Expo push API — switched away from `expo-server-sdk` after discovering it's ESM-only and would have crashed the API at runtime, caught via a real build) — needs `eas init` (see `RUNBOOK.md` §5) to activate live delivery |
-| 1.3 | Production Postgres+Redis + backups | 🔶 Runbook written (`RUNBOOK.md` §2) — actual provisioning needs Railway account access this session doesn't have |
+| 1.3 | Production Postgres+Redis + backups | 🔶 Runbook rewritten for Liara (`RUNBOOK.md` §2, switched from Railway per 0.1 — Liara's managed Postgres/Redis include automatic daily backups by default) — actual provisioning needs Liara account access this session doesn't have |
 | 1.4 | Replay migrations against fresh DB | ✅ Done — all 17 migrations (including the previously-untested B9 one) applied clean to a genuinely fresh database; full e2e suite (120/120) passed against it |
-| 1.5 | Migrate media to object storage | ✅ Code done, tested (S3-compatible adapter with local-disk fallback) — needs a real bucket (see `RUNBOOK.md` §3) to activate |
+| 1.5 | Migrate media to object storage | ✅ Code done, tested (S3-compatible adapter with local-disk fallback — Liara Object Storage per 0.5) — needs a real bucket (see `RUNBOOK.md` §3) to activate |
 | 1.6 | Crash reporting (Sentry) | ✅ Code done across api/bot/mobile, PII scrubbing configured — needs a real DSN (see `RUNBOOK.md` §4) to activate |
-| 1.7 | Secrets rotation | 🔶 Runbook written (`RUNBOOK.md` §4) — actual rotation needs the real vendor credentials from 1.1/1.2/1.5/1.6 plus Railway account access |
-| 1.8 | TLS/domain/CORS allowlist | ✅ CORS code done, tested — TLS/domain is infra (`RUNBOOK.md` §6) |
-| 1.9 | Admin Panel network restriction | 🔶 Runbook written (`RUNBOOK.md` §7) — needs Railway/DNS account access |
-| 1.10 | Deploy + CI/CD + rollback runbook | 🔶 CI deploy job written (`.github/workflows/ci.yml`'s new `deploy` job, gated behind a `RAILWAY_TOKEN_CONFIGURED` repo variable so it can't break CI before it's ready) + rollback procedure documented (`RUNBOOK.md` §8) — actually running it needs a Railway project + token |
+| 1.7 | Secrets rotation | 🔶 Runbook written (`RUNBOOK.md` §4) — actual rotation needs the real vendor credentials from 1.1/1.2/1.5/1.6 plus Liara account access |
+| 1.8 | TLS/domain/CORS allowlist | ✅ CORS code done, tested — TLS/domain is infra (`RUNBOOK.md` §6, Liara's free automatic TLS on custom domains) |
+| 1.9 | Admin Panel network restriction | 🔶 Runbook written (`RUNBOOK.md` §7 — a reverse-proxy/SSO layer, since Liara doesn't document a private-networking equivalent to Railway's) — needs a Cloudflare (or equivalent) + DNS account |
+| 1.10 | Deploy + CI/CD + rollback runbook | 🔶 CI deploy job rewritten for `liara deploy` (`.github/workflows/ci.yml`'s `deploy` job, gated behind a `LIARA_TOKEN_CONFIGURED` repo variable so it can't break CI before it's ready; `api/liara.json`/`bot/liara.json` added) + rollback procedure documented (`RUNBOOK.md` §8) — actually running it needs a Liara account + API token |
 | 1.11 | Remove Dislike control | ✅ Done, tested |
 
-**Verification run this session:** api — `npm run build`/`npm test` clean (294/294 unit tests), full `npm run test:e2e` clean (120/120) against a genuinely fresh database. bot — `npm run build`/`npm test` clean (48/48). mobile — `npm run typecheck` clean, `npm test` clean (68/68, one transient timeout on a re-run confirmed to be resource-contention flake, not a real regression — passed cleanly in isolation). `.github/workflows/ci.yml` validated as syntactically correct YAML after the new `deploy` job was added. No new `npm audit` vulnerabilities were introduced by any new dependency (Twilio, SendGrid, Sentry ×3, AWS S3 SDK, Expo Notifications/Device) — checked explicitly for each, not assumed.
+**Verification run this session:** api — `npm run build`/`npm test` clean (294/294 unit tests), full `npm run test:e2e` clean (120/120) against a genuinely fresh database. bot — `npm run build`/`npm test` clean (48/48). mobile — `npm run typecheck` clean, `npm test` clean (68/68, one transient timeout on a re-run confirmed to be resource-contention flake, not a real regression — passed cleanly in isolation). `.github/workflows/ci.yml` validated as syntactically correct YAML after the `deploy` job was added, then again after its Liara rework. No new `npm audit` vulnerabilities were introduced by any new dependency (Kavenegar/nodemailer, Sentry ×3, AWS S3 SDK, Expo Notifications/Device — Twilio and SendGrid were both removed, not just replaced) — checked explicitly for each, not assumed.
 
-**What's NOT done:** nothing in this session touched real external accounts — no Railway project was created, no vendor credentials were entered anywhere, no actual deploy happened, no actual backup/restore drill was performed. `RUNBOOK.md` is the handoff document for all of that.
+**What's NOT done:** nothing in this session touched real external accounts — no Liara project was created, no vendor credentials were entered anywhere, no actual deploy happened, no actual backup/restore drill was performed. `RUNBOOK.md` is the handoff document for all of that.
 
 ### 1.1 — Real OTP Delivery (SMS/Email)
 

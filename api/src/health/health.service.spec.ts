@@ -24,6 +24,7 @@ function makeService(overrides: { queryRaw?: () => Promise<unknown> } = {}) {
   } as unknown as PrismaService;
   const config = {
     getOrThrow: (key: string) => (key === 'REDIS_PORT' ? 6379 : 'localhost'),
+    get: () => undefined,
   } as unknown as ConfigService;
   const service = new HealthService(prisma, config);
   service.onModuleInit();

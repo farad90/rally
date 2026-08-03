@@ -1,8 +1,8 @@
 # Rally — Production Runbook
 
-Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Railway, Kavenegar, Liara, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
+Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Liara, Kavenegar, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
 
-**Vendor note:** SMS/email OTP delivery was originally scoped as Twilio+SendGrid; both are sanctions-blocked for Iranian numbers/developers, so the founder switched to Kavenegar (SMS) + Liara's SMTP email service (see `api/src/auth/sms.provider.ts`/`email.provider.ts`). The hosting vendor (Railway, referenced throughout this doc) is a separate decision still using Railway at the time of writing — a Liara hosting migration is a real, larger follow-up not yet executed.
+**Vendor note:** originally scoped as Railway (hosting) + Twilio+SendGrid (OTP delivery). All three were replaced with **Liara** (hosting + DB/Redis + object storage + SMTP email) and **Kavenegar** (SMS), a founder decision made for two reasons: Twilio/SendGrid are sanctions-blocked for Iranian numbers/developers (see `api/src/auth/sms.provider.ts`/`email.provider.ts`), and Railway's free tier gave no real backup capability, while Liara's managed Postgres/Redis include automatic daily backups by default. `api/liara.json`/`bot/liara.json` (added alongside this rewrite) declare each service's Docker-platform deploy config, reusing the exact Dockerfiles A7/C9 already built — no Dockerfile changes were needed for this hosting switch.
 
 ---
 
@@ -10,23 +10,21 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 
 | Vendor | Used for | Blocks |
 |---|---|---|
-| [Railway](https://railway.app) | Hosting (api, bot, Postgres, Redis) | 1.3, 1.10 |
+| [Liara](https://liara.ir) | Hosting (api, bot apps; Postgres, Redis, Object Storage, email service) | 1.3, 1.5, 1.10 |
 | [Kavenegar](https://kavenegar.com) | SMS OTP delivery | 1.1 (code done, needs credentials + an approved OTP template) |
-| [Liara](https://liara.ir) (email service) | Email OTP delivery (SMTP) | 1.1 (code done, needs credentials) |
 | [Sentry](https://sentry.io) | Crash reporting | 1.6 (code done, needs DSN) |
 | [Expo/EAS](https://expo.dev) | Push notifications | 1.2 (code done, needs `eas init`) |
-| An S3-compatible storage provider (Railway's own bucket add-on, Cloudflare R2, etc.) | Media uploads | 1.5 (code done, needs credentials) |
 | A domain registrar | Production domain | 1.8, 1.10 |
 
 ---
 
 ## 2. Provision production Postgres + Redis (Task 1.3)
 
-1. In the Railway project, add a **Postgres** and a **Redis** plugin (Railway provisions both as managed services with connection strings auto-populated as env vars).
-2. **Enable backups.** Railway's Postgres plugin supports scheduled backups in its settings — enable daily backups at minimum. If Railway's built-in backup retention doesn't meet your needs, add a scheduled job (Railway Cron or a GitHub Actions scheduled workflow) running `pg_dump` to an S3-compatible bucket on a daily cadence.
+1. In the Liara console, create a **PostgreSQL** database (DBaaS section) and a **Redis** database — each is a separate managed service with its own connection details shown in its dashboard.
+2. **Backups are automatic and daily by default** on Liara's managed databases (confirmed via Liara's own docs: "پشتیبان‌گیری از دیتابیس‌ها در لیارا به‌صورت روزانه و خودکار انجام می‌شود" — backups happen daily and automatically). You can also trigger a one-off backup any time from the database's **backup management** menu ("ایجاد فایل پشتیبان" button) — do this immediately before any risky migration or manual data operation, don't rely solely on the daily cadence for that.
 3. **Perform a real restore drill before going live.** This is not optional — a backup that has never been restored is not a verified backup:
-   - Create a scratch Postgres instance (a second Railway service, or local Docker).
-   - Restore the most recent backup into it.
+   - Create a scratch Postgres database (a second, throwaway Liara DB, or local Docker).
+   - Download the backup file from the database's backup menu and restore it with `pg_restore -h DB_HOST -p DB_PORT -U DB_USERNAME -F c --create -d postgres /path/to/backup-file.dump` (Liara's own documented restore command shape) against the scratch instance.
    - Spot-check: row counts on a few core tables (`users`, `competitions`, `results`) and one known record's content.
    - Document the actual restore command/steps you used here once done, so the next incident doesn't start from zero.
 4. Copy the resulting `DATABASE_URL` and `REDIS_HOST`/`REDIS_PORT` into the `api` service's environment (see §4 below) — do **not** reuse the local dev `docker-compose.yml` values.
@@ -35,10 +33,10 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 
 ## 3. Object storage bucket (Task 1.5 — code already done)
 
-`api/src/media/object-storage.service.ts` already supports any S3-compatible provider. Using Railway's own bucket add-on (per the founder's Phase 0 decision):
+`api/src/media/object-storage.service.ts` already supports any S3-compatible provider, unchanged by this hosting switch — Liara's Object Storage product is itself S3-compatible.
 
-1. Add the object storage plugin/add-on in the Railway project.
-2. Note its endpoint, bucket name, access key ID, and secret access key.
+1. Create an Object Storage bucket in the Liara console.
+2. Note its endpoint URL, bucket name, access key, and secret key from the bucket's settings.
 3. Set the bucket's public-read policy (or front it with a CDN) and note the resulting public base URL.
 4. Set the six `OBJECT_STORAGE_*` env vars on the `api` service (see `api/.env.example` for the exact names and §4 below).
 5. Verify: upload a test avatar through the running app and confirm the returned URL is the object-storage URL, not `localhost/uploads/...`.
@@ -54,7 +52,7 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 | `JWT_ACCESS_SECRET` | `openssl rand -base64 48` | `api` service env |
 | `BOT_SERVICE_TOKEN` | `openssl rand -base64 32` | Both `api` and `bot` services — **must match exactly between the two** |
 | `TELEGRAM_BOT_TOKEN` | From @BotFather | `api` and `bot` services |
-| `DATABASE_URL`, `REDIS_HOST`/`REDIS_PORT` | From Railway's Postgres/Redis plugins (§2) | `api` service |
+| `DATABASE_URL`, `REDIS_HOST`/`REDIS_PORT` | From the Liara Postgres/Redis databases' own connection-details panels (§2) | `api` service |
 | `KAVENEGAR_API_KEY`/`KAVENEGAR_OTP_TEMPLATE` | From the Kavenegar dashboard — the template must be pre-approved for OTP delivery | `api` service |
 | `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM_EMAIL` | From Liara's email service dashboard | `api` service |
 | `OBJECT_STORAGE_*` (6 vars) | From §3 above | `api` service |
@@ -62,11 +60,11 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 | `ALLOWED_ORIGINS` | The real mobile-web + Admin Panel origins, comma-separated | `api` service |
 | `PUBLIC_API_URL` | The real production API domain | `api` service |
 
-Set all of these directly in **Railway's environment variables UI** for each service (`api`, `bot`) — that IS the secrets manager for this stage; a dedicated tool (Doppler, AWS Secrets Manager) is real future scope once there's a reason to need one beyond what Railway's own env var storage provides.
+Set all of these directly in **each Liara app's environment variables panel** (dashboard, or `envs` in `api/liara.json`/`bot/liara.json` if you'd rather version-control the *names* — never commit real values there) — that IS the secrets manager for this stage; a dedicated tool (Doppler, AWS Secrets Manager) is real future scope once there's a reason to need one beyond what Liara's own env var storage provides.
 
-For the **CI deploy job** (`.github/workflows/ci.yml`'s `deploy` job, added this pass): add `RAILWAY_TOKEN` as a **GitHub Actions repository secret** (Settings → Secrets and variables → Actions → New repository secret), generated from Railway's account settings (a project-scoped token, not your personal account token). Then add two **repository variables** (same page, "Variables" tab): `RAILWAY_TOKEN_CONFIGURED` = `true` (the explicit on/off switch the deploy job checks) and `RALLY_API_URL` = the real production API URL (used for the post-deploy smoke test).
+For the **CI deploy job** (`.github/workflows/ci.yml`'s `deploy` job): add `LIARA_API_TOKEN` as a **GitHub Actions repository secret** (Settings → Secrets and variables → Actions → New repository secret), generated from the Liara console's API-token/access-key settings. Then add three **repository variables** (same page, "Variables" tab): `LIARA_TOKEN_CONFIGURED` = `true` (the explicit on/off switch the deploy job checks), `LIARA_API_APP_NAME`/`LIARA_BOT_APP_NAME` = the two app names you chose when creating them in the Liara console, and `RALLY_API_URL` = the real production API URL (used for the post-deploy smoke test).
 
-**Verification:** boot the `api` service with the real secret set and confirm `env.validation.ts`'s fail-fast startup check passes (it will refuse to boot if anything required is missing or malformed). Grep the Railway deploy logs and GitHub Actions logs to confirm no secret value appears in plain text anywhere.
+**Verification:** boot the `api` service with the real secret set and confirm `env.validation.ts`'s fail-fast startup check passes (it will refuse to boot if anything required is missing or malformed). Grep the Liara deploy logs and GitHub Actions logs to confirm no secret value appears in plain text anywhere.
 
 ---
 
@@ -85,19 +83,20 @@ The mobile app's push-token registration (`src/lib/push.ts`) is a silent no-op u
 
 CORS allowlisting (`ALLOWED_ORIGINS`) is implemented; TLS termination and the domain itself are infrastructure:
 
-1. Point your domain's DNS at the Railway-provided endpoint (Railway issues a TLS cert automatically for custom domains).
-2. Set `PUBLIC_API_URL` (§4) to the real `https://` domain.
-3. Set `ALLOWED_ORIGINS` (§4) to the real mobile-web + Admin Panel origins.
-4. Verify: `curl -I https://your-domain/health` returns `200` over HTTPS; a request from `curl -H "Origin: https://evil.example" https://your-domain/...` gets rejected by CORS.
+1. In the `api` app's **Domains** section in the Liara console, click "add domain" and enter your domain (or subdomain).
+2. Point your domain's DNS at the record Liara shows you there; Liara issues and renews a free TLS certificate automatically once DNS resolves (an ACME-challenge DNS record is used to verify ownership — Liara's console walks through the exact record to add).
+3. Set `PUBLIC_API_URL` (§4) to the real `https://` domain.
+4. Set `ALLOWED_ORIGINS` (§4) to the real mobile-web + Admin Panel origins.
+5. Verify: `curl -I https://your-domain/health` returns `200` over HTTPS; a request from `curl -H "Origin: https://evil.example" https://your-domain/...` gets rejected by CORS.
 
 ---
 
 ## 7. Admin Web Panel network restriction (Task 1.9)
 
-The Admin Panel (`admin/`) has real moderation power gated only by the `isPlatformAdmin` application check today. Add a network-layer restriction on top, using whichever of these Railway supports at the time you deploy:
+The Admin Panel (`admin/`) has real moderation power gated only by the `isPlatformAdmin` application check today. Add a network-layer restriction on top — Liara's own console/docs were checked during this rewrite and don't document a private-networking feature equivalent to Railway's, so the only currently-confirmed option is a reverse-proxy layer in front of the app's public URL:
 
-- **Simplest:** Railway private networking — deploy the admin service without a public domain, and access it only via a VPN/tunnel into the Railway project's private network.
-- **Alternative:** a reverse proxy (e.g. Cloudflare Access, or an nginx sidecar) in front of the admin service's public URL, requiring a second authentication factor (e.g. Cloudflare Access's own SSO) before any request reaches the app.
+- Put the admin app's public Liara domain behind **Cloudflare Access** (or an equivalent SSO-gated reverse proxy) — DNS for the admin subdomain points at Cloudflare, which enforces a second authentication factor before any request reaches the Liara app at all.
+- If Liara later ships IP-allowlisting or private networking for App Platform services, re-check their docs and prefer that (simpler, one less hop) — not assumed here since it isn't confirmed to exist today.
 
 Verify: confirm a request to the Admin Panel's URL from outside the chosen restriction is rejected at the network layer, before it ever reaches the app's own login screen.
 
@@ -107,17 +106,18 @@ Verify: confirm a request to the Admin Panel's URL from outside the chosen restr
 
 Once §§2–7 above are done:
 
-1. Add `RAILWAY_TOKEN` (secret) and `RAILWAY_TOKEN_CONFIGURED=true` + `RALLY_API_URL` (variables) to the GitHub repo, per §4.
-2. Push to `main`/`master` — the `deploy` job in `.github/workflows/ci.yml` runs automatically after every other CI gate (typecheck/build/test/lint across mobile/api/bot/admin) passes, deploys both `api` and `bot` to Railway via `railway up`, then polls `/health/ready` on the real domain to confirm the deploy actually took before marking the job green.
-3. **Before the first real production deploy, do a practice rollback drill in a non-production Railway environment** (Railway supports environment forking/staging environments): deploy a deliberately-broken build, confirm the smoke-test step correctly fails, then perform the rollback below.
+1. Create two apps in the Liara console — one for `api`, one for `bot` — both as **Docker** platform apps. Note the exact app names you choose; they go into the CI variables below.
+2. Add `LIARA_API_TOKEN` (secret) and `LIARA_TOKEN_CONFIGURED=true` + `LIARA_API_APP_NAME` + `LIARA_BOT_APP_NAME` + `RALLY_API_URL` (variables) to the GitHub repo, per §4.
+3. Push to `main`/`master` — the `deploy` job in `.github/workflows/ci.yml` runs automatically after every other CI gate (typecheck/build/test/lint across mobile/api/bot/admin) passes, deploys both `api` and `bot` to Liara via `liara deploy` (reading each service's own `liara.json` for its Docker platform/port/health-check config), then polls `/health/ready` on the real domain to confirm the deploy actually took before marking the job green.
+4. **Before the first real production deploy, do a practice rollback drill against a throwaway Liara app** (not the real production one): deploy a deliberately-broken build, confirm the smoke-test step correctly fails, then perform the rollback below.
 
 ### Rollback procedure
 
-Railway keeps a deployment history per service:
+Liara's console was checked during this rewrite for a one-click "redeploy previous build" feature; none was confirmed in the documentation available at the time of writing — **check the app's own dashboard directly for a release-history/redeploy option before assuming it doesn't exist.** Absent that, the universally-safe fallback (works regardless of what the dashboard offers) is redeploying from a known-good commit via the same CI pipeline that shipped it:
 
-1. Open the `api` (or `bot`) service in the Railway dashboard.
-2. Go to the **Deployments** tab — find the last known-good deployment.
-3. Click **Redeploy** on that entry. Railway re-deploys that exact build without needing a new git push.
+1. Identify the last known-good commit on `main`/`master` (the one before the bad release).
+2. `git revert` the bad commit(s) (preferred — keeps history honest about what happened) or, if that's not clean, check out the known-good commit and push it as a new commit to `main`/`master`.
+3. Pushing triggers the same `deploy` job again, which rebuilds and redeploys both `api`/`bot` from that known-good code via `liara deploy`, then re-runs the smoke test.
 4. Confirm recovery: `curl https://your-domain/health/ready` returns `200` again.
 5. **Database migrations are forward-only and are not automatically reverted by a code rollback.** If the bad release included a migration, a code-only rollback leaves the database on the newer schema while the app runs older code — check whether the rolled-back code is still compatible with the current schema before assuming a plain redeploy fully fixes the incident. If not, a manual, deliberate down-migration (hand-written, since Prisma migrations don't auto-generate a down script) is needed — do this carefully, on a system already under incident pressure, and prefer restoring from the pre-migration backup (§2) if the data impact is uncertain.
 6. Post-incident: record what broke and why in this file, so the next on-call has the specific failure mode documented, not just the generic procedure.

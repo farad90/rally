@@ -167,15 +167,24 @@ jobs:
   # Roadmap V2 1.10 — deploy stage, gated on every quality gate above
   # passing first (this is what closes the "CI verifies, it doesn't ship"
   # gap the Launch Plan flagged). Only runs on a push to main/master, never
-  # on a PR, and only once RAILWAY_TOKEN actually exists as a repo secret
+  # on a PR, and only once LIARA_API_TOKEN actually exists as a repo secret
   # (task 1.3/1.7's own provisioning work — see RUNBOOK.md) — the `if`
   # guard means this job is a real no-op, not a failing one, until that
   # secret is added, so merging this workflow change today can't break
   # anything for the team.
+  #
+  # Hosting vendor note: originally Railway, switched to Liara (an Iranian
+  # PaaS) after the founder's own vendor decision — Railway's free tier
+  # gave no real backup capability, and the OTP-delivery pivot to
+  # Kavenegar/Liara-SMTP (sanctions-driven, see RUNBOOK.md) made an
+  # Iran-based host the more coherent choice overall. `api/liara.json`/
+  # `bot/liara.json` (platform: docker, reusing the exact Dockerfiles A7/C9
+  # already built) declare each service's port + container-level health
+  # check; this job only needs an app name and API token per service.
   deploy:
-    name: Deploy (Railway) — api + bot
+    name: Deploy (Liara) — api + bot
     needs: [sport-config-guard, mobile, api, bot, admin]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.RAILWAY_TOKEN_CONFIGURED == 'true'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.LIARA_TOKEN_CONFIGURED == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -183,26 +192,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: npm install -g @railway/cli
-      # Two separate `railway up` calls (one per service) rather than one
-      # monorepo deploy — api/ and bot/ are two independent Railway
-      # services (see RUNBOOK.md), each with its own Dockerfile already
-      # built by A7/C9. `--detach` so this step doesn't block on Railway's
-      # own build+health-check cycle finishing inside this job's timeout;
-      # the deploy's actual success is verified by the smoke-test step
-      # below, not by this command's own exit code.
+      - run: npm install -g @liara/cli@9
+      # Two separate `liara deploy` calls (one per service, each pointed
+      # at its own subdirectory via --path) rather than one monorepo
+      # deploy — api/ and bot/ are two independent Liara apps (see
+      # RUNBOOK.md). App names are repo variables, not hardcoded, since
+      # they're chosen at Liara-account-creation time, not a code concern.
+      # `--detach` so this step doesn't block on Liara's own build+deploy
+      # cycle finishing inside this job's timeout; the deploy's actual
+      # success is verified by the smoke-test step below, not by this
+      # command's own exit code.
       - name: Deploy api
         working-directory: api
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: railway up --service api --detach
+        run: |
+          liara deploy --path . --app "${{ vars.LIARA_API_APP_NAME }}" \
+            --api-token "${{ secrets.LIARA_API_TOKEN }}" --detach --no-app-logs
       - name: Deploy bot
         working-directory: bot
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: railway up --service bot --detach
+        run: |
+          liara deploy --path . --app "${{ vars.LIARA_BOT_APP_NAME }}" \
+            --api-token "${{ secrets.LIARA_API_TOKEN }}" --detach --no-app-logs
       # Roadmap V2 1.10's own acceptance criteria: confirm the deploy
-      # actually took, not just that `railway up` returned 0 (a detached
+      # actually took, not just that `liara deploy` returned 0 (a detached
       # deploy can still fail its own build/healthcheck after this job
       # exits). RALLY_API_URL is a repo variable (not a secret — it's a
       # public URL), set once the real production domain exists.

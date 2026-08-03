@@ -17,6 +17,9 @@ export const config = {
   rallyServiceToken: required('RALLY_SERVICE_TOKEN'),
   redisHost: process.env.REDIS_HOST ?? 'localhost',
   redisPort: Number(process.env.REDIS_PORT ?? 6379),
+  // Optional — local dev Redis (docker-compose.yml) has no auth
+  // configured, but a real managed Redis (e.g. Liara's) requires one.
+  redisPassword: process.env.REDIS_PASSWORD,
   // Stage 8 deliverable 6 — the Mini App's public HTTPS URL (an ngrok
   // tunnel in local dev, a real domain in production). Optional: without
   // it the bot still runs, it just skips setting the persistent
