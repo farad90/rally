@@ -17,7 +17,7 @@ describe('RealPushNotifier', () => {
 
   beforeEach(() => {
     mockFetch = jest.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = mockFetch;
   });
 
   afterAll(() => {
@@ -43,7 +43,10 @@ describe('RealPushNotifier', () => {
 
   it('POSTs a rendered notification for every registered valid Expo push token', async () => {
     const prisma = makePrisma({
-      tokens: [{ token: 'ExponentPushToken[a]' }, { token: 'ExponentPushToken[b]' }],
+      tokens: [
+        { token: 'ExponentPushToken[a]' },
+        { token: 'ExponentPushToken[b]' },
+      ],
       user: { locale: 'en' },
     });
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
@@ -56,7 +59,10 @@ describe('RealPushNotifier', () => {
     expect(url).toBe('https://exp.host/--/api/v2/push/send');
     const body = JSON.parse(init.body);
     expect(body).toHaveLength(2);
-    expect(body[0]).toMatchObject({ to: 'ExponentPushToken[a]', title: 'Rally' });
+    expect(body[0]).toMatchObject({
+      to: 'ExponentPushToken[a]',
+      title: 'Rally',
+    });
   });
 
   it('filters out registered tokens that are not valid Expo push tokens', async () => {

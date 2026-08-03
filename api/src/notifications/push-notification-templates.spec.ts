@@ -24,6 +24,8 @@ describe('renderPushNotification', () => {
   it('falls back to a generic message for an unrecognized templateKey, never leaking the raw key', () => {
     const { body } = renderPushNotification('notif_totally_unknown_key', 'en');
     expect(body).not.toContain('notif_totally_unknown_key');
-    expect(body).toBe('You have a new update on Rally — open the app to see it.');
+    expect(body).toBe(
+      'You have a new update on Rally — open the app to see it.',
+    );
   });
 });

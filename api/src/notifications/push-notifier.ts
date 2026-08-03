@@ -39,7 +39,8 @@ function isExpoPushToken(token: string): boolean {
 
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  for (let i = 0; i < items.length; i += size)
+    out.push(items.slice(i, i + size));
   return out;
 }
 
@@ -72,11 +73,13 @@ export class RealPushNotifier extends PushNotifier {
     super();
   }
 
-  async send(
-    userId: string,
-    templateKey: string,
-    _params: Record<string, unknown>,
-  ): Promise<void> {
+  // Trailing `params` (from the abstract PushNotifier.send signature) is
+  // never read — Expo push bodies are fully determined by templateKey/
+  // locale (renderPushNotification below) — and, same as
+  // StubPushNotifier's own send() right above, TypeScript allows a
+  // concrete override to simply omit an unused trailing parameter rather
+  // than keep a dead, underscore-prefixed one around.
+  async send(userId: string, templateKey: string): Promise<void> {
     const [tokens, user] = await Promise.all([
       this.prisma.pushToken.findMany({ where: { userId } }),
       this.prisma.user.findUnique({ where: { id: userId } }),
@@ -124,8 +127,7 @@ export class RealPushNotifier extends PushNotifier {
         // — logged, not thrown, so one failed push channel never blocks
         // whatever business action triggered the notification.
         this.logger.error(
-          { err },
-          `Failed to send push notification batch for "${templateKey}" to user ${userId}`,
+          `Failed to send push notification batch for "${templateKey}" to user ${userId} — ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }

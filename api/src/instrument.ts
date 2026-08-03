@@ -35,7 +35,8 @@ const SENSITIVE_KEYS = new Set([
 
 function redactSensitiveKeys(value: unknown, depth = 0): unknown {
   if (depth > 5 || value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map((v) => redactSensitiveKeys(v, depth + 1));
+  if (Array.isArray(value))
+    return value.map((v) => redactSensitiveKeys(v, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
     out[key] = SENSITIVE_KEYS.has(key)
@@ -52,9 +53,12 @@ if (process.env.SENTRY_DSN) {
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.2 : 1.0,
     sendDefaultPii: false,
     beforeSend(event) {
-      if (event.extra) event.extra = redactSensitiveKeys(event.extra) as typeof event.extra;
+      if (event.extra)
+        event.extra = redactSensitiveKeys(event.extra) as typeof event.extra;
       if (event.contexts) {
-        event.contexts = redactSensitiveKeys(event.contexts) as typeof event.contexts;
+        event.contexts = redactSensitiveKeys(
+          event.contexts,
+        ) as typeof event.contexts;
       }
       return event;
     },

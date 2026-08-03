@@ -70,7 +70,9 @@ describe('Feature flags (e2e)', () => {
     return { userId: res.body.user.id, token: res.body.tokens.accessToken };
   }
 
-  async function makeAdmin(name: string): Promise<{ userId: string; token: string }> {
+  async function makeAdmin(
+    name: string,
+  ): Promise<{ userId: string; token: string }> {
     const player = await signUpPlayer(name);
     await prisma.user.update({
       where: { id: player.userId },
@@ -156,7 +158,9 @@ describe('Feature flags (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
       expect(
-        (listRes.body as { key: string }[]).some((f) => f.key === 'e2e_admin_managed'),
+        (listRes.body as { key: string }[]).some(
+          (f) => f.key === 'e2e_admin_managed',
+        ),
       ).toBe(true);
 
       const updateRes = await request(server())
@@ -164,7 +168,10 @@ describe('Feature flags (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ enabled: true, rolloutPercentage: 50 })
         .expect(200);
-      expect(updateRes.body).toMatchObject({ enabled: true, rolloutPercentage: 50 });
+      expect(updateRes.body).toMatchObject({
+        enabled: true,
+        rolloutPercentage: 50,
+      });
 
       await request(server())
         .delete('/admin/feature-flags/e2e_admin_managed')

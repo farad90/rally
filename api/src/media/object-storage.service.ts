@@ -45,7 +45,10 @@ export class ObjectStorageService {
       ? new S3Client({
           endpoint,
           region: process.env.OBJECT_STORAGE_REGION ?? 'auto',
-          credentials: { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! },
+          credentials: {
+            accessKeyId: accessKeyId!,
+            secretAccessKey: secretAccessKey!,
+          },
           // S3-compatible providers other than AWS itself (R2, MinIO,
           // Railway's own bucket add-on) generally require path-style
           // addressing rather than AWS's virtual-hosted-style buckets.

@@ -11,6 +11,11 @@ import { ObjectStorageService } from './object-storage.service';
 // `filename`/`path`/`destination` fields diskStorage attaches) so
 // media.controller.ts has one single field to read regardless of which
 // backend actually handled the upload.
+// `namespace` is the only TypeScript syntax for ambient global declaration
+// merging — there is no ES2015-module equivalent for augmenting an
+// existing global (Express.Multer.File) from application code, so this
+// is a genuine, permanent exception to the rule, not something to rewrite.
+/* eslint-disable @typescript-eslint/no-namespace */
 declare global {
   namespace Express {
     namespace Multer {
@@ -20,6 +25,7 @@ declare global {
     }
   }
 }
+/* eslint-enable @typescript-eslint/no-namespace */
 
 const ALLOWED_MIME_TYPES: Record<string, string> = {
   'image/jpeg': '.jpg',
@@ -59,7 +65,10 @@ class ObjectStorageOrDiskEngine implements StorageEngine {
         cb(null, dest);
       },
       filename: (_req, file, cb) => {
-        cb(null, `${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`);
+        cb(
+          null,
+          `${randomUUID()}${ALLOWED_MIME_TYPES[file.mimetype] ?? '.jpg'}`,
+        );
       },
     });
   }
@@ -67,13 +76,19 @@ class ObjectStorageOrDiskEngine implements StorageEngine {
   _handleFile(
     req: Parameters<StorageEngine['_handleFile']>[0],
     file: Express.Multer.File,
-    callback: (error?: Error | null, info?: Partial<Express.Multer.File>) => void,
+    callback: (
+      error?: Error | null,
+      info?: Partial<Express.Multer.File>,
+    ) => void,
   ): void {
     if (!this.objectStorage.configured) {
       this.disk._handleFile(req, file, (err, info) => {
         if (err) return callback(err);
         const filename = info?.filename ?? '';
-        callback(null, { ...info, publicUrl: publicUploadUrl(this.subdir, filename) } as Partial<Express.Multer.File>);
+        callback(null, {
+          ...info,
+          publicUrl: publicUploadUrl(this.subdir, filename),
+        });
       });
       return;
     }
@@ -90,7 +105,7 @@ class ObjectStorageOrDiskEngine implements StorageEngine {
           callback(null, {
             size: buffer.length,
             publicUrl,
-          } as Partial<Express.Multer.File>);
+          });
         })
         .catch((err: Error) => callback(err));
     });

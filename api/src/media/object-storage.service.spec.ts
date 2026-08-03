@@ -43,7 +43,8 @@ describe('ObjectStorageService', () => {
 
   it('is not configured when only some of the required env vars are set', async () => {
     clearObjectStorageEnv();
-    process.env.OBJECT_STORAGE_ENDPOINT = 'https://example.r2.cloudflarestorage.com';
+    process.env.OBJECT_STORAGE_ENDPOINT =
+      'https://example.r2.cloudflarestorage.com';
     process.env.OBJECT_STORAGE_BUCKET = 'rally-media';
     // access key / secret / public URL deliberately left unset
     const service = await buildService();
@@ -52,7 +53,8 @@ describe('ObjectStorageService', () => {
 
   it('is configured when every required env var is set', async () => {
     clearObjectStorageEnv();
-    process.env.OBJECT_STORAGE_ENDPOINT = 'https://example.r2.cloudflarestorage.com';
+    process.env.OBJECT_STORAGE_ENDPOINT =
+      'https://example.r2.cloudflarestorage.com';
     process.env.OBJECT_STORAGE_BUCKET = 'rally-media';
     process.env.OBJECT_STORAGE_ACCESS_KEY_ID = 'key';
     process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY = 'secret';
@@ -63,7 +65,8 @@ describe('ObjectStorageService', () => {
 
   it('uploads and returns the constructed public URL when configured', async () => {
     clearObjectStorageEnv();
-    process.env.OBJECT_STORAGE_ENDPOINT = 'https://example.r2.cloudflarestorage.com';
+    process.env.OBJECT_STORAGE_ENDPOINT =
+      'https://example.r2.cloudflarestorage.com';
     process.env.OBJECT_STORAGE_BUCKET = 'rally-media';
     process.env.OBJECT_STORAGE_ACCESS_KEY_ID = 'key';
     process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY = 'secret';
@@ -71,7 +74,11 @@ describe('ObjectStorageService', () => {
     mockSend.mockResolvedValue({});
 
     const service = await buildService();
-    const url = await service.upload('avatars/abc.jpg', Buffer.from('x'), 'image/jpeg');
+    const url = await service.upload(
+      'avatars/abc.jpg',
+      Buffer.from('x'),
+      'image/jpeg',
+    );
 
     expect(url).toBe('https://media.rally.example/avatars/abc.jpg');
     expect(mockSend).toHaveBeenCalledTimes(1);
@@ -87,7 +94,8 @@ describe('ObjectStorageService', () => {
 
   it('propagates a real upload failure rather than swallowing it', async () => {
     clearObjectStorageEnv();
-    process.env.OBJECT_STORAGE_ENDPOINT = 'https://example.r2.cloudflarestorage.com';
+    process.env.OBJECT_STORAGE_ENDPOINT =
+      'https://example.r2.cloudflarestorage.com';
     process.env.OBJECT_STORAGE_BUCKET = 'rally-media';
     process.env.OBJECT_STORAGE_ACCESS_KEY_ID = 'key';
     process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY = 'secret';

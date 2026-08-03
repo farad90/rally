@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { UnauthorizedException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { OtpService } from './otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsProvider } from './sms.provider';
@@ -8,7 +9,9 @@ import { EmailProvider } from './email.provider';
 describe('OtpService', () => {
   const ORIGINAL_ENV = process.env;
   let service: OtpService;
-  let prisma: { otpCode: { create: jest.Mock; findFirst: jest.Mock; update: jest.Mock } };
+  let prisma: {
+    otpCode: { create: jest.Mock; findFirst: jest.Mock; update: jest.Mock };
+  };
   let sms: { send: jest.Mock };
   let email: { send: jest.Mock };
 
@@ -93,7 +96,6 @@ describe('OtpService', () => {
     });
 
     it('throws when the code does not match', async () => {
-      const bcrypt = require('bcrypt');
       prisma.otpCode.findFirst.mockResolvedValue({
         id: 'otp_1',
         codeHash: await bcrypt.hash('654321', 10),
@@ -104,7 +106,6 @@ describe('OtpService', () => {
     });
 
     it('consumes the code on a correct match', async () => {
-      const bcrypt = require('bcrypt');
       prisma.otpCode.findFirst.mockResolvedValue({
         id: 'otp_1',
         codeHash: await bcrypt.hash('123456', 10),

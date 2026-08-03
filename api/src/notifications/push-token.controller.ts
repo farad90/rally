@@ -25,12 +25,18 @@ export class PushTokenController {
   constructor(private readonly notifications: NotificationsService) {}
 
   @Post()
-  register(@Body() dto: RegisterPushTokenDto, @CurrentUser() user: RequestUser) {
+  register(
+    @Body() dto: RegisterPushTokenDto,
+    @CurrentUser() user: RequestUser,
+  ) {
     return this.notifications.registerPushToken(user.userId, dto.token);
   }
 
   @Delete()
-  unregister(@Body() dto: RegisterPushTokenDto, @CurrentUser() user: RequestUser) {
+  unregister(
+    @Body() dto: RegisterPushTokenDto,
+    @CurrentUser() user: RequestUser,
+  ) {
     return this.notifications.unregisterPushToken(user.userId, dto.token);
   }
 }

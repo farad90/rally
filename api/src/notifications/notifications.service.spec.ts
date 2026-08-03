@@ -33,7 +33,9 @@ function makeService(opts: {
       findFirst: jest
         .fn()
         .mockResolvedValue(
-          opts.hasRegisteredPushToken ? { token: 'ExponentPushToken[x]' } : null,
+          opts.hasRegisteredPushToken
+            ? { token: 'ExponentPushToken[x]' }
+            : null,
         ),
       upsert: jest.fn(),
       deleteMany: jest.fn(),
@@ -160,8 +162,15 @@ describe('NotificationsService.notify — push channel auto-add (Roadmap V2 A12/
       'challenges',
       'notif_challenge_received',
     );
-    expect(push.send).toHaveBeenCalledWith('user1', 'notif_challenge_received', {});
-    expect((event as { channels: string[] }).channels).toEqual(['in_app', 'push']);
+    expect(push.send).toHaveBeenCalledWith(
+      'user1',
+      'notif_challenge_received',
+      {},
+    );
+    expect((event as { channels: string[] }).channels).toEqual([
+      'in_app',
+      'push',
+    ]);
   });
 
   it('does not duplicate push if the caller already requested it explicitly', async () => {
