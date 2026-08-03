@@ -25,19 +25,30 @@ export function AuthWordmark() {
 }
 
 /**
- * Three EQUAL entry buttons — Email / Mobile / Telegram. Same kind, same
- * size, same order every render: no method is visually primary (Telegram
- * doc §4 — fully symmetric). `mode` carries through to identifier/otp/
- * telegram-connect so they know whether they're creating an account or
- * signing into an existing one.
+ * Entry buttons — Email / Telegram. Same kind, same size, same order every
+ * render: no method is visually primary (Telegram doc §4 — fully
+ * symmetric). `mode` carries through to identifier/otp/telegram-connect so
+ * they know whether they're creating an account or signing into an
+ * existing one.
+ *
+ * Mobile (SMS OTP) is a deliberate, temporary v1 launch scoping decision —
+ * deferred to v2, not removed: Kavenegar wasn't provisioned for this
+ * launch, and shipping the button would silently no-op (SmsProvider logs
+ * and returns instead of throwing when unconfigured — correct behavior
+ * for local dev, wrong to expose to a real user with no code ever
+ * arriving). `AuthMethodType`/`Method` unions across the auth screens
+ * deliberately still include 'mobile' — the backend and every downstream
+ * screen (identifier.tsx, otp.tsx, login-password.tsx) already handle it
+ * generically, so re-enabling it in v2 is just adding this one button
+ * back, not new engineering work.
  */
 export function AuthMethodButtons({ mode }: { mode: 'signup' | 'login' }) {
   const { t } = useTranslation();
   const router = useRouter();
 
-  // Login: email/mobile go straight to identifier+password (no OTP) — the
+  // Login: email goes straight to identifier+password (no OTP) — the
   // everyday login path. Signup: identifier→otp still verifies ownership.
-  const onMethod = (method: 'email' | 'mobile') =>
+  const onMethod = (method: 'email') =>
     mode === 'login'
       ? router.push({ pathname: '/login-password', params: { method } })
       : router.push({ pathname: '/identifier', params: { mode, method } });
@@ -47,7 +58,6 @@ export function AuthMethodButtons({ mode }: { mode: 'signup' | 'login' }) {
   return (
     <View style={s.methods}>
       <Btn label={t('continue_with_email')} kind="ink" onPress={() => onMethod('email')} />
-      <Btn label={t('continue_with_mobile')} kind="ink" onPress={() => onMethod('mobile')} />
       <Btn label={t('continue_with_telegram')} kind="ink" onPress={goTelegram} />
     </View>
   );

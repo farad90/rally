@@ -17,7 +17,10 @@ import { ApiError } from '@/api/errors';
 import { pickImage } from '@/lib/imagePicker';
 import { color, radius, space } from '@/theme/tokens';
 
-const METHODS: AuthMethodType[] = ['email', 'mobile', 'telegram'];
+// Mobile deferred to v2 (see src/components/auth.tsx's AuthMethodButtons
+// doc comment) — not offered as a linkable method here either, so a user
+// can't end up with a mobile AuthMethod whose OTP silently never arrives.
+const METHODS: AuthMethodType[] = ['email', 'telegram'];
 
 export default function SettingsAccount() {
   const { t } = useTranslation();

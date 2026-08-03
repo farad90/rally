@@ -1,14 +1,18 @@
 /**
- * Forgot password — email/mobile only (Telegram has no password to
- * forget). Self-contained multi-step screen (method+identifier -> code ->
- * new password) rather than three separate routes, since nothing else in
- * the app reuses these steps individually.
+ * Forgot password — email only for now (Telegram has no password to
+ * forget; mobile is deferred to v2 alongside the rest of SMS OTP, see
+ * src/components/auth.tsx's AuthMethodButtons doc comment — `method` stays
+ * a real state variable rather than a hardcoded literal so re-enabling
+ * mobile later is just restoring the Chip toggle below, not new logic).
+ * Self-contained multi-step screen (method+identifier -> code -> new
+ * password) rather than three separate routes, since nothing else in the
+ * app reuses these steps individually.
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
-import { Btn, Chip, DevOtpHint, OTPInput, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
+import { Btn, DevOtpHint, OTPInput, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
 import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
@@ -23,7 +27,10 @@ export default function ForgotPassword() {
   const resetPassword = useAuthStore((s) => s.resetPassword);
 
   const [step, setStep] = useState<Step>('identifier');
-  const [method, setMethod] = useState<'email' | 'mobile'>('email');
+  // Not state-toggled anymore (mobile deferred to v2, see this file's own
+  // header comment) — kept as a plain const, not a hardcoded literal
+  // inline, so requestOtp's call site below doesn't need to change either.
+  const method: 'email' | 'mobile' = 'email';
   const [identifier, setIdentifier] = useState('');
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState<string | undefined>();
@@ -46,11 +53,6 @@ export default function ForgotPassword() {
 
       {step === 'identifier' ? (
         <>
-          <Text style={[s.hint, { fontFamily: f.body }]}>{t('forgot_choose_method')}</Text>
-          <View style={s.chipRow}>
-            <Chip label={t('identifier_email_label')} active={isEmail} onPress={() => setMethod('email')} />
-            <Chip label={t('identifier_mobile_label')} active={!isEmail} onPress={() => setMethod('mobile')} />
-          </View>
           <TextField
             value={identifier}
             onChangeText={setIdentifier}
@@ -121,5 +123,4 @@ export default function ForgotPassword() {
 
 const s = StyleSheet.create({
   hint: { fontSize: 13.5, color: color.ink2, marginBottom: space.md },
-  chipRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.lg },
 });

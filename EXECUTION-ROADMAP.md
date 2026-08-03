@@ -21,15 +21,16 @@ Converts [`PRODUCTION-LAUNCH-PLAN.md`](PRODUCTION-LAUNCH-PLAN.md) into task-leve
 - **Acceptance criteria:** A Liara account + two apps (`api`, `bot`) created with billing configured.
 - **Test requirements:** N/A at decision stage. Once chosen, "deploy a hello-world container to it" becomes the acceptance test for task 1.10.
 
-### 0.2 — OTP / SMS-Email Delivery Vendor — ✅ DECIDED: Twilio (SMS) + SendGrid (email) → ⚠️ SUPERSEDED: Kavenegar (SMS) + Liara SMTP (email)
+### 0.2 — OTP / SMS-Email Delivery Vendor — ✅ DECIDED: Twilio (SMS) + SendGrid (email) → ⚠️ SUPERSEDED: Kavenegar (SMS) + Liara SMTP (email) → ⚠️ RE-SCOPED (2026-08-04): mobile deferred to v2, Gmail SMTP for email
 
 - **Original decision (2026-08-02):** Twilio for SMS, SendGrid for email — the most common, best-documented pairing, fastest to integrate against the existing `OtpService` stub.
-- **Superseding decision (2026-08-03):** discovered mid-implementation that both are sanctions-blocked for Iranian numbers/developers (Twilio stopped all SMS delivery to Iran in March 2025; SendGrid, Twilio-owned, is blocked the same way) — a genuine functional blocker for the actual target audience, not a preference change. Switched to **Kavenegar** (an Iranian SMS gateway, via its template-based `verify/lookup` OTP endpoint) and **Liara's SMTP email service** (via `nodemailer`) — see `api/src/auth/sms.provider.ts`/`email.provider.ts`.
+- **First superseding decision (2026-08-03):** discovered mid-implementation that both are sanctions-blocked for Iranian numbers/developers (Twilio stopped all SMS delivery to Iran in March 2025; SendGrid, Twilio-owned, is blocked the same way) — a genuine functional blocker for the actual target audience, not a preference change. Switched to **Kavenegar** (an Iranian SMS gateway, via its template-based `verify/lookup` OTP endpoint) and **Liara's SMTP email service** (via `nodemailer`) — see `api/src/auth/sms.provider.ts`/`email.provider.ts`.
+- **Second re-scoping (2026-08-04), during the actual deploy walkthrough:** the founder decided to **defer mobile (SMS) signup/login to v2 entirely**, rather than provision Kavenegar right now — a real launch-scoping decision, not just an infra shortcut: the "Mobile" button was removed from the signup/login/forgot-password screens (`src/components/auth.tsx`, `app/(auth)/forgot-password.tsx`, `app/settings/account.tsx`) so v1 never offers a method with no vendor behind it (shipping it un-configured would silently no-op — `SmsProvider` logs and returns rather than throwing when unconfigured, correct for local dev, wrong to expose live). `KavenegarSmsProvider` itself is untouched and still fully implemented/tested — re-enabling mobile in v2 is just restoring the button, not new engineering. Separately, to avoid needing a purchased domain just to unblock email OTP, the founder chose **Gmail SMTP** (`smtp.gmail.com`, an App Password) over Liara's own SMTP product for this launch — `SmtpEmailProvider` is generic SMTP, so this was a config choice, not a code change; the "Liara SMTP" decision from 2026-08-03 was never wrong, just not the one actually used for launch.
 - **Why it matters:** Blocks the single most severe launch blocker (task 1.1) — no engineering work can complete without a vendor account to integrate against.
-- **Files/modules affected:** `api/src/auth/otp.service.ts`, `sms.provider.ts`, `email.provider.ts`, `api/src/config/env.validation.ts`/`.env.example` (`KAVENEGAR_*`/`SMTP_*` vars).
+- **Files/modules affected:** `api/src/auth/otp.service.ts`, `sms.provider.ts`, `email.provider.ts`, `api/src/config/env.validation.ts`/`.env.example` (`KAVENEGAR_*`/`SMTP_*` vars), `src/components/auth.tsx`, `app/(auth)/forgot-password.tsx`, `app/settings/account.tsx` (mobile button removal).
 - **Dependencies:** None.
 - **Estimated complexity:** Decision + account setup (S).
-- **Acceptance criteria:** Both vendors chosen; a Kavenegar API key + approved OTP template, and Liara SMTP credentials, available to engineering.
+- **Acceptance criteria:** Email vendor chosen and credentialed (Gmail SMTP App Password); mobile explicitly out of v1 scope, verified live in-browser that no screen offers it.
 - **Test requirements:** N/A at decision stage; resolved by a real sent message during task 1.1.
 
 ### 0.3 — Push Notification Vendor — ✅ DECIDED: Expo Push Notification service
@@ -97,7 +98,7 @@ Ordered by user safety → data integrity → production stability → launch ne
 
 | # | Task | Status |
 |---|---|---|
-| 1.1 | Real OTP delivery | ✅ Code done, tested (Kavenegar SMS + Liara SMTP email providers — switched from the originally-planned Twilio/SendGrid after confirming both are sanctions-blocked for Iran, see 0.2 — graceful no-op when unconfigured) — needs real vendor credentials (see `RUNBOOK.md` §1/§4) to activate live delivery |
+| 1.1 | Real OTP delivery | ✅ Code done, tested — email via generic SMTP (Gmail for launch, see 0.2), mobile (Kavenegar) deferred to v2 and its UI entry points removed (verified live, zero console errors) — needs a Gmail App Password (see `RUNBOOK.md` §1/§4) to activate live email delivery |
 | 1.2 | Real push notifications | ✅ Code done, tested (direct Expo push API — switched away from `expo-server-sdk` after discovering it's ESM-only and would have crashed the API at runtime, caught via a real build) — needs `eas init` (see `RUNBOOK.md` §5) to activate live delivery |
 | 1.3 | Production Postgres+Redis + backups | 🔶 Runbook rewritten for Liara (`RUNBOOK.md` §2, switched from Railway per 0.1 — Liara's managed Postgres/Redis include automatic daily backups by default) — actual provisioning needs Liara account access this session doesn't have |
 | 1.4 | Replay migrations against fresh DB | ✅ Done — all 17 migrations (including the previously-untested B9 one) applied clean to a genuinely fresh database; full e2e suite (120/120) passed against it |

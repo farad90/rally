@@ -3,15 +3,19 @@ import nodemailer, { Transporter } from 'nodemailer';
 
 /**
  * Roadmap V2 A12/1.1 — real email delivery for OTP codes. Originally
- * SendGrid, switched to Liara's SMTP email service after the same
- * sanctions-driven pivot that moved SMS from Twilio to Kavenegar (see
- * sms.provider.ts's own doc comment) — SendGrid (Twilio-owned) is also
- * blocked for Iranian developers/recipients. Liara's email product is
- * plain SMTP (ports 587/465), not an HTTP API, so unlike every other
- * vendor integration in this codebase (which talks directly to a REST
- * API via fetch) this one genuinely needs a real SMTP client — nodemailer
- * is the standard, dependency-free choice for that, not a REST-avoidance
- * violation of this codebase's own "fetch over heavy SDK" convention.
+ * SendGrid, switched away after the same sanctions-driven pivot that moved
+ * SMS from Twilio to Kavenegar (see sms.provider.ts's own doc comment) —
+ * SendGrid (Twilio-owned) is also blocked for Iranian developers/
+ * recipients. This is a genuinely generic SMTP client (nodemailer — the
+ * one vendor integration in this codebase that needs a real SMTP client
+ * rather than a plain fetch() call, since SMTP isn't an HTTP API), not
+ * hardcoded to any one vendor's SMTP server — the founder's actual current
+ * choice is Gmail SMTP (`smtp.gmail.com`, an App Password as `SMTP_PASS` —
+ * requires 2-Step Verification enabled on the Google account first),
+ * chosen to avoid needing a purchased domain just to unblock this launch
+ * task; Liara's own SMTP email product (which does need a domain) or any
+ * other SMTP provider works identically — only the `SMTP_*` env values
+ * change, never this file.
  */
 export abstract class EmailProvider {
   abstract send(toEmail: string, subject: string, text: string): Promise<void>;

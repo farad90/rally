@@ -1,8 +1,10 @@
 # Rally — Production Runbook
 
-Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Liara, Kavenegar, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
+Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Liara, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
 
-**Vendor note:** originally scoped as Railway (hosting) + Twilio+SendGrid (OTP delivery). All three were replaced with **Liara** (hosting + DB/Redis + object storage + SMTP email) and **Kavenegar** (SMS), a founder decision made for two reasons: Twilio/SendGrid are sanctions-blocked for Iranian numbers/developers (see `api/src/auth/sms.provider.ts`/`email.provider.ts`), and Railway's free tier gave no real backup capability, while Liara's managed Postgres/Redis include automatic daily backups by default. `api/liara.json`/`bot/liara.json` (added alongside this rewrite) declare each service's Docker-platform deploy config, reusing the exact Dockerfiles A7/C9 already built — no Dockerfile changes were needed for this hosting switch.
+**Vendor note:** originally scoped as Railway (hosting) + Twilio+SendGrid (OTP delivery). Hosting moved to **Liara** (hosting + DB/Redis + Object Storage) — a founder decision made for two reasons: Twilio/SendGrid are sanctions-blocked for Iranian numbers/developers, and Railway's free tier gave no real backup capability, while Liara's managed Postgres/Redis include automatic daily backups by default. `api/liara.json`/`bot/liara.json` declare each service's Docker-platform deploy config, reusing the exact Dockerfiles A7/C9 already built — no Dockerfile changes were needed for this hosting switch.
+
+**OTP delivery note (2026-08-04):** mobile (SMS) signup/login was deferred to v2 as a deliberate launch-scoping decision — the "Mobile" button was removed from the signup/login/forgot-password screens (`src/components/auth.tsx`, `app/(auth)/forgot-password.tsx`, `app/settings/account.tsx`) rather than shipped silently broken with no SMS vendor configured. **Kavenegar is therefore not needed for this launch** — `KavenegarSmsProvider` (`api/src/auth/sms.provider.ts`) stays in the codebase, genuinely unused until v2 re-enables the mobile button, no code changes needed to bring it back. Email OTP stays in v1 scope; the founder chose **Gmail SMTP** over Liara's own SMTP email product specifically to avoid needing a purchased domain just for this — `SmtpEmailProvider` (`api/src/auth/email.provider.ts`) is generic SMTP, so this was a config choice, not a code change; switching to Liara's email service (or any other SMTP provider) later only means changing the `SMTP_*` env values.
 
 ---
 
@@ -10,11 +12,13 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 
 | Vendor | Used for | Blocks |
 |---|---|---|
-| [Liara](https://liara.ir) | Hosting (api, bot apps; Postgres, Redis, Object Storage, email service) | 1.3, 1.5, 1.10 |
-| [Kavenegar](https://kavenegar.com) | SMS OTP delivery | 1.1 (code done, needs credentials + an approved OTP template) |
+| [Liara](https://liara.ir) | Hosting (api, bot apps; Postgres, Redis, Object Storage) | 1.3, 1.5, 1.10 |
+| A Gmail account with an [App Password](https://myaccount.google.com/apppasswords) | Email OTP delivery (SMTP) | 1.1 (code done, needs credentials) |
 | [Sentry](https://sentry.io) | Crash reporting | 1.6 (code done, needs DSN) |
 | [Expo/EAS](https://expo.dev) | Push notifications | 1.2 (code done, needs `eas init`) |
-| A domain registrar | Production domain | 1.8, 1.10 |
+| A domain registrar | Production domain (still needed for 1.8/1.10 — no longer needed for email) | 1.8, 1.10 |
+
+~~[Kavenegar](https://kavenegar.com)~~ — not needed for this launch; SMS OTP delivery is deferred to v2 (see the OTP delivery note above).
 
 ---
 
@@ -53,8 +57,8 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 | `BOT_SERVICE_TOKEN` | `openssl rand -base64 32` | Both `api` and `bot` services — **must match exactly between the two** |
 | `TELEGRAM_BOT_TOKEN` | From @BotFather | `api` and `bot` services |
 | `DATABASE_URL`, `REDIS_HOST`/`REDIS_PORT` | From the Liara Postgres/Redis databases' own connection-details panels (§2) | `api` service |
-| `KAVENEGAR_API_KEY`/`KAVENEGAR_OTP_TEMPLATE` | From the Kavenegar dashboard — the template must be pre-approved for OTP delivery | `api` service |
-| `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM_EMAIL` | From Liara's email service dashboard | `api` service |
+| `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM_EMAIL` | Gmail SMTP: `smtp.gmail.com` / `587` / your Gmail address / a Google **App Password** (not your normal password — requires 2-Step Verification enabled first, generated at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)) / the same Gmail address | `api` service |
+| ~~`KAVENEGAR_API_KEY`/`KAVENEGAR_OTP_TEMPLATE`~~ | Not needed for this launch — SMS OTP is deferred to v2 | — |
 | `OBJECT_STORAGE_*` (6 vars) | From §3 above | `api` service |
 | `SENTRY_DSN` | From the Sentry project settings (api/bot) and a second DSN for the mobile Sentry project | `api`, `bot` service env; `EXPO_PUBLIC_SENTRY_DSN` for mobile build |
 | `ALLOWED_ORIGINS` | The real mobile-web + Admin Panel origins, comma-separated | `api` service |
