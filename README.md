@@ -70,7 +70,7 @@ The app talks to the real NestJS backend in [`api/`](api/) — see
 Auth tokens: the refresh token is stored in `expo-secure-store`; the access
 token lives only in memory and is re-derived from the refresh token on
 every app boot. OTP delivery (Roadmap V2 A12/1.1) is real when
-`TWILIO_*`/`SENDGRID_*` are configured in `api/.env`; unconfigured (the
+`KAVENEGAR_*`/`SMTP_*` are configured in `api/.env`; unconfigured (the
 local-dev default), the API still returns the raw code in its response
 outside `NODE_ENV=production` — logged by the API process too (or query
 `SELECT code FROM otp_codes ORDER BY "createdAt" DESC LIMIT 1;` against

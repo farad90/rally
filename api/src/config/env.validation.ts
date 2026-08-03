@@ -59,30 +59,44 @@ class EnvVars {
   @IsString()
   PUBLIC_API_URL?: string;
 
-  // Roadmap V2 A12/1.1 — real OTP delivery (Twilio SMS + SendGrid email).
-  // All optional, same reasoning as BOT_SERVICE_TOKEN: TwilioSmsProvider/
-  // SendGridEmailProvider each check these themselves at send-time and
+  // Roadmap V2 A12/1.1 — real OTP delivery (Kavenegar SMS + Liara SMTP
+  // email — switched from the originally-planned Twilio+SendGrid after
+  // confirming both are sanctions-blocked for Iranian numbers/developers).
+  // All optional, same reasoning as BOT_SERVICE_TOKEN: KavenegarSmsProvider/
+  // SmtpEmailProvider each check these themselves at send-time and
   // log-and-no-op when unset, so local dev/CI never need real vendor
   // accounts to boot or to run the test suite.
   @IsOptional()
   @IsString()
-  TWILIO_ACCOUNT_SID?: string;
+  KAVENEGAR_API_KEY?: string;
+
+  // The name of a pre-approved message template configured in the
+  // Kavenegar dashboard — required by their verify/lookup OTP endpoint,
+  // see sms.provider.ts's own doc comment for why this can't be a
+  // free-text body.
+  @IsOptional()
+  @IsString()
+  KAVENEGAR_OTP_TEMPLATE?: string;
 
   @IsOptional()
   @IsString()
-  TWILIO_AUTH_TOKEN?: string;
+  SMTP_HOST?: string;
 
   @IsOptional()
   @IsString()
-  TWILIO_FROM_NUMBER?: string;
+  SMTP_PORT?: string;
 
   @IsOptional()
   @IsString()
-  SENDGRID_API_KEY?: string;
+  SMTP_USER?: string;
 
   @IsOptional()
   @IsString()
-  SENDGRID_FROM_EMAIL?: string;
+  SMTP_PASS?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_FROM_EMAIL?: string;
 
   // Roadmap V2 A2/1.8 — comma-separated CORS allowlist (main.ts). Optional;
   // unset falls back to allow-all, correct for local dev but wrong for any

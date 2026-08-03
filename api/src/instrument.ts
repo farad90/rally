@@ -8,7 +8,7 @@ import * as Sentry from '@sentry/nestjs';
  *
  * A missing SENTRY_DSN is a deliberate no-op, not a startup failure — this
  * mirrors every other optional-vendor-credential pattern in this codebase
- * (TwilioSmsProvider, SendGridEmailProvider): local dev/CI/staging without
+ * (KavenegarSmsProvider, SmtpEmailProvider): local dev/CI/staging without
  * a real Sentry project keep working completely unchanged.
  *
  * PII scrubbing (Phase 0 decision 0.4's agreed policy): comment/chat

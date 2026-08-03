@@ -11,9 +11,11 @@ const CODE_LENGTH = 6;
 /**
  * Backs the shared identifier→otp flow (app/identifier.tsx, app/otp.tsx)
  * used by signup, login, link, and reset-password for email/mobile.
- * Roadmap V2 A12/1.1 — delivery is now real (Twilio for mobile, SendGrid
- * for email — see SmsProvider/EmailProvider), not the old log-only stub.
- * Both providers no-op (logged, not thrown) when their own vendor
+ * Roadmap V2 A12/1.1 — delivery is now real (Kavenegar for mobile, Liara
+ * SMTP for email — see SmsProvider/EmailProvider; switched from the
+ * originally-planned Twilio+SendGrid after confirming both are blocked
+ * for Iranian numbers/developers by sanctions), not the old log-only
+ * stub. Both providers no-op (logged, not thrown) when their own vendor
  * credentials aren't configured, so local dev/CI keep working unchanged;
  * a real, configured send the vendor itself rejects DOES throw here.
  */
@@ -49,10 +51,13 @@ export class OtpService {
       data: { method, identifier, codeHash, expiresAt },
     });
 
-    const body = `Your Rally verification code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes.`;
     if (method === 'mobile') {
-      await this.sms.send(identifier, body);
+      // Kavenegar's OTP endpoint renders the message from a pre-approved
+      // template server-side (see SmsProvider's own doc comment) — it
+      // takes the raw code, not a composed message string.
+      await this.sms.send(identifier, code);
     } else if (method === 'email') {
+      const body = `Your Rally verification code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes.`;
       await this.email.send(identifier, 'Your Rally verification code', body);
     }
 

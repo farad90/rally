@@ -41,8 +41,8 @@ export const UPLOADS_ROOT = join(process.cwd(), 'uploads');
  * evaluated once at module load (inside `@UseInterceptors(...)`), well
  * before Nest's DI container exists, so `ObjectStorageService` can't be
  * injected here the normal way — it's instantiated directly (its own
- * constructor reads process.env itself, exactly like TwilioSmsProvider/
- * SendGridEmailProvider do for the same reason). At upload time, this
+ * constructor reads process.env itself, exactly like KavenegarSmsProvider/
+ * SmtpEmailProvider do for the same reason). At upload time, this
  * engine uploads to S3-compatible storage when configured; otherwise it
  * falls back to writing local disk, byte-for-byte the same behavior this
  * file had before this task — local dev/CI never need a real bucket.

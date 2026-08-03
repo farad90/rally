@@ -11,8 +11,8 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
  * decision of "Railway-native / S3-compatible storage").
  *
  * Same optional-credentials-graceful-fallback convention as every other
- * vendor integration this task's roadmap added (TwilioSmsProvider,
- * SendGridEmailProvider, instrument.ts): when unconfigured, `configured`
+ * vendor integration this task's roadmap added (KavenegarSmsProvider,
+ * SmtpEmailProvider, instrument.ts): when unconfigured, `configured`
  * is false and multer.config.ts's storage engine falls back to local disk
  * instead — local dev/CI never need a real bucket to run.
  */

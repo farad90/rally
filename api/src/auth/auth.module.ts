@@ -8,8 +8,8 @@ import { OtpService } from './otp.service';
 import { SessionService } from './session.service';
 import { TelegramAuthService } from './telegram-auth.service';
 import { JwtStrategy } from './jwt.strategy';
-import { SmsProvider, TwilioSmsProvider } from './sms.provider';
-import { EmailProvider, SendGridEmailProvider } from './email.provider';
+import { SmsProvider, KavenegarSmsProvider } from './sms.provider';
+import { EmailProvider, SmtpEmailProvider } from './email.provider';
 
 @Module({
   imports: [PassportModule, JwtModule.register({})],
@@ -23,9 +23,9 @@ import { EmailProvider, SendGridEmailProvider } from './email.provider';
     // Roadmap V2 A12/1.1 — real providers are the default binding (same
     // convention as RealTelegramNotifier); both no-op gracefully when
     // their own vendor credentials are unset, so this never breaks local
-    // dev/CI/staging without real Twilio/SendGrid accounts.
-    { provide: SmsProvider, useClass: TwilioSmsProvider },
-    { provide: EmailProvider, useClass: SendGridEmailProvider },
+    // dev/CI/staging without real Kavenegar/Liara-SMTP accounts.
+    { provide: SmsProvider, useClass: KavenegarSmsProvider },
+    { provide: EmailProvider, useClass: SmtpEmailProvider },
   ],
   exports: [SessionService],
 })

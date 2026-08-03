@@ -1,70 +1,88 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 /**
- * Roadmap V2 A12/1.1 — real SMS delivery for OTP codes (Twilio, per the
- * founder's Phase 0 vendor decision). Same interface-plus-real-
- * implementation DI pattern already used for TelegramNotifier/PushNotifier
- * — a future provider swap only means changing this one binding.
+ * Roadmap V2 A12/1.1 — real SMS delivery for OTP codes. Originally
+ * Twilio, switched to Kavenegar (an Iranian SMS gateway) after
+ * discovering Twilio stopped all SMS delivery to Iranian numbers in
+ * March 2025 (sanctions-related, not something Geo Permissions or any
+ * app-level config can override) — see the founder's own vendor
+ * decision. Same interface-plus-real-implementation DI pattern already
+ * used for TelegramNotifier/PushNotifier — a future provider swap only
+ * means changing this one binding.
+ *
+ * `code` (the raw OTP digits), not a pre-composed message body: unlike
+ * Twilio's free-text send, Kavenegar's recommended OTP endpoint
+ * (`verify/lookup`) renders the actual SMS text server-side from a
+ * pre-approved template the account owner configures in their Kavenegar
+ * dashboard — required by Iranian carrier regulations for reliable OTP
+ * deliverability, not something this API lets a caller bypass with an
+ * arbitrary message string.
  */
 export abstract class SmsProvider {
-  abstract send(toPhoneNumber: string, body: string): Promise<void>;
+  abstract send(toPhoneNumber: string, code: string): Promise<void>;
 }
 
-const TWILIO_API_BASE = 'https://api.twilio.com/2010-04-01';
+const KAVENEGAR_API_BASE = 'https://api.kavenegar.com/v1';
 
 @Injectable()
-export class TwilioSmsProvider extends SmsProvider {
-  private readonly logger = new Logger(TwilioSmsProvider.name);
+export class KavenegarSmsProvider extends SmsProvider {
+  private readonly logger = new Logger(KavenegarSmsProvider.name);
 
   /**
-   * Talks to Twilio's plain REST API directly (Basic Auth + a form-
-   * encoded POST) rather than the `twilio` npm package — that package
-   * bundles client classes for Twilio's entire product surface (Voice,
-   * Video, Sync, TaskRouter, Studio, Verify, etc.), 16.5MB unpacked, for
-   * what this codebase only ever needs as one `Messages` POST. Mirrors
-   * this codebase's own established pattern for external HTTP APIs
-   * (`RealTelegramVerifier`'s calls to the Telegram Bot API; this file's
-   * own sibling `RealPushNotifier`, which dropped `expo-server-sdk` for
-   * the identical reason).
+   * Talks to Kavenegar's plain REST API directly via fetch, matching
+   * this codebase's established pattern for external HTTP APIs
+   * (`RealTelegramVerifier`, `RealPushNotifier`, this file's own prior
+   * Twilio rewrite).
    *
-   * Deliberately a graceful no-op (logged, not thrown) when Twilio isn't
-   * configured — mirrors RealTelegramNotifier's own "nowhere to deliver to"
-   * no-op convention, so local dev/CI/staging without real Twilio
-   * credentials keep working exactly like before this task (OtpService's
+   * Deliberately a graceful no-op (logged, not thrown) when Kavenegar
+   * isn't configured — mirrors RealTelegramNotifier's own "nowhere to
+   * deliver to" no-op convention, so local dev/CI/staging without real
+   * credentials keep working exactly as before this task (OtpService's
    * own dev-code-echo path still surfaces the code outside production).
-   * A real, configured send that Twilio itself rejects (bad number,
-   * account suspended, etc.) DOES throw — that's a genuine delivery
-   * failure the caller needs to know about, not a silent no-op.
+   * A real, configured send Kavenegar itself rejects DOES throw — that's
+   * a genuine delivery failure the caller needs to know about.
+   *
+   * Kavenegar's own documented quirk: API-level errors are still
+   * returned with HTTP 200 (only a transport failure or an invalid
+   * API key/URL produces a non-2xx) — the real success/failure signal
+   * lives in the JSON body's `return.status` (200 = success). Both are
+   * checked; relying on `res.ok` alone would silently swallow a real
+   * Kavenegar-side rejection (bad template name, unverified sender, an
+   * account balance issue, etc.).
    */
-  async send(toPhoneNumber: string, body: string): Promise<void> {
-    const accountSid = process.env.TWILIO_ACCOUNT_SID;
-    const authToken = process.env.TWILIO_AUTH_TOKEN;
-    const from = process.env.TWILIO_FROM_NUMBER;
-    if (!accountSid || !authToken || !from) {
+  async send(toPhoneNumber: string, code: string): Promise<void> {
+    const apiKey = process.env.KAVENEGAR_API_KEY;
+    const template = process.env.KAVENEGAR_OTP_TEMPLATE;
+    if (!apiKey || !template) {
       this.logger.warn(
-        `TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM_NUMBER not configured — SMS to ${toPhoneNumber} was not sent (dev/staging no-op)`,
+        `KAVENEGAR_API_KEY/KAVENEGAR_OTP_TEMPLATE not configured — SMS to ${toPhoneNumber} was not sent (dev/staging no-op)`,
       );
       return;
     }
 
     const res = await fetch(
-      `${TWILIO_API_BASE}/Accounts/${accountSid}/Messages.json`,
+      `${KAVENEGAR_API_BASE}/${apiKey}/verify/lookup.json`,
       {
         method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({ To: toPhoneNumber, From: from, Body: body }),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          receptor: toPhoneNumber,
+          token: code,
+          template,
+        }),
       },
     );
 
-    if (!res.ok) {
-      // Twilio's own error body shape: { code, message, more_info, status }.
-      // Included in the thrown error so a caller/log sees the real reason
-      // (bad number, suspended account, etc.), not just an opaque status.
-      const detail = await res.text().catch(() => '');
-      throw new Error(`Twilio SMS send failed (${res.status}): ${detail}`);
+    type KavenegarResponse = { return?: { status?: number; message?: string } };
+    const json = (await res
+      .json()
+      .catch(() => null)) as KavenegarResponse | null;
+    const apiStatus = json?.return?.status;
+
+    if (!res.ok || apiStatus !== 200) {
+      throw new Error(
+        `Kavenegar SMS send failed (HTTP ${res.status}, API status ${apiStatus}): ${json?.return?.message ?? 'unknown error'}`,
+      );
     }
   }
 }

@@ -1,71 +1,84 @@
 import { Test } from '@nestjs/testing';
-import sgMail from '@sendgrid/mail';
-import { SendGridEmailProvider } from './email.provider';
+import nodemailer from 'nodemailer';
+import { SmtpEmailProvider } from './email.provider';
 
-// Jest hoists jest.mock() above imports, and the factory runs eagerly the
-// moment '@sendgrid/mail' is first required (transitively, via
-// email.provider.ts's own import) — so the mock functions must be created
-// INSIDE the factory itself, never referenced from an outer `const`
-// (referencing an outer const here throws "Cannot access ... before
-// initialization", since the factory runs before that const is
-// initialized). Retrieved afterward via the mocked module's own exports.
-jest.mock('@sendgrid/mail', () => ({
+// Same jest.mock hoisting constraint email.provider's original SendGrid
+// spec already documented: mock functions must be created INSIDE the
+// factory (referencing an outer const throws "Cannot access ... before
+// initialization"), retrieved afterward via the mocked module's exports.
+jest.mock('nodemailer', () => ({
   __esModule: true,
-  default: { setApiKey: jest.fn(), send: jest.fn() },
+  default: { createTransport: jest.fn() },
 }));
 
-const mockSetApiKey = sgMail.setApiKey as jest.Mock;
-const mockSend = sgMail.send as jest.Mock;
+const mockCreateTransport = nodemailer.createTransport as jest.Mock;
+const mockSendMail = jest.fn();
 
-describe('SendGridEmailProvider', () => {
+describe('SmtpEmailProvider', () => {
   const ORIGINAL_ENV = process.env;
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env = { ...ORIGINAL_ENV };
+    mockCreateTransport.mockReturnValue({ sendMail: mockSendMail });
   });
 
   afterAll(() => {
     process.env = ORIGINAL_ENV;
   });
 
-  async function buildProvider(): Promise<SendGridEmailProvider> {
+  async function buildProvider(): Promise<SmtpEmailProvider> {
     const moduleRef = await Test.createTestingModule({
-      providers: [SendGridEmailProvider],
+      providers: [SmtpEmailProvider],
     }).compile();
-    return moduleRef.get(SendGridEmailProvider);
+    return moduleRef.get(SmtpEmailProvider);
   }
 
-  it('no-ops (does not throw, does not call SendGrid) when the API key is unset', async () => {
-    delete process.env.SENDGRID_API_KEY;
-    delete process.env.SENDGRID_FROM_EMAIL;
+  it('no-ops (does not throw, does not build a transport) when SMTP env vars are unset', async () => {
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    delete process.env.SMTP_FROM_EMAIL;
 
     const provider = await buildProvider();
     await expect(
       provider.send('user@example.com', 'Your code', 'Your code is 123456'),
     ).resolves.toBeUndefined();
-    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockCreateTransport).not.toHaveBeenCalled();
+    expect(mockSendMail).not.toHaveBeenCalled();
   });
 
-  it('no-ops when the API key is set but SENDGRID_FROM_EMAIL is missing', async () => {
-    process.env.SENDGRID_API_KEY = 'SG.test';
-    delete process.env.SENDGRID_FROM_EMAIL;
+  it('no-ops when host/port/user/pass are set but SMTP_FROM_EMAIL is missing', async () => {
+    process.env.SMTP_HOST = 'smtp.liara.email';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = 'user_test';
+    process.env.SMTP_PASS = 'pass_test';
+    delete process.env.SMTP_FROM_EMAIL;
 
     const provider = await buildProvider();
     await provider.send('user@example.com', 'Your code', 'Your code is 123456');
-    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockSendMail).not.toHaveBeenCalled();
   });
 
-  it('sends via the real SendGrid client when fully configured', async () => {
-    process.env.SENDGRID_API_KEY = 'SG.test';
-    process.env.SENDGRID_FROM_EMAIL = 'noreply@rally.dev';
-    mockSend.mockResolvedValue([{ statusCode: 202 }]);
+  it('sends via a real STARTTLS (587) transport when fully configured', async () => {
+    process.env.SMTP_HOST = 'smtp.liara.email';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = 'user_test';
+    process.env.SMTP_PASS = 'pass_test';
+    process.env.SMTP_FROM_EMAIL = 'noreply@rally.dev';
+    mockSendMail.mockResolvedValue({ messageId: 'abc' });
 
     const provider = await buildProvider();
     await provider.send('user@example.com', 'Your code', 'Your code is 123456');
 
-    expect(mockSetApiKey).toHaveBeenCalledWith('SG.test');
-    expect(mockSend).toHaveBeenCalledWith({
+    expect(mockCreateTransport).toHaveBeenCalledWith({
+      host: 'smtp.liara.email',
+      port: 587,
+      secure: false,
+      auth: { user: 'user_test', pass: 'pass_test' },
+    });
+    expect(mockSendMail).toHaveBeenCalledWith({
       to: 'user@example.com',
       from: 'noreply@rally.dev',
       subject: 'Your code',
@@ -73,14 +86,32 @@ describe('SendGridEmailProvider', () => {
     });
   });
 
-  it('propagates a real SendGrid API error rather than swallowing it', async () => {
-    process.env.SENDGRID_API_KEY = 'SG.test';
-    process.env.SENDGRID_FROM_EMAIL = 'noreply@rally.dev';
-    mockSend.mockRejectedValue(new Error('SendGrid: invalid recipient'));
+  it('uses implicit TLS (secure: true) for port 465', async () => {
+    process.env.SMTP_HOST = 'smtp.liara.email';
+    process.env.SMTP_PORT = '465';
+    process.env.SMTP_USER = 'user_test';
+    process.env.SMTP_PASS = 'pass_test';
+    process.env.SMTP_FROM_EMAIL = 'noreply@rally.dev';
+    mockSendMail.mockResolvedValue({ messageId: 'abc' });
+
+    await buildProvider();
+
+    expect(mockCreateTransport).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 465, secure: true }),
+    );
+  });
+
+  it('propagates a real SMTP send error rather than swallowing it', async () => {
+    process.env.SMTP_HOST = 'smtp.liara.email';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = 'user_test';
+    process.env.SMTP_PASS = 'pass_test';
+    process.env.SMTP_FROM_EMAIL = 'noreply@rally.dev';
+    mockSendMail.mockRejectedValue(new Error('SMTP: invalid recipient'));
 
     const provider = await buildProvider();
     await expect(
       provider.send('user@example.com', 'Your code', 'Your code is 123456'),
-    ).rejects.toThrow('SendGrid: invalid recipient');
+    ).rejects.toThrow('SMTP: invalid recipient');
   });
 });

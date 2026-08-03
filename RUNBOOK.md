@@ -1,6 +1,8 @@
 # Rally — Production Runbook
 
-Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Railway, Twilio, SendGrid, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
+Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Railway, Kavenegar, Liara, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
+
+**Vendor note:** SMS/email OTP delivery was originally scoped as Twilio+SendGrid; both are sanctions-blocked for Iranian numbers/developers, so the founder switched to Kavenegar (SMS) + Liara's SMTP email service (see `api/src/auth/sms.provider.ts`/`email.provider.ts`). The hosting vendor (Railway, referenced throughout this doc) is a separate decision still using Railway at the time of writing — a Liara hosting migration is a real, larger follow-up not yet executed.
 
 ---
 
@@ -9,8 +11,8 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 | Vendor | Used for | Blocks |
 |---|---|---|
 | [Railway](https://railway.app) | Hosting (api, bot, Postgres, Redis) | 1.3, 1.10 |
-| [Twilio](https://twilio.com) | SMS OTP delivery | 1.1 (code done, needs credentials) |
-| [SendGrid](https://sendgrid.com) | Email OTP delivery | 1.1 (code done, needs credentials) |
+| [Kavenegar](https://kavenegar.com) | SMS OTP delivery | 1.1 (code done, needs credentials + an approved OTP template) |
+| [Liara](https://liara.ir) (email service) | Email OTP delivery (SMTP) | 1.1 (code done, needs credentials) |
 | [Sentry](https://sentry.io) | Crash reporting | 1.6 (code done, needs DSN) |
 | [Expo/EAS](https://expo.dev) | Push notifications | 1.2 (code done, needs `eas init`) |
 | An S3-compatible storage provider (Railway's own bucket add-on, Cloudflare R2, etc.) | Media uploads | 1.5 (code done, needs credentials) |
@@ -53,8 +55,8 @@ Covers the infrastructure-only Phase 1 launch-blocker tasks that require real ac
 | `BOT_SERVICE_TOKEN` | `openssl rand -base64 32` | Both `api` and `bot` services — **must match exactly between the two** |
 | `TELEGRAM_BOT_TOKEN` | From @BotFather | `api` and `bot` services |
 | `DATABASE_URL`, `REDIS_HOST`/`REDIS_PORT` | From Railway's Postgres/Redis plugins (§2) | `api` service |
-| `TWILIO_ACCOUNT_SID`/`TWILIO_AUTH_TOKEN`/`TWILIO_FROM_NUMBER` | From the Twilio console | `api` service |
-| `SENDGRID_API_KEY`/`SENDGRID_FROM_EMAIL` | From the SendGrid console | `api` service |
+| `KAVENEGAR_API_KEY`/`KAVENEGAR_OTP_TEMPLATE` | From the Kavenegar dashboard — the template must be pre-approved for OTP delivery | `api` service |
+| `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM_EMAIL` | From Liara's email service dashboard | `api` service |
 | `OBJECT_STORAGE_*` (6 vars) | From §3 above | `api` service |
 | `SENTRY_DSN` | From the Sentry project settings (api/bot) and a second DSN for the mobile Sentry project | `api`, `bot` service env; `EXPO_PUBLIC_SENTRY_DSN` for mobile build |
 | `ALLOWED_ORIGINS` | The real mobile-web + Admin Panel origins, comma-separated | `api` service |
