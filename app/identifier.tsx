@@ -9,7 +9,7 @@
  * Login no longer routes here — it's password-first now (/login-password),
  * OTP being reserved for signup verification and password recovery.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Btn, Screen, StepHeader, TextField } from '@/components/ui';
@@ -29,18 +29,23 @@ export default function Identifier() {
   // comment) — expo-router's own known fallback-routing quirk (documented
   // at length in app/_layout.tsx's guard effect) can occasionally land
   // here with no params at all, from a stale bare "/" resolution rather
-  // than a real tap on "Continue with Email". Two defenses, not one:
-  // (1) `method` defaults to 'email' rather than silently falling through
-  // to a "Mobile number" form nobody's UI ever offers (mobile signup is
-  // deferred to v2 — src/components/auth.tsx's AuthMethodButtons doc
-  // comment) — a confusing, out-of-nowhere screen a real user hit
-  // repeatedly before this fix; (2) a completely missing `mode` means
-  // this mount is that stray fallback, not a real navigation, so bounce
-  // straight back rather than render anything.
+  // than a real tap on "Continue with Email". `method` defaults to
+  // 'email' rather than silently falling through to a "Mobile number"
+  // form nobody's UI ever offers (mobile signup is deferred to v2 —
+  // src/components/auth.tsx's AuthMethodButtons doc comment) — a
+  // confusing, out-of-nowhere screen a real user hit repeatedly before
+  // this fix. Deliberately NOT also firing our own router.replace() here
+  // for the missing-`mode` case (an earlier version of this fix did) —
+  // app/_layout.tsx's own guard effect already has a carefully-ordered,
+  // deferred redirect for exactly this same stray-mount scenario, and a
+  // second competing replace() call racing it is what caused a real,
+  // reproducible "Maximum update depth exceeded" crash loop (confirmed
+  // live: happened on a cold page load into an already-authenticated
+  // session, not just on this screen's own re-render). Rendering a
+  // harmless, correctly-defaulted-to-email form and letting _layout's
+  // own mechanism silently correct the stray mount shortly after is
+  // strictly safer than adding a second navigation actor.
   const method: 'email' | 'mobile' = rawMethod === 'mobile' ? 'mobile' : 'email';
-  useEffect(() => {
-    if (!mode) router.replace('/');
-  }, [mode, router]);
   const isEmail = method === 'email';
   const valid = isEmail
     ? /^\S+@\S+\.\S+$/.test(value.trim())

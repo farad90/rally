@@ -167,6 +167,7 @@ const resources = {
     scoring_hint_best_of_3: 'Best of 3 sets', scoring_hint_best_of_3_mtb: 'Best of 3 sets (match tiebreak)',
     scoring_hint_pro_set: 'Pro set', scoring_hint_golden_point: 'Golden point',
     scoring_hint_points_to: 'Race to {n} points',
+    score_invalid_set: 'Not a valid score for this match',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Messages', account_title: 'Account',
     switch_role_label: 'Switch role',
@@ -727,6 +728,7 @@ const resources = {
     scoring_hint_best_of_3: 'بهترین از ۳ ست', scoring_hint_best_of_3_mtb: 'بهترین از ۳ ست (تای‌بریک نهایی)',
     scoring_hint_pro_set: 'پرو ست', scoring_hint_golden_point: 'گلدن پوینت',
     scoring_hint_points_to: 'تا {n} امتیاز',
+    score_invalid_set: 'این نتیجه برای این بازی معتبر نیست',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'پیام‌ها', account_title: 'حساب کاربری',
     switch_role_label: 'تغییر نقش',
@@ -1287,6 +1289,7 @@ const resources = {
     scoring_hint_best_of_3: 'أفضل 3 مجموعات', scoring_hint_best_of_3_mtb: 'أفضل 3 مجموعات (كسر تعادل حاسم)',
     scoring_hint_pro_set: 'مجموعة برو', scoring_hint_golden_point: 'النقطة الذهبية',
     scoring_hint_points_to: 'حتى {n} نقطة',
+    score_invalid_set: 'هذه النتيجة غير صالحة لهذه المباراة',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'الرسائل', account_title: 'الحساب',
     switch_role_label: 'تبديل الدور',
@@ -1846,6 +1849,7 @@ const resources = {
     scoring_hint_best_of_3: '3 setin en iyisi', scoring_hint_best_of_3_mtb: '3 setin en iyisi (karar tie-break)',
     scoring_hint_pro_set: 'Pro set', scoring_hint_golden_point: 'Altın sayı',
     scoring_hint_points_to: '{n} sayıya kadar',
+    score_invalid_set: 'Bu maç için geçerli bir skor değil',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Mesajlar', account_title: 'Hesap',
     switch_role_label: 'Rolü değiştir',
@@ -2405,6 +2409,7 @@ const resources = {
     scoring_hint_best_of_3: 'Best of 3 Sätze', scoring_hint_best_of_3_mtb: 'Best of 3 Sätze (Match-Tiebreak)',
     scoring_hint_pro_set: 'Pro-Satz', scoring_hint_golden_point: 'Golden Point',
     scoring_hint_points_to: 'Bis {n} Punkte',
+    score_invalid_set: 'Kein gültiges Ergebnis für dieses Match',
     /* ---- topbar v2 (account sheet / messages stubs) ---- */
     messages_title: 'Nachrichten', account_title: 'Konto',
     switch_role_label: 'Rolle wechseln',

@@ -79,6 +79,7 @@ export default function ReportResult() {
         youLabel={context.youLabel}
         oppLabel={context.oppLabel}
         scoringHint={scoringHintFor(competition?.scoringFormatConfig, t)}
+        scoringConfig={competition?.scoringFormatConfig}
         submitLabel={isOrganizerOverride ? t('override_result_btn') : t('submit_score')}
         onSubmit={onSubmit}
       />

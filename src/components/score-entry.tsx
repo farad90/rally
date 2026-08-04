@@ -11,10 +11,21 @@
  * `scoringHint` is presentational only — a short label derived from the
  * competition's `scoringFormatConfig` (set-model vs. points-to-N) shown
  * above the keypad so the organizer/player has a clue what's expected.
- * Authoritative validation stays entirely server-side
- * (`api/src/competitions/engine/score-validation.ts`'s `validateScore`,
- * unchanged) — this hint never blocks or reshapes submission, it's purely
- * a label.
+ *
+ * Item 16 — `scoringConfig` (optional, distinct from `scoringHint`) adds
+ * REAL live client-side validation: as soon as both boxes of a set/game
+ * are filled, that row is checked against the exact same rules
+ * `api/src/competitions/engine/score-validation.ts`'s `validateScore`
+ * enforces server-side (e.g. a tennis set needs a real 6+ margin-of-2 or
+ * tiebreak finish — "6-5" or "9-9" can be typed on the keypad, since it's
+ * plain digit buttons, but is flagged red immediately rather than only
+ * failing after a round trip), and submission is blocked while any
+ * completed row is invalid. This is intentionally a second, mirrored copy
+ * of the same pure math (not a shared package — this repo's mobile app
+ * and api/ are separate TypeScript projects with no cross-import), kept
+ * deliberately tiny and side-effect-free so it's easy to keep in sync;
+ * the backend check remains the sole source of truth and still runs
+ * regardless — this is a UX improvement, not a trust boundary.
  */
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -61,11 +72,54 @@ export function scoringHintFor(config?: ScoringFormatConfig | null, t?: Trans): 
   return build(config, t);
 }
 
+// Item 16 — mirrors api/src/competitions/format-rules/scoring-format.ts's
+// resolveScoringRules() + api/src/competitions/engine/score-validation.ts's
+// isValidSetScore/isValidProSetScore/isValidPointsGame exactly. See this
+// file's own header comment for why this is a deliberate, small, tracked
+// duplication rather than a shared import.
+function isValidProSetUnit(a: number, b: number): boolean {
+  const max = Math.max(a, b);
+  const min = Math.min(a, b);
+  if (max !== 8 && max !== 10) return false;
+  return max - min >= 2;
+}
+
+function isValidSetUnit(a: number, b: number, config: Extract<ScoringFormatConfig, { sport: 'tennis' | 'padel' }>): boolean {
+  if (config.sport === 'tennis' && config.preset === 'proSet') return isValidProSetUnit(a, b);
+  const max = Math.max(a, b);
+  const min = Math.min(a, b);
+  if (max < 6) return false;
+  if (max === 6 && min <= 4) return true;
+  if (max === 7 && (min === 5 || min === 6)) return true;
+  const matchTiebreakDecider = config.sport === 'tennis' && config.preset === 'bestOf3MatchTiebreak';
+  if (matchTiebreakDecider && max >= 10 && max - min >= 2) return true;
+  return false;
+}
+
+function isValidPointsUnit(a: number, b: number, config: Extract<ScoringFormatConfig, { sport: 'pickleball' }>): boolean {
+  const max = Math.max(a, b);
+  const min = Math.min(a, b);
+  if (max < config.pointsToWin) return false;
+  return config.winBy2 ? max - min >= 2 : max - min >= 1;
+}
+
+/** Whether one already-filled set/game row is a legal result under
+ *  `config` — undefined `config` means "no live check available", not
+ *  "invalid" (report-score.tsx's ladder chat flow doesn't currently load
+ *  a scoringFormatConfig into this screen; the backend still validates
+ *  regardless either way). */
+export function isValidScoreUnit(a: number, b: number, config?: ScoringFormatConfig | null): boolean {
+  if (!config) return true;
+  if (Number.isNaN(a) || Number.isNaN(b) || a === b) return false;
+  return config.sport === 'pickleball' ? isValidPointsUnit(a, b, config) : isValidSetUnit(a, b, config);
+}
+
 export function ScoreEntryForm({
   youLabel,
   oppLabel,
   maxSets = DEFAULT_MAX_SETS,
   scoringHint,
+  scoringConfig,
   submitLabel,
   onSubmit,
 }: {
@@ -73,6 +127,8 @@ export function ScoreEntryForm({
   oppLabel: string;
   maxSets?: number;
   scoringHint?: string;
+  /** Item 16 — when provided, enables real live validation per set row. */
+  scoringConfig?: ScoringFormatConfig | null;
   submitLabel: string;
   onSubmit: (sets: { you: number; opp: number }[]) => void | Promise<void>;
 }) {
@@ -80,6 +136,12 @@ export function ScoreEntryForm({
   const f = useFonts2();
   const [sets, setSets] = useState<SetInput[]>([{ you: '', opp: '' }]);
   const [active, setActive] = useState<{ i: number; side: Side }>({ i: 0, side: 'you' });
+
+  const setValidity = sets.map((s) => {
+    if (s.you === '' || s.opp === '') return true; // not yet complete — no error shown
+    return isValidScoreUnit(parseInt(s.you, 10), parseInt(s.opp, 10), scoringConfig);
+  });
+  const hasInvalidSet = setValidity.includes(false);
 
   const onKey = (key: (typeof KEYS)[number]) => {
     setSets((prev) => prev.map((s, i) => {
@@ -97,9 +159,10 @@ export function ScoreEntryForm({
     setActive({ i: sets.length, side: 'you' });
   };
 
-  const canSubmit = sets.some((s) => s.you !== '' && s.opp !== '');
+  const canSubmit = sets.some((s) => s.you !== '' && s.opp !== '') && !hasInvalidSet;
 
   const handleSubmit = () => {
+    if (hasInvalidSet) return;
     const parsed = sets
       .filter((s) => s.you !== '' && s.opp !== '')
       .map((s) => ({ you: parseInt(s.you, 10), opp: parseInt(s.opp, 10) }));
@@ -116,20 +179,23 @@ export function ScoreEntryForm({
         </View>
         {scoringHint ? <Text style={se.hint}>{scoringHint}</Text> : null}
         {sets.map((set, i) => (
-          <View key={i} style={se.setRow}>
-            <Pressable
-              style={[se.scoreBox, active.i === i && active.side === 'you' && se.scoreBoxOn]}
-              onPress={() => setActive({ i, side: 'you' })}
-            >
-              <Text style={se.scoreText}>{set.you || '–'}</Text>
-            </Pressable>
-            <Text style={[se.setLabel, { fontFamily: f.bodyMed }]}>{t('set_no', { n: i + 1 })}</Text>
-            <Pressable
-              style={[se.scoreBox, active.i === i && active.side === 'opp' && se.scoreBoxOn]}
-              onPress={() => setActive({ i, side: 'opp' })}
-            >
-              <Text style={se.scoreText}>{set.opp || '–'}</Text>
-            </Pressable>
+          <View key={i}>
+            <View style={se.setRow}>
+              <Pressable
+                style={[se.scoreBox, active.i === i && active.side === 'you' && se.scoreBoxOn, !setValidity[i] && se.scoreBoxError]}
+                onPress={() => setActive({ i, side: 'you' })}
+              >
+                <Text style={se.scoreText}>{set.you || '–'}</Text>
+              </Pressable>
+              <Text style={[se.setLabel, { fontFamily: f.bodyMed }]}>{t('set_no', { n: i + 1 })}</Text>
+              <Pressable
+                style={[se.scoreBox, active.i === i && active.side === 'opp' && se.scoreBoxOn, !setValidity[i] && se.scoreBoxError]}
+                onPress={() => setActive({ i, side: 'opp' })}
+              >
+                <Text style={se.scoreText}>{set.opp || '–'}</Text>
+              </Pressable>
+            </View>
+            {!setValidity[i] ? <Text style={se.setError}>{t('score_invalid_set')}</Text> : null}
           </View>
         ))}
         {sets.length < maxSets ? (
@@ -167,6 +233,8 @@ const se = StyleSheet.create({
     borderWidth: 1.5, borderColor: color.line, alignItems: 'center', justifyContent: 'center',
   },
   scoreBoxOn: { borderColor: color.court, backgroundColor: color.courtSoft },
+  scoreBoxError: { borderColor: color.loss },
+  setError: { fontSize: 11, color: color.loss, textAlign: 'center', marginTop: -space.xs, marginBottom: space.sm },
   scoreText: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 22, color: color.ink, writingDirection: 'ltr' },
   setLabel: { fontSize: 11.5, color: color.ink3, textTransform: 'uppercase' },
   addSet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: space.sm },

@@ -1,15 +1,53 @@
 /** Home — Stage 2: the live feed with all 8 card types on mock data. */
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Chip, ChipRow, TopBar } from '@/components/ui';
+import { TopBar, useFonts2 } from '@/components/ui';
 import { Feed } from '@/components/feed';
-import { color, shadow, space } from '@/theme/tokens';
+import { color, radius, shadow, space } from '@/theme/tokens';
 import { unreadCount, useNotificationsStore } from '@/store/notifications';
 
 const CHIP_KEYS = ['chip_all', 'chip_ladders', 'chip_clubs', 'chip_conn', 'chip_tours'] as const;
+
+/** Item 17 — the All/My ladders/My clubs/Connections/Tournaments filter,
+ *  previously its own full-width scrollable chip row, collapsed into a
+ *  compact dropdown. Selecting a filter here is still cosmetic-only, same
+ *  as the chip row it replaces — Feed never actually read `active` for
+ *  real filtering before this change either. */
+function HomeFilterDropdown({ active, onChange }: { active: string; onChange: (k: string) => void }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        style={s.anchor}
+        accessibilityRole="button"
+        accessibilityLabel={t(active)}
+      >
+        <Text style={[s.anchorText, { fontFamily: f.bodyMed }]} numberOfLines={1}>{t(active)}</Text>
+        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={14} color={color.ink2} />
+      </Pressable>
+      {open ? (
+        <View style={[s.menu, shadow.card]}>
+          {CHIP_KEYS.map((k, i) => (
+            <Pressable
+              key={k}
+              onPress={() => { onChange(k); setOpen(false); }}
+              style={[s.menuRow, i > 0 && s.menuDivider]}
+            >
+              <Text style={[s.menuText, { fontFamily: f.body }, k === active && s.menuTextOn]}>{t(k)}</Text>
+              {k === active ? <Feather name="check" size={16} color={color.court} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 export default function Home() {
   const { t } = useTranslation();
@@ -21,11 +59,9 @@ export default function Home() {
       <TopBar onAvatar={() => router.push('/account')} onMessages={() => router.push('/messages')} unread={unread} />
       <Feed
         header={
-          <ChipRow>
-            {CHIP_KEYS.map((k) => (
-              <Chip key={k} label={t(k)} active={active === k} onPress={() => setActive(k)} />
-            ))}
-          </ChipRow>
+          <View style={s.filterRow}>
+            <HomeFilterDropdown active={active} onChange={setActive} />
+          </View>
         }
       />
       <Pressable
@@ -47,4 +83,23 @@ const s = StyleSheet.create({
     width: 56, height: 56, borderRadius: 28, backgroundColor: color.court,
     alignItems: 'center', justifyContent: 'center',
   },
+  filterRow: { flexDirection: 'row', paddingHorizontal: space.md, paddingBottom: space.sm },
+  anchor: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 160,
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.chip, paddingVertical: 8, paddingHorizontal: 12,
+  },
+  anchorText: { fontSize: 13, color: color.ink },
+  menu: {
+    position: 'absolute', top: 42, start: 0, minWidth: 170, zIndex: 20,
+    backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.line,
+    overflow: 'hidden',
+  },
+  menuRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: 16, paddingVertical: 12, paddingHorizontal: space.md,
+  },
+  menuDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  menuText: { fontSize: 13.5, color: color.ink2 },
+  menuTextOn: { color: color.ink },
 });
