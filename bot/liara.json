@@ -1,6 +1,7 @@
 {
   "platform": "docker",
   "port": 3100,
+  "build": { "location": "germany" },
   "healthCheck": {
     "command": "CMD node -e \"require('http').get('http://localhost:3100/health', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\"",
     "interval": 30,

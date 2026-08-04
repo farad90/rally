@@ -58,6 +58,18 @@ RUN groupadd --system rally && useradd --system --gid rally rally
 
 COPY package*.json ./
 RUN npm ci --omit=dev
+# A real, previously-invisible bug found live on Liara: `prisma generate`
+# (deps stage, step 10) writes the actual generated Prisma Client code to
+# node_modules/.prisma/client — a SEPARATE directory from node_modules/
+# @prisma/client (the package itself, which just requires the generated
+# output at runtime). The fresh `npm ci --omit=dev` above reinstalls
+# @prisma/client but never regenerates it, so without this line the
+# container crash-loops on boot with "Cannot find module
+# '.prisma/client/default'" — confirmed via real container logs. Copying
+# the already-generated output from the deps stage (small — a few MB, not
+# the whole tree) avoids paying for a second full-project `prisma
+# generate` here.
+COPY --from=deps /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=deps /app/dist ./dist
 COPY --from=deps /app/prisma ./prisma
 COPY --from=deps /app/prisma.config.ts ./

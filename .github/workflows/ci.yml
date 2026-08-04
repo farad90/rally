@@ -202,15 +202,25 @@ jobs:
       # cycle finishing inside this job's timeout; the deploy's actual
       # success is verified by the smoke-test step below, not by this
       # command's own exit code.
+      # --build-location germany: a real, live-discovered fix, not a
+      # default — the first real deploy attempts on Liara's default (Iran)
+      # build location hit their ~20-minute build timeout repeatedly, with
+      # visible build-step logs accounting for only a few minutes of that;
+      # switching to Germany made the exact same build (same Dockerfiles,
+      # same layers) complete in well under a minute. Also declared in
+      # api/liara.json and bot/liara.json for parity with a manual
+      # `liara deploy` run from a contributor's own machine.
       - name: Deploy api
         working-directory: api
         run: |
           liara deploy --path . --app "${{ vars.LIARA_API_APP_NAME }}" \
+            --build-location germany \
             --api-token "${{ secrets.LIARA_API_TOKEN }}" --detach --no-app-logs
       - name: Deploy bot
         working-directory: bot
         run: |
           liara deploy --path . --app "${{ vars.LIARA_BOT_APP_NAME }}" \
+            --build-location germany \
             --api-token "${{ secrets.LIARA_API_TOKEN }}" --detach --no-app-logs
       # Roadmap V2 1.10's own acceptance criteria: confirm the deploy
       # actually took, not just that `liara deploy` returned 0 (a detached
