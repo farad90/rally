@@ -4,10 +4,18 @@ import {
   IsOptional,
   IsString,
   Length,
-  MinLength,
+  Matches,
   ValidateIf,
 } from 'class-validator';
 import { AuthMethodType } from '@prisma/client';
+
+// Mirrors src/components/ui.tsx's PASSWORD_RULES (frontend) exactly — kept
+// as one shared pattern here since ResetPasswordDto needs the identical
+// rule (item 8: length>=8, upper, lower, digit, special char).
+export const PASSWORD_REGEX =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+export const PASSWORD_ERROR_MESSAGE =
+  'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a special character';
 
 /**
  * POST /auth/signup — one DTO for all three symmetric methods (Telegram
@@ -42,7 +50,7 @@ export class SignupDto {
   name?: string;
 
   @ValidateIf((o: SignupDto) => o.method !== 'telegram')
-  @MinLength(6)
+  @Matches(PASSWORD_REGEX, { message: PASSWORD_ERROR_MESSAGE })
   password?: string;
 
   @ValidateIf((o: SignupDto) => o.method !== 'telegram')

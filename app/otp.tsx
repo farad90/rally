@@ -2,13 +2,14 @@
  * OTP verification — TOP-LEVEL route for the same reason as identifier.tsx
  * (shared by signup and Settings → Account → Link). `mode` decides what
  * happens on verify:
- *  - signup: no /auth/signup call yet (needs name+password, not collected
- *            here) — just carries {method, identifier, code} forward into
- *            profile-setup/terms, which make the real call. A bad/expired
- *            code only surfaces there, since there's no separate "verify
- *            code" endpoint — this matches what AUTH-DONE.md already
- *            anticipated ("this screen never should have validated the
- *            code client-side even in a real build").
+ *  - signup: calls POST /auth/otp/verify (item 11) — a real, non-consuming
+ *            correctness+expiry check, right here on the entry screen, so
+ *            a wrong/expired code is never blamed on the user several
+ *            steps later. The code then carries forward into profile-
+ *            setup/terms, which make the real, consuming /auth/signup
+ *            call — verifyAndExtend already gave it a 30-minute grace
+ *            window (OtpService), so filling in name/password/terms can
+ *            never make it "expire out from under them".
  *  - link:   calls linkAuthMethod() and returns to Settings → Account.
  * Login no longer routes here — it's password-first now (/login-password),
  * OTP being reserved for signup verification and password recovery.
@@ -40,6 +41,7 @@ export default function Otp() {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const requestOtp = useAuthStore((s) => s.requestOtp);
+  const verifyOtpCode = useAuthStore((s) => s.verifyOtpCode);
   const linkAuthMethod = useAuthStore((s) => s.linkAuthMethod);
 
   useEffect(() => {
@@ -56,6 +58,10 @@ export default function Otp() {
     setError(undefined);
     try {
       if (mode === 'signup') {
+        // Item 11 — check correctness+expiry right here, not deferred to
+        // the final signup call several steps later (name/password/terms).
+        // A real failure (wrong/expired code) surfaces on THIS screen now.
+        await verifyOtpCode(method, identifier, code);
         router.push({ pathname: '/profile-setup', params: { method, identifier, code } });
       } else {
         await linkAuthMethod(method, identifier, code);

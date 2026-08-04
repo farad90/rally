@@ -65,7 +65,7 @@ describe('Feature flags (e2e)', () => {
     const code = await requestOtpAndCapture(email);
     const res = await request(server())
       .post('/auth/signup')
-      .send({ method: 'email', email, name, password: 'secret123', code })
+      .send({ method: 'email', email, name, password: 'Secret123!', code })
       .expect(201);
     return { userId: res.body.user.id, token: res.body.tokens.accessToken };
   }

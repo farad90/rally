@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OtpService } from './otp.service';
 import { SessionService, TokenPair } from './session.service';
 import { TelegramAuthService } from './telegram-auth.service';
+import { EmailProvider } from './email.provider';
 import {
   getCalendarForLocale,
   initialsFor,
@@ -56,7 +57,24 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly sessions: SessionService,
     private readonly telegram: TelegramAuthService,
+    private readonly email: EmailProvider,
   ) {}
+
+  /**
+   * Item 12 — a real welcome email, sent right after a real email-method
+   * signup completes. Best-effort and fire-and-forget, same convention as
+   * every other vendor send in this codebase (OtpService.request): a
+   * misconfigured/down SMTP provider must never fail the signup itself,
+   * the account is already created by the time this runs.
+   */
+  private sendWelcomeEmail(toEmail: string, name: string): void {
+    const subject = 'Welcome to Rally!';
+    const body = `Hi ${name},\n\nWelcome to Rally — your global home for racket sports. Your account is ready: join a community, find your first opponent, and climb the ladder.\n\nSee you on the court,\nThe Rally team`;
+    this.email.send(toEmail, subject, body).catch(() => {
+      // Best-effort — a failed welcome email must never surface as a
+      // signup error; EmailProvider already logs its own failures.
+    });
+  }
 
   private checkLoginRateLimit(key: string): void {
     const entry = this.loginAttempts.get(key);
@@ -128,9 +146,30 @@ export class AuthService {
   async requestOtp(
     method: 'email' | 'mobile',
     identifier: string,
+    requireExistingAccount?: boolean,
   ): Promise<{ devCode?: string }> {
+    if (requireExistingAccount) {
+      const authMethod = await this.prisma.authMethod.findUnique({
+        where: { type_identifier: { type: method, identifier } },
+      });
+      if (!authMethod)
+        throw new NotFoundException(
+          'No account found for this identifier — sign up first',
+        );
+    }
     const devCode = await this.otp.request(method, identifier);
     return { devCode };
+  }
+
+  /** Item 11 — the real early-verification check the OTP-entry screen
+   *  calls, distinct from the consuming check signup/link/reset-password
+   *  still do on their own final submit. See OtpService.verifyAndExtend. */
+  async verifyOtp(
+    method: 'email' | 'mobile',
+    identifier: string,
+    code: string,
+  ): Promise<void> {
+    await this.otp.verifyAndExtend(method, identifier, code);
   }
 
   async signup(dto: SignupDto): Promise<AuthResult> {
@@ -198,6 +237,7 @@ export class AuthService {
         },
         include: { authMethods: true },
       });
+      this.sendWelcomeEmail(dto.email, dto.name);
       return this.buildResult(user);
     }
 

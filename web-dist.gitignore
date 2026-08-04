@@ -1,0 +1,14 @@
+# The project root's own .gitignore excludes `node_modules/` — a rule
+# that (correctly, for git) matches any directory named `node_modules`
+# anywhere in the tree. Real bug found live: Liara's CLI also respects
+# .gitignore when building its upload archive, and Expo's web export
+# mirrors each font/icon package's own node_modules path under
+# `assets/node_modules/...` (e.g. assets/node_modules/@expo-google-fonts/…)
+# for asset-URL purposes — a real, needed part of the deployed site, not
+# actual node_modules. Without this override, every font and vector-icon
+# file silently 404s in production. Copied into dist-web/.gitignore by
+# `npm run build:pwa` (package.json) — closer to the deploy root than the
+# project's own .gitignore, so it takes precedence for this subtree.
+!assets/
+!assets/node_modules/
+!assets/node_modules/**

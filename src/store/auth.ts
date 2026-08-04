@@ -19,6 +19,7 @@ import {
 } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { isTelegramWebApp } from '@/telegram/webapp';
+import { identifyUser, resetAnalyticsIdentity } from '@/lib/analytics';
 import type {
   AuthMethodType, AuthResult, CalendarSystem, ChallengePolicy,
   NotificationCategory, OtpRequestResult, SessionUserDto, SportId, Visibility,
@@ -33,13 +34,15 @@ export type SessionStatus = 'guest' | 'authenticating' | 'authed';
 interface AuthState {
   status: SessionStatus;
   user: SessionUser | null;
-  hasSeenLanguageScreen: boolean;
   hydrated: boolean;
 
-  markLanguageScreenSeen: () => void;
   beginAuthenticating: () => void;
 
-  requestOtp: (method: 'email' | 'mobile', identifier: string) => Promise<OtpRequestResult>;
+  requestOtp: (method: 'email' | 'mobile', identifier: string, requireExistingAccount?: boolean) => Promise<OtpRequestResult>;
+  /** Item 11 — real, early correctness+expiry check called from the OTP-
+   *  entry screen itself (does not consume the code — the flow's real
+   *  consuming step, e.g. signupEmail/resetPassword, still does that). */
+  verifyOtpCode: (method: 'email' | 'mobile', identifier: string, code: string) => Promise<void>;
   signupEmail: (email: string, name: string, password: string, code: string) => Promise<void>;
   signupMobile: (mobile: string, name: string, password: string, code: string) => Promise<void>;
   /** The everyday login path for email/mobile — no OTP involved. */
@@ -102,6 +105,7 @@ async function applySession(set: (partial: Partial<AuthState>) => void, result: 
   await setTokens(result.tokens);
   set({ status: 'authed', user: result.user });
   setCalendarSystem(result.user.calendarSystem);
+  identifyUser(result.user.id);
   // app/_layout.tsx's own effect re-resolves the active screen whenever the
   // active Stack.Protected group changes — no explicit navigation needed here.
 }
@@ -137,14 +141,18 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       status: 'guest',
       user: null,
-      hasSeenLanguageScreen: false,
       hydrated: false,
 
-      markLanguageScreenSeen: () => set({ hasSeenLanguageScreen: true }),
       beginAuthenticating: () => set({ status: 'authenticating' }),
 
-      requestOtp: async (method, identifier) => {
-        return apiFetch<OtpRequestResult>('/auth/otp/request', { method: 'POST', body: { method, identifier }, auth: false });
+      requestOtp: async (method, identifier, requireExistingAccount) => {
+        return apiFetch<OtpRequestResult>('/auth/otp/request', {
+          method: 'POST', body: { method, identifier, requireExistingAccount }, auth: false,
+        });
+      },
+
+      verifyOtpCode: async (method, identifier, code) => {
+        await apiFetch<void>('/auth/otp/verify', { method: 'POST', body: { method, identifier, code }, auth: false });
       },
 
       signupEmail: async (email, name, password, code) => {
@@ -216,6 +224,7 @@ export const useAuthStore = create<AuthState>()(
         }
         await clearTokens();
         set({ status: 'guest', user: null });
+        resetAnalyticsIdentity();
       },
 
       resetPassword: async (identifier, code, newPassword) => {
@@ -229,6 +238,7 @@ export const useAuthStore = create<AuthState>()(
         await apiFetch<void>('/account/deactivate', { method: 'POST' });
         await clearTokens();
         set({ status: 'guest', user: null });
+        resetAnalyticsIdentity();
       },
 
       submitDeletionFeedback: async (feedback) => {
@@ -319,7 +329,7 @@ export const useAuthStore = create<AuthState>()(
       version: 3, // Stage 8.6 — bump to discard any lingering mock-Telegram session
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({
-        status: s.status, user: s.user, hasSeenLanguageScreen: s.hasSeenLanguageScreen,
+        status: s.status, user: s.user,
       }),
     }
   )
@@ -381,6 +391,7 @@ async function bootstrapSession() {
     const user = await apiFetch<SessionUserDto>('/me', { toastOnNetworkError: false });
     useAuthStore.setState({ status: 'authed', user, hydrated: true });
     setCalendarSystem(user.calendarSystem);
+    identifyUser(user.id);
     i18n.changeLanguage(user.locale);
     applyLocaleDirection((user.locale in LOCALES ? user.locale : 'en') as LocaleId);
   } catch {

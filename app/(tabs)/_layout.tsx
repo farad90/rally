@@ -7,11 +7,12 @@ import { Tabs } from 'expo-router';
 import { View, StyleSheet } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { color, fontsFor, type } from '@/theme/tokens';
-import { currentLocale } from '@/i18n';
+import { color } from '@/theme/tokens';
 import { unreadCount, useNotificationsStore } from '@/store/notifications';
 import { connectRealtime, disconnectRealtime } from '@/lib/realtime';
 import { registerForPushNotificationsAsync } from '@/lib/push';
+import { useAuthStore } from '@/store/auth';
+import { Avatar } from '@/components/ui';
 
 function TabIcon({ name, focused }: { name: keyof typeof Feather.glyphMap; focused: boolean }) {
   return (
@@ -22,9 +23,30 @@ function TabIcon({ name, focused }: { name: keyof typeof Feather.glyphMap; focus
   );
 }
 
+/** "Me" tab icon — the user's own avatar (photo, or initials fallback)
+ *  instead of a generic person glyph, ringed when the tab is active. */
+function MeTabIcon({ focused }: { focused: boolean }) {
+  const user = useAuthStore((s) => s.user);
+  return (
+    <View style={s.iconWrap}>
+      <View style={[s.ballDot, { opacity: focused ? 1 : 0 }]} />
+      {user ? (
+        <Avatar
+          initials={user.initials}
+          tone={user.tone}
+          photoUrl={user.avatarUrl}
+          size={22}
+          ring={focused ? 'court' : undefined}
+        />
+      ) : (
+        <Feather name="user" size={22} color={focused ? color.ink : color.ink3} />
+      )}
+    </View>
+  );
+}
+
 export default function TabsLayout() {
   const { t, i18n } = useTranslation();
-  const f = fontsFor(currentLocale().script);
   const fetchNotifications = useNotificationsStore((s) => s.fetchNotifications);
   const unread = useNotificationsStore((s) => unreadCount(s.items));
 
@@ -60,7 +82,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: color.ink,
         tabBarInactiveTintColor: color.ink3,
         tabBarStyle: s.bar,
-        tabBarLabelStyle: { fontFamily: f.bodyMed, fontSize: type.tab },
+        tabBarShowLabel: false,
       }}
     >
       <Tabs.Screen name="index" options={{
@@ -83,7 +105,7 @@ export default function TabsLayout() {
       }} />
       <Tabs.Screen name="me" options={{
         title: t('tab_me'),
-        tabBarIcon: ({ focused }) => <TabIcon name="user" focused={focused} />,
+        tabBarIcon: ({ focused }) => <MeTabIcon focused={focused} />,
       }} />
     </Tabs>
   );

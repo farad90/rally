@@ -12,7 +12,7 @@
  * back in.
  */
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Card, Chip, RoleChip, useFonts2 } from '@/components/ui';
@@ -286,7 +286,9 @@ const st = StyleSheet.create({
     backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
     borderRadius: radius.card, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md,
   },
-  searchInput: { flex: 1, fontSize: 14, padding: 0 },
+  // Web-only bump to 16px avoids the mobile-browser auto-zoom-on-focus
+  // quirk (native keeps the smaller 14 design size) — see ui.tsx's `field`.
+  searchInput: { flex: 1, fontSize: Platform.OS === 'web' ? 16 : 14, padding: 0 },
 
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.md,

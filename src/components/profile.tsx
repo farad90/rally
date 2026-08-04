@@ -11,6 +11,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
 import { Feather, FontAwesome } from '@expo/vector-icons';
 import { Avatar, Btn, Card, Chip, SegmentedControl, TextField, useFonts2 } from '@/components/ui';
 import { NumberRow, MultiSelectRow, ToggleRow } from '@/components/competition-forms';
@@ -117,13 +118,20 @@ function SocialButtons({ links }: { links: SocialLinks }) {
 /* Hero                                                                 */
 /* ------------------------------------------------------------------ */
 function ProfileHero() {
+  const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const sports: SportLevel[] = user?.sports ?? [];
 
   return (
     <Card>
       <Cover photoUrl={user?.coverPhotoUrl} />
+      <View style={st.settingsRow}>
+        <Pressable onPress={() => router.push('/settings')} hitSlop={8}>
+          <Text style={[st.settingsLink, { fontFamily: f.bodyMed }]}>{t('settings_title')}</Text>
+        </Pressable>
+      </View>
       <View style={st.identity}>
         <View style={st.avatarFrame}>
           <Avatar initials={user?.initials ?? '?'} tone={user?.tone ?? 'a1'} size={84} photoUrl={user?.avatarUrl} />
@@ -383,6 +391,8 @@ export function ProfileScreen() {
 
 /* ------------------------------------------------------------------ */
 const st = StyleSheet.create({
+  settingsRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space.md, paddingTop: space.sm },
+  settingsLink: { fontSize: 13, color: color.court },
   cover: {
     height: 130, backgroundColor: color.court, overflow: 'hidden',
     borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card,

@@ -12,6 +12,7 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Avatar, Btn, Card, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
+import { ImageCropModal } from '@/components/ImageCropModal';
 import { AuthMethodType, useAuthStore } from '@/store/auth';
 import { ApiError } from '@/api/errors';
 import { pickImage } from '@/lib/imagePicker';
@@ -37,6 +38,8 @@ export default function SettingsAccount() {
   const [name, setName] = useState(user?.name ?? '');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
+  const [cropTarget, setCropTarget] = useState<'avatar' | 'cover' | null>(null);
+  const [cropSourceUri, setCropSourceUri] = useState<string | null>(null);
   const [instagramHandle, setInstagramHandle] = useState(user?.instagramHandle ?? '');
   const [whatsappNumber, setWhatsappNumber] = useState(user?.whatsappNumber ?? '');
   const [telegramUsername, setTelegramUsername] = useState(user?.telegramUsername ?? '');
@@ -70,14 +73,8 @@ export default function SettingsAccount() {
       if (picked.error !== 'cancelled') Alert.alert(t('upload_error_title'), pickErrorMessage(picked.error));
       return;
     }
-    setAvatarBusy(true);
-    try {
-      await uploadAvatar(picked.image.uri, picked.image.mimeType, picked.image.fileName);
-    } catch (err) {
-      Alert.alert(t('upload_error_title'), err instanceof ApiError ? err.message : t('upload_generic_error'));
-    } finally {
-      setAvatarBusy(false);
-    }
+    setCropTarget('avatar');
+    setCropSourceUri(picked.image.uri);
   };
 
   const onChangeCover = async () => {
@@ -86,13 +83,29 @@ export default function SettingsAccount() {
       if (picked.error !== 'cancelled') Alert.alert(t('upload_error_title'), pickErrorMessage(picked.error));
       return;
     }
-    setCoverBusy(true);
+    setCropTarget('cover');
+    setCropSourceUri(picked.image.uri);
+  };
+
+  const onCropCancel = () => {
+    setCropTarget(null);
+    setCropSourceUri(null);
+  };
+
+  const onCropConfirm = async (croppedUri: string) => {
+    const target = cropTarget;
+    setCropTarget(null);
+    setCropSourceUri(null);
+    if (!target) return;
+    const setBusy = target === 'avatar' ? setAvatarBusy : setCoverBusy;
+    const upload = target === 'avatar' ? uploadAvatar : uploadCoverPhoto;
+    setBusy(true);
     try {
-      await uploadCoverPhoto(picked.image.uri, picked.image.mimeType, picked.image.fileName);
+      await upload(croppedUri, 'image/jpeg', `${target}-${Date.now()}.jpg`);
     } catch (err) {
       Alert.alert(t('upload_error_title'), err instanceof ApiError ? err.message : t('upload_generic_error'));
     } finally {
-      setCoverBusy(false);
+      setBusy(false);
     }
   };
 
@@ -176,6 +189,14 @@ export default function SettingsAccount() {
           <Btn label={socialBusy ? '…' : t('confirm_dialog_confirm')} kind="court" onPress={socialBusy ? undefined : onSaveSocialLinks} />
         </View>
       </Card>
+
+      <ImageCropModal
+        visible={cropTarget !== null}
+        uri={cropSourceUri}
+        shape={cropTarget === 'cover' ? 'cover' : 'square'}
+        onCancel={onCropCancel}
+        onConfirm={onCropConfirm}
+      />
     </Screen>
   );
 }

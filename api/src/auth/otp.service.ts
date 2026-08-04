@@ -7,6 +7,13 @@ import { EmailProvider } from './email.provider';
 
 const CODE_TTL_MINUTES = 10;
 const CODE_LENGTH = 6;
+// Item 11 — once a code has been checked (correct + not expired) on the
+// OTP-entry screen itself, the rest of a multi-step flow (profile-setup,
+// terms, or forgot-password's new-password step) must never fail just
+// because the user took their time filling those in. Extending the
+// window here, without consuming the code, gives that grace period while
+// still leaving the code single-use at the real consuming step (verify()).
+const VERIFIED_GRACE_MINUTES = 30;
 
 /**
  * Backs the shared identifier→otp flow (app/identifier.tsx, app/otp.tsx)
@@ -67,11 +74,11 @@ export class OtpService {
   }
 
   /** @throws UnauthorizedException if the code is wrong, expired, or already used. */
-  async verify(
+  private async findValidCandidate(
     method: AuthMethodType,
     identifier: string,
     code: string,
-  ): Promise<void> {
+  ) {
     const candidate = await this.prisma.otpCode.findFirst({
       where: {
         method,
@@ -88,10 +95,49 @@ export class OtpService {
 
     const matches = await bcrypt.compare(code, candidate.codeHash);
     if (!matches) throw new UnauthorizedException('Incorrect code');
+    return candidate;
+  }
 
+  /** @throws UnauthorizedException if the code is wrong, expired, or already used. */
+  async verify(
+    method: AuthMethodType,
+    identifier: string,
+    code: string,
+  ): Promise<void> {
+    const candidate = await this.findValidCandidate(method, identifier, code);
     await this.prisma.otpCode.update({
       where: { id: candidate.id },
       data: { consumedAt: new Date() },
     });
+  }
+
+  /**
+   * Item 11 — the real check backing the new early POST /auth/otp/verify
+   * endpoint, called from the OTP-entry screen itself. Same correctness
+   * check as verify() (wrong/expired/already-used code all still throw
+   * the identical UnauthorizedException), but deliberately does NOT
+   * consume the code — the flow's real consuming step (signup / link /
+   * reset-password, all still calling verify() above) still needs it.
+   * Instead, extends the expiry so that later step can't fail from time
+   * elapsed while the user was filling in the rest of the form.
+   *
+   * @throws UnauthorizedException if the code is wrong, expired, or already used.
+   */
+  async verifyAndExtend(
+    method: AuthMethodType,
+    identifier: string,
+    code: string,
+  ): Promise<void> {
+    const candidate = await this.findValidCandidate(method, identifier, code);
+    const extendedExpiry = new Date(Date.now() + VERIFIED_GRACE_MINUTES * 60_000);
+    // Never SHORTEN a window — only extend it (a code checked right at
+    // the tail end of its original 10-minute life should still gain the
+    // full grace period, not have it clamped down by mistake).
+    if (extendedExpiry > candidate.expiresAt) {
+      await this.prisma.otpCode.update({
+        where: { id: candidate.id },
+        data: { expiresAt: extendedExpiry },
+      });
+    }
   }
 }

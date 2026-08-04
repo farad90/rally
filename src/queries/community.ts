@@ -12,7 +12,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
-import { Community, Membership } from '@/api/types';
+import { Community, CommunityVisibility, JoinPolicy, Membership, SportId } from '@/api/types';
 
 export function useCommunityQuery(id: string | undefined) {
   return useQuery({
@@ -62,6 +62,25 @@ export function useJoinCommunityMutation(id: string | undefined) {
     mutationFn: () => apiFetch<Membership>(`/communities/${id}/join`, { method: 'POST' }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['community', id, 'members'] });
+    },
+  });
+}
+
+export interface CreateCommunityInput {
+  name: string;
+  sports: SportId[];
+  visibility?: CommunityVisibility;
+  joinPolicy?: JoinPolicy;
+}
+
+export function useCreateCommunityMutation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateCommunityInput) =>
+      apiFetch<Community>('/communities', { method: 'POST', body: input }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['communities', 'managed'] });
+      void client.invalidateQueries({ queryKey: ['communities', 'search'] });
     },
   });
 }

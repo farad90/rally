@@ -9,10 +9,23 @@
       "autoPort": true
     },
     {
+      "name": "rally-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "api", "run", "start:prod"],
+      "port": 3000,
+      "autoPort": true
+    },
+    {
       "name": "rally-admin",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "admin", "run", "dev"],
       "port": 5173
+    },
+    {
+      "name": "rally-web-static",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["serve", "dist-web", "-l", "4173"],
+      "port": 4173
     }
   ]
 }

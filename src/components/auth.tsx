@@ -8,18 +8,17 @@
  * per domain).
  */
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Btn } from '@/components/ui';
-import { color, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 
 /** Wordmark, identical to TopBar's, for full-screen pre-auth chrome. */
 export function AuthWordmark() {
   return (
     <View style={s.wordmarkRow}>
-      <Text style={s.wordmark}>Rally</Text>
-      <View style={s.ballDot} />
+      <Image source={require('../../assets/images/wordmark.png')} style={s.wordmarkImg} resizeMode="contain" />
     </View>
   );
 }
@@ -64,11 +63,7 @@ export function AuthMethodButtons({ mode }: { mode: 'signup' | 'login' }) {
 }
 
 const s = StyleSheet.create({
-  wordmarkRow: { flexDirection: 'row', alignItems: 'flex-end', alignSelf: 'center', marginBottom: space.xl },
-  wordmark: { fontFamily: 'Archivo_800ExtraBold', fontSize: 26, color: color.ink, letterSpacing: -0.5 },
-  ballDot: {
-    width: 11, height: 11, borderRadius: 5.5, backgroundColor: color.ball,
-    borderWidth: 2, borderColor: color.ink, marginStart: 4, marginBottom: 5,
-  },
+  wordmarkRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', marginBottom: space.xl },
+  wordmarkImg: { width: 152, height: 85 },
   methods: { gap: space.md },
 });

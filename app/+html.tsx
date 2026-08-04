@@ -44,6 +44,22 @@ html, body { background-color: #DCDDD7; }
 }
 `;
 
+// PWA install/icon metadata + a runtime-registered service worker
+// (public/sw.js — a hand-written, dependency-free cache, see its own doc
+// comment). Registered via a plain inline script rather than a React
+// effect: this file renders the actual HTML document shell (not a normal
+// screen), so there's no client-side mount lifecycle to hook into here —
+// the same reason the Telegram SDK above is a plain <script> tag, not an
+// import. Guarded by `'serviceWorker' in navigator` so this is a silent
+// no-op on any environment without SW support (native, old browsers).
+const swRegisterScript = `
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+`;
+
 export default function Root({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -51,9 +67,17 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta name="theme-color" content="#0E5F4B" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="Rally" />
+        <link rel="manifest" href="/manifest.json" />
+        <link rel="icon" href="/favicon.png" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: responsiveStyle }} />
         <script src="https://telegram.org/js/telegram-web-app.js" />
+        <script dangerouslySetInnerHTML={{ __html: swRegisterScript }} />
       </head>
       <body>{children}</body>
     </html>

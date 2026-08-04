@@ -32,6 +32,7 @@ import { getInitData, initTelegramWebApp, isTelegramWebApp } from '@/telegram/we
 import { TourProvider } from '@/components/tour/TourProvider';
 import { queryClient } from '@/lib/queryClient';
 import { initSentry, Sentry } from '@/lib/sentry';
+import { initAnalytics } from '@/lib/analytics';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -39,6 +40,9 @@ SplashScreen.preventAutoHideAsync();
 // render (a genuine no-op when EXPO_PUBLIC_SENTRY_DSN is unset — see
 // src/lib/sentry.ts).
 initSentry();
+// Roadmap V2 C4 (Phase 0 decision 0.6) — same module-load timing, same
+// no-op-when-unconfigured convention (see src/lib/analytics.ts).
+initAnalytics();
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -48,7 +52,6 @@ function RootLayout() {
     Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_700Bold, Vazirmatn_800ExtraBold,
   });
   const hydrated = useAuthStore((s) => s.hydrated);
-  const hasSeenLanguageScreen = useAuthStore((s) => s.hasSeenLanguageScreen);
   const status = useAuthStore((s) => s.status);
   const onboarded = useAuthStore((s) => s.user?.onboarded ?? false);
   const loginWithTelegramWebApp = useAuthStore((s) => s.loginWithTelegramWebApp);
@@ -80,11 +83,10 @@ function RootLayout() {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
-  const showLanguageGate = !hasSeenLanguageScreen;
-  const showAuth = !showLanguageGate && status !== 'authed';
-  const showOnboarding = !showLanguageGate && status === 'authed' && !onboarded;
-  const showApp = !showLanguageGate && status === 'authed' && onboarded;
-  const activeGroup = showLanguageGate ? 'lang' : showAuth ? 'auth' : showOnboarding ? 'onboarding' : 'app';
+  const showAuth = status !== 'authed';
+  const showOnboarding = status === 'authed' && !onboarded;
+  const showApp = status === 'authed' && onboarded;
+  const activeGroup = showAuth ? 'auth' : showOnboarding ? 'onboarding' : 'app';
 
   // Stage 8 Phase C — tracks which activeGroup this effect has already
   // resolved the bare-"/" ambiguity for. Without it, the effect (which
@@ -105,7 +107,7 @@ function RootLayout() {
     // renders, so hasSeenLanguageScreen/status can't be relied on to stay
     // fresh). It's declared unconditionally below, same as identifier/otp
     // — this guard-transition redirect has no business ever firing there.
-    if (!ready || activeGroup === 'lang' || pathname?.startsWith('/card-render') || pathname?.startsWith('/charter-render')) return;
+    if (!ready || pathname?.startsWith('/card-render') || pathname?.startsWith('/charter-render')) return;
 
     const alreadyResolved = lastResolvedGroup.current === activeGroup;
     // Stage 8 Phase C — identifier/otp/telegram-connect are ALSO declared
@@ -185,10 +187,6 @@ function RootLayout() {
       <TourProvider>
       <ToastHost />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={showLanguageGate}>
-          <Stack.Screen name="lang-confirm" />
-        </Stack.Protected>
-
         {/* Shared across signup/login (pre-auth) AND Settings -> Account ->
             Link (post-auth) — always mounted, never gated by session state.
             See app/identifier.tsx's header comment for why these can't
@@ -240,6 +238,7 @@ function RootLayout() {
           <Stack.Screen name="coach/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="profile/[userId]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="community/[id]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="create" options={{ presentation: 'modal' }} />
           <Stack.Screen name="create-event" options={{ presentation: 'modal' }} />
           <Stack.Screen name="create-poll" options={{ presentation: 'modal' }} />

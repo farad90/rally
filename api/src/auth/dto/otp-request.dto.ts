@@ -1,4 +1,4 @@
-import { IsIn, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 
 /**
  * POST /auth/otp/request — not in AUTH-DONE.md's literal table (the mock
@@ -14,4 +14,14 @@ export class OtpRequestDto {
 
   @IsString()
   identifier!: string;
+
+  // Item 13 — forgot-password sets this so an unregistered identifier
+  // gets a real, immediate 404 (with a "sign up instead" CTA) rather than
+  // silently sending an OTP for an account that doesn't exist. Signup and
+  // Settings -> Account -> Link both omit it — those identifiers are
+  // expected to be new (assertIdentifierFree already guards signup/link
+  // at their own consuming step).
+  @IsOptional()
+  @IsBoolean()
+  requireExistingAccount?: boolean;
 }

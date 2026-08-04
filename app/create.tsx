@@ -28,6 +28,7 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 const OPTIONS = [
   { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const },
   { key: 'competition', icon: 'award' as const, mode: 'competition' as const },
+  { key: 'community', icon: 'users' as const, mode: 'community' as const },
   { key: 'event', icon: 'calendar' as const, mode: 'event' as const },
   { key: 'poll', icon: 'bar-chart-2' as const, mode: 'poll' as const },
   { key: 'announcement', icon: 'volume-2' as const, mode: 'announcement' as const },
@@ -46,6 +47,8 @@ export default function CreateMenu() {
       router.push('/partner-request');
     } else if (opt.mode === 'competition') {
       router.push('/competition/new');
+    } else if (opt.mode === 'community') {
+      router.push('/community/new');
     } else if (opt.mode === 'report') {
       router.push({ pathname: '/challenge/pick-opponent', params: { mode: opt.mode } });
     } else if (opt.mode === 'event') {

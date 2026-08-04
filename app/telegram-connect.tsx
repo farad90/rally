@@ -15,7 +15,7 @@
  * Mini App auto-login uses.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { FontAwesome } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,6 +23,14 @@ import { Btn, Screen, StepHeader, useFonts2 } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
 import { getInitData, isTelegramWebApp } from '@/telegram/webapp';
 import { color, radius, space } from '@/theme/tokens';
+
+// Public (not secret) — the bot's own @username, used to deep-link out to
+// the real Telegram app/client from outside the Mini App webview (item 4).
+// Falls back to the real production bot's username so this works even if
+// EXPO_PUBLIC_TELEGRAM_BOT_USERNAME isn't set in a given build's env — the
+// env var still overrides it for any other environment (staging, a second
+// bot, etc.).
+const BOT_USERNAME = process.env.EXPO_PUBLIC_TELEGRAM_BOT_USERNAME || 'My-rally-app-bot';
 
 type Mode = 'signup' | 'login' | 'link';
 type ConnectStatus = 'connecting' | 'error';
@@ -82,7 +90,16 @@ export default function TelegramConnect() {
             )}
           </>
         ) : (
-          <Text style={[s.text, { fontFamily: f.body }]}>{t('telegram_outside_body')}</Text>
+          <>
+            <Text style={[s.text, { fontFamily: f.body }]}>{t('telegram_outside_body')}</Text>
+            {BOT_USERNAME ? (
+              <Btn
+                label={t('telegram_open_app_btn')}
+                kind="court"
+                onPress={() => Linking.openURL(`https://t.me/${BOT_USERNAME}`).catch(() => {})}
+              />
+            ) : null}
+          </>
         )}
       </View>
     </Screen>

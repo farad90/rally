@@ -5,8 +5,9 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Animated, Dimensions, Easing, Image, Modal, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
+  Alert, Animated, Dimensions, Easing, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
 } from 'react-native';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
@@ -38,10 +39,30 @@ export function initialsFromName(name: string): string {
 }
 
 /* ---------- Screen shell ---------- */
-export function Screen({ children, scroll = true }: { children: React.ReactNode; scroll?: boolean }) {
+export function Screen({ children, scroll = true, onScroll, scrollEventThrottle }: {
+  children: React.ReactNode; scroll?: boolean;
+  // Item 10 — passthrough so a screen needing to detect "scrolled to the
+  // bottom" (e.g. the signup Terms screen's scroll-gate) can hook into
+  // THIS ScrollView directly, instead of nesting a second one inside a
+  // plain View — on web, a nested ScrollView doesn't reliably get a
+  // bounded height from a `flex: 1` View alone (no definite height
+  // chain up to `html`/`body`), so it silently renders as an
+  // ever-growing block and the whole page scrolls instead of firing
+  // this ScrollView's own onScroll. Reusing the one ScrollView `Screen`
+  // already renders (proven working everywhere else in the app) sidesteps
+  // that entirely.
+  onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  scrollEventThrottle?: number;
+}) {
   const body = <View style={styles.screenPad}>{children}</View>;
   return scroll ? (
-    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space.xl }} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={{ paddingBottom: space.xl }}
+      showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
+      scrollEventThrottle={scrollEventThrottle}
+    >
       {body}
     </ScrollView>
   ) : (
@@ -73,11 +94,8 @@ export function TopBar({ onAvatar, onMessages, unread = false }: {
         <Avatar initials={user?.initials ?? 'ME'} tone={user?.tone ?? 'a1'} photoUrl={user?.avatarUrl} size={32} />
       </Pressable>
       <View style={styles.wordmarkWrap}>
-        {/* Brand wordmark: always Latin Archivo, never localized */}
-        <View style={styles.wordmarkRow}>
-          <Text style={styles.wordmark}>Rally</Text>
-          <View style={styles.ballDot} />
-        </View>
+        {/* Brand wordmark image — never localized */}
+        <Image source={require('../../assets/images/wordmark.png')} style={styles.wordmarkImg} resizeMode="contain" />
       </View>
       <Pressable
         style={[styles.iconBtn, shadow.card]}
@@ -137,12 +155,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: space.sm + 2,
     paddingHorizontal: space.lg, paddingBottom: space.sm, backgroundColor: color.paper,
   },
-  wordmarkRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  wordmark: { fontFamily: 'Archivo_800ExtraBold', fontSize: 21, color: color.ink, letterSpacing: -0.4 },
-  ballDot: {
-    width: 9, height: 9, borderRadius: 5, backgroundColor: color.ball,
-    borderWidth: 2, borderColor: color.ink, marginStart: 3, marginBottom: 4,
-  },
+  wordmarkImg: { width: 106, height: 59 },
   wordmarkWrap: { flex: 1, alignItems: 'center' },
   avatarBtn: {
     width: 38, height: 38, borderRadius: 19, backgroundColor: color.card,
@@ -541,6 +554,45 @@ export function TextField({ label, value, onChangeText, placeholder, error, secu
   );
 }
 
+/** Password complexity rules — kept in one place so every screen that
+ *  collects a new password (signup, forgot-password) checks the identical
+ *  set the backend enforces (api/src/auth/dto's shared PASSWORD_REGEX). */
+export const PASSWORD_RULES: { key: string; test: (pw: string) => boolean }[] = [
+  { key: 'password_req_length', test: (pw) => pw.length >= 8 },
+  { key: 'password_req_uppercase', test: (pw) => /[A-Z]/.test(pw) },
+  { key: 'password_req_lowercase', test: (pw) => /[a-z]/.test(pw) },
+  { key: 'password_req_number', test: (pw) => /\d/.test(pw) },
+  { key: 'password_req_special', test: (pw) => /[^A-Za-z0-9]/.test(pw) },
+];
+
+export function isPasswordValid(pw: string): boolean {
+  return PASSWORD_RULES.every((r) => r.test(pw));
+}
+
+/** Live-ticking checklist shown below a new-password field — each rule
+ *  turns green with a check the instant it's satisfied, stays red (a
+ *  cross) otherwise. Rendered from the very first keystroke so a user
+ *  never has to submit blind to discover a requirement they missed. */
+export function PasswordRequirements({ password }: { password: string }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  return (
+    <View style={st6.pwReqList}>
+      {PASSWORD_RULES.map((rule) => {
+        const ok = rule.test(password);
+        return (
+          <View key={rule.key} style={st6.pwReqRow}>
+            <Feather name={ok ? 'check-circle' : 'x-circle'} size={14} color={ok ? color.win : color.loss} />
+            <Text style={[st6.pwReqText, { fontFamily: f.body }, ok ? st6.pwReqTextOk : st6.pwReqTextBad]}>
+              {t(rule.key)}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
  * Stage 8 deliverable 6 — a real user-directory picker backed by
  * `GET /users/search` (deliverable 1), replacing the pick-opponent/
@@ -625,7 +677,6 @@ export function OTPInput({ length = 6, value, onChange }: { length?: number; val
           onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && !digits[i] && i > 0) refs.current[i - 1]?.focus(); }}
           keyboardType="number-pad"
           maxLength={1}
-          textAlign="center"
           accessibilityLabel={t('a11y_otp_digit', { n: i + 1 })}
           style={st6.otpBox}
         />
@@ -743,11 +794,22 @@ const st6 = StyleSheet.create({
   fieldLabel: { fontSize: 12.5, color: color.ink2, marginBottom: space.sm },
   field: {
     backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: radius.btn,
-    paddingHorizontal: space.md, paddingVertical: 12, fontSize: 14, minHeight: 44,
+    paddingHorizontal: space.md, paddingVertical: 12,
+    // Mobile browsers auto-zoom the viewport on focusing any <input> whose
+    // computed font-size is below 16px — bump to 16 on web only so the PWA
+    // never triggers that zoom (native keeps the smaller 14 design size).
+    fontSize: Platform.OS === 'web' ? 16 : 14,
+    minHeight: 44,
   },
   fieldMultiline: { minHeight: 88, textAlignVertical: 'top', paddingTop: 12 },
   fieldErrorBorder: { borderColor: color.loss },
   fieldErrorText: { fontSize: 11.5, color: color.loss, marginTop: 6 },
+
+  pwReqList: { marginTop: -space.sm, marginBottom: space.md, gap: 4 },
+  pwReqRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pwReqText: { fontSize: 12 },
+  pwReqTextOk: { color: color.win },
+  pwReqTextBad: { color: color.loss },
 
   searchHint: { fontSize: 12.5, color: color.ink3, marginTop: space.sm },
   searchRow: {
@@ -760,6 +822,7 @@ const st6 = StyleSheet.create({
   otpBox: {
     width: 44, height: 52, borderRadius: radius.btn, borderWidth: 1, borderColor: color.line,
     backgroundColor: color.card, fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 20, color: color.ink,
+    textAlign: 'center', paddingHorizontal: 0,
   },
 
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: space.sm },
@@ -985,7 +1048,7 @@ export function LanguageSwitcher() {
 const st8 = StyleSheet.create({
   popoverPanel: {
     position: 'absolute', backgroundColor: color.card, borderRadius: radius.card,
-    borderWidth: 1, borderColor: color.line, overflow: 'hidden', minWidth: 180,
+    borderWidth: 1, borderColor: color.line, overflow: 'hidden',
   },
   langMenu: {},
   langMenuRow: {

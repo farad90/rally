@@ -46,6 +46,7 @@ describe('Auth (e2e)', () => {
             'E2E Mobile Tester',
             'E2E Rate Limited Tester',
             'E2E Reset Tester',
+            'E2E OtpVerify Tester',
           ],
         },
       },
@@ -103,7 +104,7 @@ describe('Auth (e2e)', () => {
         method: 'email',
         email,
         name: 'E2E Tester',
-        password: 'secret123',
+        password: 'Secret123!',
         code,
       })
       .expect(201);
@@ -130,7 +131,7 @@ describe('Auth (e2e)', () => {
         method: 'email',
         email,
         name: 'E2E Tester',
-        password: 'secret123',
+        password: 'Secret123!',
         code,
       })
       .expect(409);
@@ -139,7 +140,7 @@ describe('Auth (e2e)', () => {
   it('logs in with the correct password (no OTP involved)', async () => {
     const res = await request(server())
       .post('/auth/login')
-      .send({ method: 'email', identifier: email, password: 'secret123' })
+      .send({ method: 'email', identifier: email, password: 'Secret123!' })
       .expect(201);
     expect(res.body.user.authMethods[0].identifier).toBe(email);
     expect(res.body.user.passwordHash).toBeUndefined();
@@ -169,7 +170,7 @@ describe('Auth (e2e)', () => {
         method: 'mobile',
         mobile,
         name: 'E2E Mobile Tester',
-        password: 'mobileSecret1',
+        password: 'mobileSecret1!',
         code,
       })
       .expect(201);
@@ -177,7 +178,7 @@ describe('Auth (e2e)', () => {
 
     const loginRes = await request(server())
       .post('/auth/login')
-      .send({ method: 'mobile', identifier: mobile, password: 'mobileSecret1' })
+      .send({ method: 'mobile', identifier: mobile, password: 'mobileSecret1!' })
       .expect(201);
     expect(loginRes.body.user.authMethods[0].identifier).toBe(mobile);
 
@@ -196,7 +197,7 @@ describe('Auth (e2e)', () => {
         method: 'email',
         email: rlEmail,
         name: 'E2E Rate Limited Tester',
-        password: 'correctPass1',
+        password: 'correctPass1!',
         code,
       })
       .expect(201);
@@ -211,7 +212,7 @@ describe('Auth (e2e)', () => {
     // Even the correct password is now blocked until the window resets.
     await request(server())
       .post('/auth/login')
-      .send({ method: 'email', identifier: rlEmail, password: 'correctPass1' })
+      .send({ method: 'email', identifier: rlEmail, password: 'correctPass1!' })
       .expect(429);
   });
 
@@ -224,7 +225,7 @@ describe('Auth (e2e)', () => {
         method: 'email',
         email: resetEmail,
         name: 'E2E Reset Tester',
-        password: 'oldPassword1',
+        password: 'oldPassword1!',
         code: signupCode,
       })
       .expect(201);
@@ -235,7 +236,7 @@ describe('Auth (e2e)', () => {
       .send({
         identifier: resetEmail,
         code: resetCode,
-        newPassword: 'newPassword1',
+        newPassword: 'newPassword1!',
       })
       .expect(204);
 
@@ -244,7 +245,7 @@ describe('Auth (e2e)', () => {
       .send({
         method: 'email',
         identifier: resetEmail,
-        password: 'oldPassword1',
+        password: 'oldPassword1!',
       })
       .expect(401);
 
@@ -253,9 +254,69 @@ describe('Auth (e2e)', () => {
       .send({
         method: 'email',
         identifier: resetEmail,
-        password: 'newPassword1',
+        password: 'newPassword1!',
       })
       .expect(201);
+  });
+
+  // Item 11 — POST /auth/otp/verify: a real, non-consuming correctness+
+  // expiry check callable from the OTP-entry screen itself.
+  describe('POST /auth/otp/verify', () => {
+    it('returns 204 for a correct code and does not consume it — the same code still completes a real signup afterward', async () => {
+      const verifyEmail = `e2e-otpverify-${Date.now()}@example.com`;
+      const code = await requestOtpAndCapture('email', verifyEmail);
+
+      await request(server())
+        .post('/auth/otp/verify')
+        .send({ method: 'email', identifier: verifyEmail, code })
+        .expect(204);
+      // Calling it again still succeeds — genuinely non-consuming.
+      await request(server())
+        .post('/auth/otp/verify')
+        .send({ method: 'email', identifier: verifyEmail, code })
+        .expect(204);
+
+      await request(server())
+        .post('/auth/signup')
+        .send({
+          method: 'email',
+          email: verifyEmail,
+          name: 'E2E OtpVerify Tester',
+          password: 'Secret123!',
+          code,
+        })
+        .expect(201);
+    });
+
+    it('returns 401 for a wrong code', async () => {
+      const verifyEmail = `e2e-otpverify-wrong-${Date.now()}@example.com`;
+      await requestOtpAndCapture('email', verifyEmail);
+      await request(server())
+        .post('/auth/otp/verify')
+        .send({ method: 'email', identifier: verifyEmail, code: '000000' })
+        .expect(401);
+    });
+  });
+
+  // Item 13 — requireExistingAccount on POST /auth/otp/request: forgot-
+  // password sets this so an unregistered identifier gets an honest 404
+  // (with a "sign up instead" CTA on the frontend) instead of a silently
+  // sent, never-usable code.
+  describe('POST /auth/otp/request with requireExistingAccount', () => {
+    it('returns 404 for an identifier with no account', async () => {
+      const neverSeen = `e2e-noaccount-${Date.now()}@example.com`;
+      await request(server())
+        .post('/auth/otp/request')
+        .send({ method: 'email', identifier: neverSeen, requireExistingAccount: true })
+        .expect(404);
+    });
+
+    it('still succeeds for an identifier that does have an account', async () => {
+      await request(server())
+        .post('/auth/otp/request')
+        .send({ method: 'email', identifier: email, requireExistingAccount: true })
+        .expect(200);
+    });
   });
 
   it('GET /me returns the current session user with a valid access token', async () => {

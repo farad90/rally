@@ -18,6 +18,7 @@ import { LoginDto } from './dto/login.dto';
 import { LinkDto } from './dto/link.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { OtpRequestDto } from './dto/otp-request.dto';
+import { OtpVerifyDto } from './dto/otp-verify.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
@@ -40,7 +41,20 @@ export class AuthController {
   @Post('otp/request')
   @HttpCode(HttpStatus.OK)
   requestOtp(@Body() dto: OtpRequestDto) {
-    return this.auth.requestOtp(dto.method, dto.identifier);
+    return this.auth.requestOtp(
+      dto.method,
+      dto.identifier,
+      dto.requireExistingAccount,
+    );
+  }
+
+  /** Item 11 — real correctness+expiry check from the OTP-entry screen
+   *  itself, not deferred to the flow's final consuming step. */
+  @Throttle(AUTH_THROTTLE)
+  @Post('otp/verify')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  verifyOtp(@Body() dto: OtpVerifyDto) {
+    return this.auth.verifyOtp(dto.method, dto.identifier, dto.code);
   }
 
   @Throttle(AUTH_THROTTLE)

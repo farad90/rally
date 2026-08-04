@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
 import { Avatar, Btn, Screen, ScreenTitle, StepDots, StepHeader, useFonts2 } from '@/components/ui';
+import { ImageCropModal } from '@/components/ImageCropModal';
 import { useOnboardingDraft } from '@/components/onboarding';
 import { useAuthStore } from '@/store/auth';
 import { ApiError } from '@/api/errors';
@@ -29,6 +30,7 @@ export default function OnboardingPhoto() {
   const setAvatar = useOnboardingDraft((s) => s.setAvatar);
   const fromTelegram = avatarSource === 'telegram';
   const [busy, setBusy] = useState(false);
+  const [cropSourceUri, setCropSourceUri] = useState<string | null>(null);
 
   const onChangePhoto = async () => {
     const picked = await pickImage();
@@ -40,9 +42,14 @@ export default function OnboardingPhoto() {
       Alert.alert(t('upload_error_title'), message);
       return;
     }
+    setCropSourceUri(picked.image.uri);
+  };
+
+  const onCropConfirm = async (croppedUri: string) => {
+    setCropSourceUri(null);
     setBusy(true);
     try {
-      await uploadAvatar(picked.image.uri, picked.image.mimeType, picked.image.fileName);
+      await uploadAvatar(croppedUri, 'image/jpeg', `avatar-${Date.now()}.jpg`);
       setAvatar('upload', useAuthStore.getState().user?.avatarUrl ?? null);
     } catch (err) {
       Alert.alert(t('upload_error_title'), err instanceof ApiError ? err.message : t('upload_generic_error'));
@@ -78,6 +85,14 @@ export default function OnboardingPhoto() {
       <Pressable onPress={goNext} style={s.skip} hitSlop={10}>
         <Text style={[s.skipText, { fontFamily: f.body }]}>{t('onboarding_photo_skip')}</Text>
       </Pressable>
+
+      <ImageCropModal
+        visible={cropSourceUri !== null}
+        uri={cropSourceUri}
+        shape="square"
+        onCancel={() => setCropSourceUri(null)}
+        onConfirm={onCropConfirm}
+      />
     </Screen>
   );
 }
