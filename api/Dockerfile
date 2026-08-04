@@ -62,7 +62,18 @@ COPY --from=deps /app/dist ./dist
 COPY --from=deps /app/prisma ./prisma
 COPY --from=deps /app/prisma.config.ts ./
 
-RUN mkdir -p uploads && chown -R rally:rally /app
+# A second real build-timeout bottleneck found live on Liara, right after
+# the node_modules-copy one above was fixed: `chown -R rally:rally /app`
+# recursively walks the ENTIRE tree (467MB, tens of thousands of files
+# across node_modules/dist/prisma) — confirmed via a real attached
+# `liara deploy` run that showed the build reaching this exact step and
+# then still hanging past the 20-minute timeout, one step further than
+# before but not fixed. `rally` only ever needs WRITE access to `uploads/`
+# (the local-disk media fallback, empty at build time) — everything else
+# only needs to be readable, which Docker's default COPY/RUN file modes
+# already are for any user, no chown needed. Scoping the chown to just
+# `uploads` turns an O(entire tree) operation into an O(1) one.
+RUN mkdir -p uploads && chown rally:rally uploads
 USER rally
 
 EXPOSE 3000

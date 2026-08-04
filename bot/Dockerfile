@@ -73,7 +73,14 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=deps /app/dist ./dist
 
-RUN chown -R rally:rally /app
+# No chown here at all (unlike a naive `chown -R rally:rally /app`,
+# which api/Dockerfile's own doc comment explains was slow enough on
+# Liara's build infra to blow their build timeout by itself) — bot/ has
+# no writable-directory need inside /app the way api/'s uploads/ fallback
+# does; Puppeteer's own writable need is $HOME (Chromium's profile dir),
+# already correctly owned by `useradd --create-home` above. Everything
+# under /app only needs to be readable, which Docker's default file
+# modes already are for any user.
 USER rally
 ENV HOME=/home/rally
 
