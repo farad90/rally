@@ -62,9 +62,16 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 # not two different problems needing two different fixes.
 RUN groupadd --system rally && useradd --system --create-home --gid rally rally
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/dist ./dist
+# A real `npm ci --omit=dev` here rather than copying the deps stage's
+# full node_modules (incl. jest/eslint/typescript/tsx/ts-jest) — see
+# api/Dockerfile's own doc comment for the full story: reusing the full
+# tree was slow enough on Liara's build infra to hit their build timeout.
+# Every one of bot/'s real runtime dependencies was already correctly
+# categorized under "dependencies" in package.json (confirmed by reading
+# it, not assumed), so this needed no package.json change, unlike api's.
 COPY package*.json ./
+RUN npm ci --omit=dev
+COPY --from=deps /app/dist ./dist
 
 RUN chown -R rally:rally /app
 USER rally

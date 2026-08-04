@@ -26,16 +26,20 @@ RUN npx prisma generate
 RUN npm run build
 
 # ---- runtime -----------------------------------------------------
-# Deliberately reuses the deps stage's FULL node_modules (including
-# devDependencies) rather than a separate `npm ci --omit=dev` pass. The
-# real reason: `prisma migrate deploy` (this container's own startup
-# step, below) needs the `prisma` CLI package, which is a devDependency
-# — cherry-picking just that one package out of a prod-only install
-# without also carrying its own transitive deps is exactly the kind of
-# fragile, easy-to-silently-break Docker pattern not worth taking on for
-# this repo's first Dockerfile. Reusing the whole node_modules tree the
-# build stage already has is simpler and more reliable; a smaller,
-# prod-only image is real future optimization if this ever matters.
+# A real, previously-undiscovered problem found live on Liara: reusing the
+# deps stage's FULL node_modules (968 packages incl. every devDependency —
+# jest, eslint, typescript, ts-node, the Nest CLI, etc.) meant copying a
+# genuinely huge tree into this stage, which was slow enough on Liara's
+# build infra to blow their ~20-minute build timeout outright (confirmed
+# via a real attached `liara deploy` run that showed the build hanging
+# exactly at that COPY step, plus Liara's own build history showing every
+# prior deploy failing the same way). Fixed with a real `npm ci --omit=dev`
+# here instead — genuinely smaller, not just cached differently. `prisma`
+# (needed for this container's own `prisma migrate deploy` startup step,
+# below) was moved from devDependencies to a real dependency in
+# package.json specifically so it survives an --omit=dev install — it
+# reflects reality more accurately anyway, since it's a real runtime need,
+# not just a dev-time one.
 FROM node:20-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
@@ -52,11 +56,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
 # compromised.
 RUN groupadd --system rally && useradd --system --gid rally rally
 
-COPY --from=deps /app/node_modules ./node_modules
+COPY package*.json ./
+RUN npm ci --omit=dev
 COPY --from=deps /app/dist ./dist
 COPY --from=deps /app/prisma ./prisma
 COPY --from=deps /app/prisma.config.ts ./
-COPY package*.json ./
 
 RUN mkdir -p uploads && chown -R rally:rally /app
 USER rally
