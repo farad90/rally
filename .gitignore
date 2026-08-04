@@ -5,6 +5,7 @@ node_modules/
 .env.*.local
 .claude/settings.local.json
 dist/
+dist-web/
 web-build/
 *.log
 npm-debug.*

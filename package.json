@@ -6,7 +6,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "build:pwa": "expo export --platform web --output-dir dist-web && node -e \"require('fs').copyFileSync('web-liara.json','dist-web/liara.json');require('fs').copyFileSync('web-dist.gitignore','dist-web/.gitignore')\" && node scripts/gzip-web-assets.js",
+    "build:pwa": "expo export --platform web --output-dir dist-web && node -e \"require('fs').copyFileSync('web-liara.json','dist-web/liara.json');require('fs').copyFileSync('web-dist.gitignore','dist-web/.gitignore')\"",
     "typecheck": "tsc --noEmit && npm run check:routes",
     "check:routes": "node scripts/check-routes.js",
     "test": "jest",
