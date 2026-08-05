@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateVenueDto } from './dto/create-venue.dto';
 
 export interface VenueAvailabilityDto {
   venueId: string;
@@ -10,13 +11,16 @@ export interface VenueAvailabilityDto {
 /**
  * Stage 8 deliverable 1 — the "court/time conflict-check" the schedule-
  * proposal flow needs (BACKEND-DONE.md finding #8: dropped outright at
- * Stage 7.5, no real endpoint existed to defer to). There is no `Venue`
- * entity anywhere in the schema — `Fixture.venueId`/`court` are free UGC
- * strings the frontend's local `VENUES` mock ids resolve against
- * (src/store/chat.ts) — so "availability" here means real busy slots
- * derived from real Fixture rows at that venueId, not a lookup against a
- * venue record that doesn't exist. Not a general booking system: read-only,
- * scoped to a single venueId + calendar day.
+ * Stage 7.5, no real endpoint existed to defer to).
+ *
+ * Roadmap V2 follow-up — a real `Venue` directory now exists (previously
+ * there was none; `Fixture.venueId`/`court` were free UGC strings the
+ * frontend resolved against a local 3-item hardcoded mock list). `create`/
+ * `list`/`getById` below back that directory. `Fixture.venueId` stays a
+ * plain string (no migration there) — a soft reference to `Venue.id` by
+ * convention, same as `getAvailability` below already treated it, not a DB
+ * FK, since a Fixture can still carry an ad-hoc venue name with no
+ * directory row behind it.
  *
  * Local server time throughout (`new Date(y, m, d)`, `.getHours()`),
  * matching `chat/messages.service.ts`'s `slotToDate` — the same
@@ -62,5 +66,40 @@ export class VenuesService {
         hour: f.scheduledAt!.getHours(),
       })),
     };
+  }
+
+  /** Crowdsourced directory add — any authenticated user, same low-friction
+   *  convention as this app's other UGC creation flows (partner requests,
+   *  announcements). */
+  create(userId: string, dto: CreateVenueDto) {
+    return this.prisma.venue.create({
+      data: {
+        name: dto.name,
+        city: dto.city,
+        courts: dto.courts,
+        communityId: dto.communityId,
+        createdByUserId: userId,
+      },
+    });
+  }
+
+  list(search?: string, city?: string) {
+    return this.prisma.venue.findMany({
+      where: {
+        ...(search
+          ? { name: { contains: search, mode: 'insensitive' as const } }
+          : {}),
+        ...(city
+          ? { city: { equals: city, mode: 'insensitive' as const } }
+          : {}),
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async getById(id: string) {
+    const venue = await this.prisma.venue.findUnique({ where: { id } });
+    if (!venue) throw new NotFoundException(`Venue ${id} not found`);
+    return venue;
   }
 }

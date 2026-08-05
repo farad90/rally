@@ -82,6 +82,31 @@ export class ConversationsService {
     });
   }
 
+  /**
+   * Roadmap V2 follow-up (real Partner Finder) — internal, same
+   * "used by auto-provisioning triggers" precedent as
+   * `openOrCreateDmInternal` above, generalized to N members + an
+   * optional contextRef (the Conversation schema already carried
+   * `contextRefType`/`contextRefId`/`contextRefName` for exactly this,
+   * unused until now). Returns the raw DB row so the caller can attach a
+   * follow-up system message.
+   */
+  async createGroupInternal(
+    memberUserIds: string[],
+    contextRef?: { type: string; id: string; name?: string },
+  ): Promise<ConversationWithMembers> {
+    return this.prisma.conversation.create({
+      data: {
+        type: 'group',
+        contextRefType: contextRef?.type,
+        contextRefId: contextRef?.id,
+        contextRefName: contextRef?.name,
+        members: { create: memberUserIds.map((userId) => ({ userId })) },
+      },
+      include: MEMBER_INCLUDE,
+    });
+  }
+
   async listForUser(userId: string) {
     const conversations = await this.prisma.conversation.findMany({
       where: { members: { some: { userId } } },

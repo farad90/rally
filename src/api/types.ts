@@ -533,6 +533,7 @@ export interface ActivityCardParticipant {
   tone: string;
   avatarUrl: string | null;
   rank?: number;
+  userId?: string;
 }
 
 export interface ActivityCardData {
@@ -645,3 +646,98 @@ export interface WireTourProgress {
 /* app only ever sees the final key -> boolean map, never a percentage.  */
 /* ------------------------------------------------------------------ */
 export type FeatureFlags = Record<string, boolean>;
+
+/* ------------------------------------------------------------------ */
+/* Career stats (Roadmap V2 follow-up) — GET /me/stats. Replaces the     */
+/* previously-hardcoded STATS/ACHIEVEMENTS constants in profile.tsx.     */
+/* ------------------------------------------------------------------ */
+export interface MyStatsAchievements {
+  streak: boolean;
+  champion: boolean;
+  century: boolean;
+  earlyBird: boolean;
+  social: boolean;
+  fairplay: boolean;
+}
+
+export interface MyStats {
+  matches: number;
+  wins: number;
+  losses: number;
+  rank: number | null;
+  achievements: MyStatsAchievements;
+}
+
+/* ------------------------------------------------------------------ */
+/* Venue directory (Roadmap V2 follow-up) — GET/POST /venues.           */
+/* Replaces the previously-hardcoded 3-item VENUES mock (src/store/     */
+/* chat.ts) — the app now has a real, crowdsourced court directory.     */
+/* ------------------------------------------------------------------ */
+export interface Venue {
+  id: string;
+  name: string; // UGC — never localized
+  city: string | null;
+  courts: string[];
+  communityId: string | null;
+  createdByUserId: string;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Competition discovery (Roadmap V2 follow-up) — GET /competitions.    */
+/* Replaces Explore's previously-hardcoded COMPETITIONS mock and the    */
+/* Competitions tab's never-built Discover strip.                       */
+/* ------------------------------------------------------------------ */
+export interface DiscoverCompetition {
+  id: string;
+  name: string; // UGC — never localized
+  sportId: string;
+  formatType: string;
+  communityId: string | null;
+  community: { name: string } | null;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Event discovery (Roadmap V2 follow-up) — GET /events. Replaces        */
+/* Explore's previously-hardcoded EVENTS mock.                          */
+/* ------------------------------------------------------------------ */
+export interface DiscoverEvent {
+  id: string;
+  title: string; // UGC — never localized
+  sportId: string | null;
+  startAt: string;
+  venueId: string | null;
+  court: string | null;
+  capacity: number | null;
+  communityId: string;
+  communityName: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Partner Finder (Roadmap V2 follow-up) — GET/POST /partner-requests.  */
+/* Replaces src/store/chat.ts's fully local/simulated implementation.   */
+/* ------------------------------------------------------------------ */
+export interface PartnerRequestParticipant {
+  id: string;
+  name: string; // UGC — never localized
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+}
+
+export interface WirePartnerRequest {
+  id: string;
+  sportId: string;
+  levelMin: number;
+  levelMax: number;
+  scheduledAt: string;
+  venueId: string | null;
+  format: 'singles' | 'doubles';
+  playersNeeded: number;
+  status: 'open' | 'filled' | 'cancelled';
+  createdAt: string;
+  creator: PartnerRequestParticipant;
+  applicants: PartnerRequestParticipant[];
+  accepted: PartnerRequestParticipant[];
+}

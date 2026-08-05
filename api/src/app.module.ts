@@ -27,6 +27,7 @@ import { EngagementModule } from './engagement/engagement.module';
 import { CoachModule } from './coach/coach.module';
 import { PostsModule } from './posts/posts.module';
 import { AdminModule } from './admin/admin.module';
+import { PartnerRequestsModule } from './partner-requests/partner-requests.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 
 @Module({
@@ -82,6 +83,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
     CoachModule,
     PostsModule,
     AdminModule,
+    PartnerRequestsModule,
     FeatureFlagsModule,
     HealthModule,
   ],

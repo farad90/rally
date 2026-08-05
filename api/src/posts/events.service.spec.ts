@@ -152,3 +152,86 @@ describe('EventsService.rsvp — capacity + membership gating', () => {
     });
   });
 });
+
+describe('EventsService.list', () => {
+  function makeListService(
+    overrides: {
+      events?: Array<Record<string, unknown>>;
+      memberships?: Array<{ communityId: string }>;
+    } = {},
+  ) {
+    const prisma = {
+      event: {
+        findMany: jest.fn().mockResolvedValue(
+          overrides.events ?? [
+            {
+              id: 'ev-1',
+              title: 'Sunset Padel Night',
+              sportId: 'padel',
+              startAt: new Date('2027-01-01'),
+              venueId: 'v1',
+              court: null,
+              capacity: 8,
+              communityId: 'community-1',
+              community: { name: 'Metro Club' },
+            },
+          ],
+        ),
+      },
+      membership: {
+        findMany: jest.fn().mockResolvedValue(overrides.memberships ?? []),
+      },
+    } as unknown as PrismaService;
+    return {
+      service: new EventsService(
+        prisma,
+        {} as never,
+        {} as never,
+        {} as never,
+      ),
+      prisma,
+    };
+  }
+
+  it('always includes public-community events, upcoming only', async () => {
+    const { service, prisma } = makeListService();
+    const result = await service.list(null);
+    expect(prisma.membership.findMany).not.toHaveBeenCalled();
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          startAt: { gte: expect.any(Date) },
+          OR: [{ community: { visibility: 'public' } }],
+        }),
+      }),
+    );
+    expect(result[0]).toEqual({
+      id: 'ev-1',
+      title: 'Sunset Padel Night',
+      sportId: 'padel',
+      startAt: new Date('2027-01-01'),
+      venueId: 'v1',
+      court: null,
+      capacity: 8,
+      communityId: 'community-1',
+      communityName: 'Metro Club',
+    });
+  });
+
+  it("adds the caller's own active-membership community ids to the visibility OR", async () => {
+    const { service, prisma } = makeListService({
+      memberships: [{ communityId: 'c1' }],
+    });
+    await service.list('user-1');
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [
+            { community: { visibility: 'public' } },
+            { communityId: { in: ['c1'] } },
+          ],
+        }),
+      }),
+    );
+  });
+});

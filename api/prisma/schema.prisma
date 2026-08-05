@@ -331,6 +331,8 @@ model User {
   eventRsvps    EventRsvp[] @relation("EventRsvps")
   pollsCreated  Poll[]      @relation("PollCreatedBy")
   pollVotes     PollVote[]  @relation("PollVotes")
+  venuesCreated Venue[]     @relation("VenueCreatedBy")
+  partnerRequestsCreated PartnerRequest[] @relation("PartnerRequestCreatedBy")
 
   // Roadmap V2 A12/1.2
   pushTokens PushToken[]
@@ -584,6 +586,7 @@ model Community {
   conversations Conversation[]
   events       Event[]
   polls        Poll[]
+  venues       Venue[]
 
   @@map("communities")
 }
@@ -868,6 +871,73 @@ model Activity {
 /* needed for those two. Each links back to the Activity that announces  */
 /* it via a nullable, unique activityId (set right after creation).      */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* Venue — Roadmap V2 follow-up. Was previously only a free-text        */
+/* Fixture.venueId/court string the frontend resolved against a local   */
+/* hardcoded 3-item mock list (no real directory ever existed, per the  */
+/* VenuesService doc comment above). This is a real, crowdsourced court */
+/* directory now — any member can add one, same low-friction spirit as  */
+/* the app's other UGC creation flows. Fixture.venueId/court stay plain */
+/* strings (no schema/migration change there) — Venue.id is what a real */
+/* venueId now actually references, a soft reference by convention only */
+/* (matching Comment/Like's own polymorphic-target precedent), not a DB */
+/* FK, since a Fixture can also carry an ad-hoc venue name with no      */
+/* directory row behind it at all.                                     */
+/* ------------------------------------------------------------------ */
+model Venue {
+  id              String      @id @default(uuid())
+  name            String // UGC — never localized
+  city            String?
+  courts          Json // string[] court names, e.g. ["Court 1", "Court 2"]
+  communityId     String?
+  community       Community?  @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  createdByUserId String
+  createdBy       User        @relation("VenueCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime    @default(now())
+
+  @@index([communityId])
+  @@map("venues")
+}
+
+/* ------------------------------------------------------------------ */
+/* PartnerRequest — Roadmap V2 follow-up. Was fully client-side/mock     */
+/* since v2.2's own design (`src/store/chat.ts`'s own doc comment: "no   */
+/* PartnerRequest model or endpoint on the backend at all... always      */
+/* documented as fully client-side/mock") — `simulateApplicant` even had */
+/* that literal name. Now real: applicant/accepted user ids as JSON      */
+/* arrays, matching Entry.memberUserIds's own established "JSON array,   */
+/* resolved with .includes() in application code, not a join table"      */
+/* precedent in this exact schema. `format` stays a plain validated      */
+/* string ('singles'|'doubles', frontend's MatchFormat) — no backend      */
+/* enum needed for a 2-value field with no other consumer, same reason   */
+/* Fixture.venueId/court stay plain strings.                             */
+/* ------------------------------------------------------------------ */
+enum PartnerRequestStatus {
+  open
+  filled
+  cancelled
+}
+
+model PartnerRequest {
+  id               String               @id @default(uuid())
+  creatorUserId    String
+  creator          User                 @relation("PartnerRequestCreatedBy", fields: [creatorUserId], references: [id])
+  sportId          String
+  levelMin         Float
+  levelMax         Float
+  scheduledAt      DateTime
+  venueId          String?
+  format           String // 'singles' | 'doubles'
+  playersNeeded    Int
+  applicantUserIds Json                 @default("[]")
+  acceptedUserIds  Json                 @default("[]")
+  status           PartnerRequestStatus @default(open)
+  createdAt        DateTime             @default(now())
+
+  @@index([creatorUserId])
+  @@map("partner_requests")
+}
 
 model Event {
   id              String      @id @default(uuid())

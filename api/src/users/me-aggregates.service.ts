@@ -151,4 +151,109 @@ export class MeAggregatesService {
       };
     });
   }
+
+  /**
+   * Roadmap V2 follow-up — replaces src/components/profile.tsx's hardcoded
+   * `STATS`/`ACHIEVEMENTS` constants (never wired to real data despite the
+   * Activity Engine having shipped long ago) with real aggregates computed
+   * from Fixture/Result/StandingEntry. `matches` only counts fixtures with
+   * a decided result (a winnerEntryId) — an unresolved/no-show fixture
+   * isn't a "played" match. `rank` is the caller's best (lowest) current
+   * StandingEntry.rank across every stage they have an Entry in — there is
+   * no single global rank, only per-stage standings.
+   *
+   * Achievement criteria are deliberately simple, real signals rather than
+   * a full achievements engine (no Achievement model/history exists in the
+   * schema): each is a boolean computed fresh from the same fixture/result
+   * data above, not a persisted "unlocked" flag.
+   */
+  async getMyStats(userId: string) {
+    const entries = await this.prisma.entry.findMany({
+      select: { id: true, memberUserIds: true },
+    });
+    const myEntryIds = entries
+      .filter((e) => (e.memberUserIds as string[]).includes(userId))
+      .map((e) => e.id);
+
+    if (myEntryIds.length === 0) {
+      return {
+        matches: 0,
+        wins: 0,
+        losses: 0,
+        rank: null as number | null,
+        achievements: {
+          streak: false,
+          champion: false,
+          century: false,
+          earlyBird: false,
+          social: false,
+          fairplay: false,
+        },
+      };
+    }
+    const myEntryIdSet = new Set(myEntryIds);
+
+    const fixtures = await this.prisma.fixture.findMany({
+      where: {
+        OR: [
+          { entryAId: { in: myEntryIds } },
+          { entryBId: { in: myEntryIds } },
+        ],
+      },
+      include: { result: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const played = fixtures.filter((f) => f.result?.winnerEntryId);
+    const wins = played.filter((f) =>
+      myEntryIdSet.has(f.result!.winnerEntryId!),
+    ).length;
+    const losses = played.length - wins;
+
+    let streak = 0;
+    for (let i = played.length - 1; i >= 0; i--) {
+      if (myEntryIdSet.has(played[i].result!.winnerEntryId!)) streak++;
+      else break;
+    }
+
+    const everDisputed = played.some((f) => f.result!.disputedAt != null);
+
+    const opponentEntryIds = new Set<string>();
+    for (const f of played) {
+      if (f.entryAId && !myEntryIdSet.has(f.entryAId))
+        opponentEntryIds.add(f.entryAId);
+      if (f.entryBId && !myEntryIdSet.has(f.entryBId))
+        opponentEntryIds.add(f.entryBId);
+    }
+
+    const earlyBird = played.some(
+      (f) => f.scheduledAt && f.scheduledAt.getHours() < 8,
+    );
+
+    const standings = await this.prisma.standingEntry.findMany({
+      where: { entryId: { in: myEntryIds } },
+      select: { rank: true, stage: { select: { type: true } } },
+    });
+    const rank =
+      standings.length === 0
+        ? null
+        : Math.min(...standings.map((s) => s.rank));
+    const champion = standings.some(
+      (s) => s.rank === 1 && s.stage.type === 'ladder',
+    );
+
+    return {
+      matches: played.length,
+      wins,
+      losses,
+      rank,
+      achievements: {
+        streak: streak >= 5,
+        champion,
+        century: played.length >= 100,
+        earlyBird,
+        social: opponentEntryIds.size >= 5,
+        fairplay: played.length >= 5 && !everDisputed,
+      },
+    };
+  }
 }

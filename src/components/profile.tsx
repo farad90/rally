@@ -4,9 +4,12 @@
  * opened from the TopBar avatar, see app/account.tsx). Hero (cover,
  * avatar, bio, sport chips, socials), 4-stat grid, achievements rail,
  * week strip. Name/city/bio/sports come from the onboarded session
- * (Stage 6 — src/store/auth.ts); everything else stays mock data (per
- * project workflow) until the Activity Engine ships. The language
- * switcher moved to app/settings/language.tsx (Stage 6).
+ * (Stage 6 — src/store/auth.ts). The 4-stat grid and achievements rail
+ * (Roadmap V2 follow-up) now read GET /me/stats — real Fixture/Result/
+ * StandingEntry aggregates, no longer the old hardcoded STATS/ACHIEVEMENTS
+ * constants. The week strip below is still a mock placeholder (no
+ * per-day activity-log endpoint exists yet). The language switcher moved
+ * to app/settings/language.tsx (Stage 6).
  */
 import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -20,18 +23,18 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, LOCALES } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useCoachStore } from '@/store/coach';
+import { useMyStatsQuery } from '@/queries/stats';
+import { MyStatsAchievements } from '@/api/types';
 import { LanguageCode, SportId } from '@/types/engine';
 
 interface SportLevel { sport: SportId; level: number; }
 
-const STATS = { matches: 68, wins: 46, losses: 22, rank: 4 };
-
-interface Achievement { id: string; icon: keyof typeof Feather.glyphMap; labelKey: string; }
+interface Achievement { id: keyof MyStatsAchievements; icon: keyof typeof Feather.glyphMap; labelKey: string; }
 const ACHIEVEMENTS: Achievement[] = [
   { id: 'streak', icon: 'zap', labelKey: 'ach_streak' },
   { id: 'champion', icon: 'award', labelKey: 'ach_champion' },
   { id: 'century', icon: 'flag', labelKey: 'ach_century' },
-  { id: 'early_bird', icon: 'sunrise', labelKey: 'ach_early_bird' },
+  { id: 'earlyBird', icon: 'sunrise', labelKey: 'ach_early_bird' },
   { id: 'social', icon: 'users', labelKey: 'ach_social' },
   { id: 'fairplay', icon: 'heart', labelKey: 'ach_fairplay' },
 ];
@@ -162,18 +165,19 @@ function ProfileHero() {
 function StatGrid() {
   const { t } = useTranslation();
   const f = useFonts2();
-  const cells: Array<{ key: string; value: number; color: string }> = [
-    { key: 'stat_matches', value: STATS.matches, color: color.ink },
-    { key: 'stat_wins', value: STATS.wins, color: color.win },
-    { key: 'stat_losses', value: STATS.losses, color: color.loss },
-    { key: 'stat_rank', value: STATS.rank, color: color.court },
+  const { data: stats } = useMyStatsQuery();
+  const cells: Array<{ key: string; value: number | null; color: string }> = [
+    { key: 'stat_matches', value: stats?.matches ?? 0, color: color.ink },
+    { key: 'stat_wins', value: stats?.wins ?? 0, color: color.win },
+    { key: 'stat_losses', value: stats?.losses ?? 0, color: color.loss },
+    { key: 'stat_rank', value: stats?.rank ?? null, color: color.court },
   ];
   return (
     <Card>
       <View style={st.statGrid}>
         {cells.map((c, i) => (
           <View key={c.key} style={[st.statCell, i > 0 && st.statCellDivider]}>
-            <Text style={[st.statNum, { color: c.color }]}>{fmtNum(c.value)}</Text>
+            <Text style={[st.statNum, { color: c.color }]}>{c.value == null ? '—' : fmtNum(c.value)}</Text>
             <Text style={[st.statLabel, { fontFamily: f.bodyMed }]}>{t(c.key)}</Text>
           </View>
         ))}
@@ -188,11 +192,14 @@ function StatGrid() {
 function AchievementsRail() {
   const { t } = useTranslation();
   const f = useFonts2();
+  const { data: stats } = useMyStatsQuery();
+  const unlocked = ACHIEVEMENTS.filter((a) => stats?.achievements[a.id]);
+  if (unlocked.length === 0) return null;
   return (
     <>
       <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('achievements_title')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.achRow}>
-        {ACHIEVEMENTS.map((a) => (
+        {unlocked.map((a) => (
           <View key={a.id} style={[st.achCard, shadow.card]}>
             <View style={st.achIcon}><Feather name={a.icon} size={18} color={color.court} /></View>
             <Text numberOfLines={2} style={[st.achLabel, { fontFamily: f.bodyMed }]}>{t(a.labelKey)}</Text>

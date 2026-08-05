@@ -69,6 +69,12 @@ export class UsersController {
     return this.meAggregates.getMyManagedCommunities(user.userId);
   }
 
+  /** Real career stats/achievements for the Me tab — replaces the previously-hardcoded STATS/ACHIEVEMENTS constants. */
+  @Get('me/stats')
+  getMyStats(@CurrentUser() user: RequestUser) {
+    return this.meAggregates.getMyStats(user.userId);
+  }
+
   @Get('users/search')
   searchUsers(
     @CurrentUser() user: RequestUser,

@@ -83,7 +83,7 @@ export function ScheduleBubble({ message, onProposeTime, onReportScore }: {
     );
   }
 
-  const venue = VENUES.find((v) => v.id === sch.venueId)!;
+  const venueName = VENUES.find((v) => v.id === sch.venueId)?.name ?? sch.venueId;
   const date = slotDate(sch.dayOffset!, sch.hour!);
   return (
     <Card>
@@ -96,7 +96,7 @@ export function ScheduleBubble({ message, onProposeTime, onReportScore }: {
           <Text style={st.fixTime}>{fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}</Text>
           <View style={st.pin}>
             <Feather name="map-pin" size={12} color={color.court} />
-            <Text style={[st.pinText, { fontFamily: f.bodyMed }]}>{venue.name} · {sch.court}</Text>
+            <Text style={[st.pinText, { fontFamily: f.bodyMed }]}>{venueName} · {sch.court}</Text>
           </View>
         </View>
         <View style={{ marginTop: space.sm }}>

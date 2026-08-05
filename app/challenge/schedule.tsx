@@ -6,15 +6,21 @@
  * check against then — see WIRING-PROGRESS.md). `GET /venues/:id/
  * availability?date=` now returns real busy slots derived from real
  * Fixture rows at that venue/day.
+ *
+ * Roadmap V2 follow-up — the venue picker now reads the real, crowdsourced
+ * Venue directory (GET /venues) instead of a hardcoded 3-item mock list.
+ * An inline "add a venue" form covers the (very likely, for a fresh
+ * install) case where the directory is still empty.
  */
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Btn, Chip, useFonts2 } from '@/components/ui';
+import { Btn, Chip, TextField, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { fmtDate } from '@/i18n';
-import { VENUES, fetchVenueAvailability, findOpponent, slotDate, useChatStore } from '@/store/chat';
+import { fetchVenueAvailability, findOpponent, slotDate, useChatStore } from '@/store/chat';
+import { useCreateVenueMutation, useVenuesQuery } from '@/queries/venues';
 import { VenueAvailability } from '@/api/types';
 
 const HOURS = [9, 11, 13, 15, 17, 18, 19, 20];
@@ -35,9 +41,35 @@ export default function ScheduleMatch() {
   const [court, setCourt] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [availability, setAvailability] = useState<VenueAvailability | null>(null);
+  const [addingVenue, setAddingVenue] = useState(false);
+  const [newVenueName, setNewVenueName] = useState('');
+  const [newVenueCity, setNewVenueCity] = useState('');
+  const [newVenueCourt, setNewVenueCourt] = useState('');
 
-  const venue = VENUES.find((v) => v.id === venueId);
+  const { data: venues = [] } = useVenuesQuery();
+  const createVenue = useCreateVenueMutation();
+
+  const venue = venues.find((v) => v.id === venueId);
   const ready = dayOffset != null && hour != null && venueId && court && !submitting;
+
+  const onSaveVenue = async () => {
+    if (!newVenueName.trim() || !newVenueCourt.trim() || createVenue.isPending) return;
+    try {
+      const created = await createVenue.mutateAsync({
+        name: newVenueName.trim(),
+        city: newVenueCity.trim() || undefined,
+        courts: [newVenueCourt.trim()],
+      });
+      setVenueId(created.id);
+      setCourt(null);
+      setAddingVenue(false);
+      setNewVenueName('');
+      setNewVenueCity('');
+      setNewVenueCourt('');
+    } catch {
+      // network/validation errors are already toasted by the api client
+    }
+  };
 
   useEffect(() => {
     if (venueId == null || dayOffset == null) {
@@ -90,12 +122,34 @@ export default function ScheduleMatch() {
       </View>
 
       <Text style={[s.label, { fontFamily: f.bodyMed }]}>{t('pick_venue')}</Text>
+      {venues.length === 0 && !addingVenue ? (
+        <Text style={[s.emptyText, { fontFamily: f.body }]}>{t('venues_empty')}</Text>
+      ) : null}
       <View style={s.chipWrap}>
-        {VENUES.map((v) => (
+        {venues.map((v) => (
           <Chip key={v.id} label={v.name} active={venueId === v.id}
             onPress={() => { setVenueId(v.id); setCourt(null); }} />
         ))}
+        {!addingVenue ? (
+          <Chip label={t('add_venue_btn')} onPress={() => setAddingVenue(true)} />
+        ) : null}
       </View>
+
+      {addingVenue ? (
+        <View style={{ gap: space.sm, marginTop: space.sm }}>
+          <TextField value={newVenueName} onChangeText={setNewVenueName} placeholder={t('add_venue_name_placeholder')} />
+          <TextField value={newVenueCity} onChangeText={setNewVenueCity} placeholder={t('add_venue_city_placeholder')} />
+          <TextField value={newVenueCourt} onChangeText={setNewVenueCourt} placeholder={t('add_venue_court_placeholder')} />
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Btn label={createVenue.isPending ? '…' : t('add_venue_save')} kind="court" onPress={createVenue.isPending ? undefined : onSaveVenue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Btn label={t('add_venue_cancel')} kind="ghost" onPress={() => setAddingVenue(false)} />
+            </View>
+          </View>
+        </View>
+      ) : null}
 
       {venue ? (
         <>
@@ -126,4 +180,5 @@ const s = StyleSheet.create({
   label: { fontSize: 12.5, color: color.ink2, marginTop: space.md, marginBottom: space.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   conflictText: { fontSize: 12.5, color: color.loss, marginTop: space.md },
+  emptyText: { fontSize: 12.5, color: color.ink3, marginBottom: space.sm },
 });

@@ -19,11 +19,12 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Avatar, Btn, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
 import { useAuthStore } from '@/store/auth';
+import { useChatStore } from '@/store/chat';
 import {
   useFollowingQuery,
   useFollowMutation,
@@ -34,15 +35,31 @@ import {
 export default function OtherUserProfile() {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const myId = useAuthStore((s) => s.user?.id);
   const { data: profile } = useProfileQuery(userId);
   const { data: following = [] } = useFollowingQuery();
   const followMutation = useFollowMutation();
   const unfollowMutation = useUnfollowMutation();
-  const [busy, setBusy] = useState<'follow' | null>(null);
+  const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
+  const [busy, setBusy] = useState<'follow' | 'message' | null>(null);
 
   if (!profile) return null;
+
+  const onMessage = async () => {
+    setBusy('message');
+    try {
+      const conversationId = await openOrCreateDm({
+        id: userId, name: profile.name, initials: profile.initials, tone: profile.tone, avatarUrl: profile.avatarUrl,
+      });
+      router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+    } catch {
+      // network/validation errors are already toasted by the api client
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const myFollow = following.find((flw) => flw.followeeType === 'user' && flw.followeeUserId === userId);
 
@@ -78,6 +95,9 @@ export default function OtherUserProfile() {
         <View style={s.actionsRow}>
           <View style={{ flex: 1 }}>
             <Btn label={busy === 'follow' ? '…' : followLabel} kind={myFollow?.status === 'active' ? 'ghost' : 'court'} onPress={busy ? undefined : onFollow} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Btn label={busy === 'message' ? '…' : t('contact_btn')} kind="ghost" onPress={busy ? undefined : onMessage} />
           </View>
         </View>
       ) : null}

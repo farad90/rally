@@ -392,6 +392,57 @@ export class CompetitionsService {
   }
 
   /**
+   * Roadmap V2 follow-up — the "browse/discover competitions" list that
+   * never existed (`src/components/competition.tsx`'s own doc comment
+   * flagged this exact gap since Stage 7.5: "no real competition-
+   * discovery/search endpoint"). Same visibility rule as `assertViewable`
+   * below, applied as a list filter instead of a per-id check: a
+   * standalone (no-community) or public-community competition is always
+   * discoverable; a private-community one only for an active member.
+   */
+  async list(
+    viewerUserId: string | null,
+    opts: { q?: string; sportId?: string; communityId?: string } = {},
+  ) {
+    let myCommunityIds: string[] = [];
+    if (viewerUserId) {
+      const memberships = await this.prisma.membership.findMany({
+        where: { userId: viewerUserId, status: 'active' },
+        select: { communityId: true },
+      });
+      myCommunityIds = memberships.map((m) => m.communityId);
+    }
+
+    return this.prisma.competition.findMany({
+      where: {
+        ...(opts.q
+          ? { name: { contains: opts.q, mode: 'insensitive' as const } }
+          : {}),
+        ...(opts.sportId ? { sportId: opts.sportId } : {}),
+        ...(opts.communityId ? { communityId: opts.communityId } : {}),
+        OR: [
+          { communityId: null },
+          { community: { visibility: 'public' } },
+          ...(myCommunityIds.length
+            ? [{ communityId: { in: myCommunityIds } }]
+            : []),
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        sportId: true,
+        formatType: true,
+        communityId: true,
+        community: { select: { name: true } },
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+  }
+
+  /**
    * Visibility gate for the public `GET /competitions/:id` route (Stage
    * 9-blocker fix — this endpoint previously had zero check, so any
    * caller, including unauthenticated ones, could read any competition

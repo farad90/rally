@@ -12,7 +12,9 @@ import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
 import { SPORT_CONFIGS } from '@/components/explore';
 import { MatchFormat, SportId } from '@/types/engine';
-import { VENUES, slotDate, useChatStore } from '@/store/chat';
+import { slotDate } from '@/store/chat';
+import { useVenuesQuery } from '@/queries/venues';
+import { useCreatePartnerRequestMutation } from '@/queries/partner-requests';
 
 const LEVEL_SCALE = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7];
 const DAY_OFFSETS = [0, 1, 2, 3, 4, 5, 6];
@@ -23,7 +25,8 @@ export default function CreatePartnerRequest() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
-  const createPartnerRequest = useChatStore((s) => s.createPartnerRequest);
+  const { data: venues = [] } = useVenuesQuery();
+  const createPartnerRequest = useCreatePartnerRequestMutation();
 
   const [sport, setSport] = useState<SportId>('tennis');
   const [levelMin, setLevelMin] = useState(3);
@@ -34,15 +37,20 @@ export default function CreatePartnerRequest() {
   const [format, setFormat] = useState<MatchFormat>('doubles');
   const [playersNeeded, setPlayersNeeded] = useState(1);
 
-  const ready = dayOffset != null && hour != null && venueId != null && levelMax >= levelMin;
+  const ready = dayOffset != null && hour != null && venueId != null && levelMax >= levelMin && !createPartnerRequest.isPending;
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     if (!ready) return;
-    createPartnerRequest({
-      sport, levelMin, levelMax, dayOffset: dayOffset!, hour: hour!,
-      venueId: venueId!, format, playersNeeded,
-    });
-    router.dismissTo('/explore');
+    try {
+      await createPartnerRequest.mutateAsync({
+        sportId: sport, levelMin, levelMax,
+        scheduledAt: slotDate(dayOffset!, hour!).toISOString(),
+        venueId: venueId!, format, playersNeeded,
+      });
+      router.dismissTo('/explore');
+    } catch {
+      // network/validation errors are already toasted by the api client
+    }
   };
 
   return (
@@ -90,7 +98,7 @@ export default function CreatePartnerRequest() {
 
       <Text style={[s.label, { fontFamily: f.bodyMed }]}>{t('pick_venue')}</Text>
       <View style={s.chipWrap}>
-        {VENUES.map((v) => (
+        {venues.map((v) => (
           <Chip key={v.id} label={v.name} active={venueId === v.id} onPress={() => setVenueId(v.id)} />
         ))}
       </View>
@@ -121,7 +129,7 @@ export default function CreatePartnerRequest() {
       </View>
 
       <View style={{ marginTop: space.lg }}>
-        <Btn label={t('post_request_btn')} kind={ready ? 'court' : 'ghost'} onPress={onSubmit} />
+        <Btn label={createPartnerRequest.isPending ? '…' : t('post_request_btn')} kind={ready ? 'court' : 'ghost'} onPress={onSubmit} />
       </View>
     </ScrollView>
   );

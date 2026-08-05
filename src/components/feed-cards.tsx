@@ -37,12 +37,13 @@ export const COMPETITION = { id: 'c1', name: 'Metro Singles Ladder', type: 'ladd
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
 /* ------------------------------------------------------------------ */
-function Head({ initials, tone, photoUrl, title, meta, ctx, role }: {
+function Head({ initials, tone, photoUrl, title, meta, ctx, role, userId }: {
   initials?: string; tone?: string; photoUrl?: string | null; title: React.ReactNode; meta: string; ctx?: string;
-  role?: 'player' | 'org' | 'club';
+  role?: 'player' | 'org' | 'club'; userId?: string;
 }) {
   const f = useFonts2();
-  return (
+  const router = useRouter();
+  const body = (
     <View style={st.head}>
       {initials ? <Avatar initials={initials} tone={tone} photoUrl={photoUrl} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -54,6 +55,12 @@ function Head({ initials, tone, photoUrl, title, meta, ctx, role }: {
       </View>
       {ctx ? <CtxChip label={ctx} /> : null}
     </View>
+  );
+  if (!userId) return body;
+  return (
+    <Pressable onPress={() => router.push({ pathname: '/profile/[userId]', params: { userId } })}>
+      {body}
+    </Pressable>
   );
 }
 
@@ -82,9 +89,11 @@ function CommentRow({ comment, onEdit, onRequestDelete }: {
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.content ?? '');
   const [saving, setSaving] = useState(false);
+  const goToAuthor = () => router.push({ pathname: '/profile/[userId]', params: { userId: comment.authorId } });
 
   if (comment.deleted) {
     return (
@@ -108,10 +117,14 @@ function CommentRow({ comment, onEdit, onRequestDelete }: {
 
   return (
     <View style={st.commentRow}>
-      <Avatar initials={comment.authorInitials} tone={comment.authorTone} photoUrl={comment.authorAvatarUrl} size={28} />
+      <Pressable onPress={goToAuthor}>
+        <Avatar initials={comment.authorInitials} tone={comment.authorTone} photoUrl={comment.authorAvatarUrl} size={28} />
+      </Pressable>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-          <Text style={[st.commentAuthor, { fontFamily: f.bodyBold }]}>{comment.authorName}</Text>
+          <Pressable onPress={goToAuthor}>
+            <Text style={[st.commentAuthor, { fontFamily: f.bodyBold }]}>{comment.authorName}</Text>
+          </Pressable>
           <Text style={[st.commentMeta, { fontFamily: f.body }]}>
             {relFromIso(comment.createdAt)}{comment.editedAt ? ` · ${t('comment_edited_tag')}` : ''}
           </Text>
@@ -300,7 +313,7 @@ function ActivityEngagement({ activityId, initialLikes, initialComments, initial
 /** A resolved competitor — UGC name, never localized. Shared by
  *  MatchResultCard/ChallengeCard/AcceptedCard's real-data path
  *  (api/src/activity/activity.service.ts's ActivityCardParticipant). */
-export interface CardParticipant { name: string; initials: string; tone: string; avatarUrl?: string | null; rank?: number; }
+export interface CardParticipant { name: string; initials: string; tone: string; avatarUrl?: string | null; rank?: number; userId?: string; }
 
 /**
  * Real data only — the headless card-render route and the Home feed are
@@ -322,31 +335,33 @@ export interface MatchResultCardData {
 export function MatchResultCard({ data }: { data: MatchResultCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const { winner, loser, sets } = data;
   const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
     .filter(Boolean).join(' · ');
+  const goTo = (userId?: string) => userId && router.push({ pathname: '/profile/[userId]', params: { userId } });
   return (
     <Card>
-      <Head initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} />
+      <Head initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} userId={winner.userId} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={[st.side, st.sideWin]}>
+          <Pressable style={[st.side, st.sideWin]} onPress={() => goTo(winner.userId)}>
             <Avatar initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} ring="win" />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{winner.name}</Text>
             <View style={[st.tag, { backgroundColor: color.win }]}>
               <Text style={[st.tagText, { color: color.white, fontFamily: f.bodyBold }]}>{t('winner')}</Text>
             </View>
-          </View>
+          </Pressable>
           <View style={{ justifyContent: 'center' }}>
             <Text style={[st.vs, { fontFamily: f.display }]}>{t('vs')}</Text>
           </View>
-          <View style={[st.side, st.sideLose]}>
+          <Pressable style={[st.side, st.sideLose]} onPress={() => goTo(loser.userId)}>
             <Avatar initials={loser.initials} tone={loser.tone} photoUrl={loser.avatarUrl} />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{loser.name}</Text>
             <View style={[st.tag, { backgroundColor: color.lossSoft }]}>
               <Text style={[st.tagText, { color: color.loss, fontFamily: f.bodyBold }]}>{t('defeated')}</Text>
             </View>
-          </View>
+          </Pressable>
         </View>
 
         {/* Scoreline — LTR island (scoreboard convention) */}
@@ -385,26 +400,28 @@ export interface ChallengeCardData {
 export function ChallengeCard({ data }: { data: ChallengeCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const { challenger, challenged } = data;
   const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
     .filter(Boolean).join(' · ');
+  const goTo = (userId?: string) => userId && router.push({ pathname: '/profile/[userId]', params: { userId } });
   return (
     <Card>
       <Kicker icon="zap" label={t('kicker_challenge')} />
       <Head title={t('challenge_line', { a: challenger.name, b: challenged.name })} meta={meta} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 }}>
-          <View style={st.duelP}>
+          <Pressable style={st.duelP} onPress={() => goTo(challenger.userId)}>
             <Avatar initials={challenger.initials} tone={challenger.tone} photoUrl={challenger.avatarUrl} size={54} />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{challenger.name}</Text>
             {challenger.rank != null ? <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(challenger.rank) })}</Text> : null}
-          </View>
+          </Pressable>
           <View style={st.bolt}><Feather name="zap" size={16} color={color.ink} /></View>
-          <View style={st.duelP}>
+          <Pressable style={st.duelP} onPress={() => goTo(challenged.userId)}>
             <Avatar initials={challenged.initials} tone={challenged.tone} photoUrl={challenged.avatarUrl} size={54} />
             <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{challenged.name}</Text>
             {challenged.rank != null ? <Text style={[st.meta, { fontFamily: f.body }]}>{t('rank_no', { n: fmtNum(challenged.rank) })}</Text> : null}
-          </View>
+          </Pressable>
         </View>
 
         {/* This card is read-only in the feed (and rasterized as a static
@@ -453,7 +470,7 @@ export function AcceptedCard({ data }: { data: AcceptedCardData }) {
     <Card>
       <Head initials={a.initials} tone={a.tone} photoUrl={a.avatarUrl} role="player"
         title={t('accepted_line', { a: a.name, b: b.name })}
-        meta={meta} />
+        meta={meta} userId={a.userId} />
       <View style={st.body}>
         <View style={st.strip}>
           <View style={[st.pulse, { backgroundColor: color.amber }]} />
@@ -488,6 +505,7 @@ export interface TournamentRegistrationCardData {
 export function TournamentRegistrationCard({ data }: { data: TournamentRegistrationCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const { joined } = data;
   const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
     .filter(Boolean).join(' · ');
@@ -495,12 +513,12 @@ export function TournamentRegistrationCard({ data }: { data: TournamentRegistrat
     <Card>
       <Head initials={joined.initials} tone={joined.tone} photoUrl={joined.avatarUrl} role="player"
         title={t('registration_joined_line', { name: joined.name })}
-        meta={meta} ctx={data.competitionName ?? undefined} />
+        meta={meta} ctx={data.competitionName ?? undefined} userId={joined.userId} />
       <View style={st.body}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => joined.userId && router.push({ pathname: '/profile/[userId]', params: { userId: joined.userId } })}>
           <Avatar initials={joined.initials} tone={joined.tone} photoUrl={joined.avatarUrl} />
           <Text style={[st.pname, { fontFamily: f.bodyBold }]}>{joined.name}</Text>
-        </View>
+        </Pressable>
       </View>
       {data.activityId ? (
         <ActivityEngagement
@@ -923,12 +941,12 @@ export function ConversationCard({ conversation }: { conversation: Conversation 
 
   if (message.kind === 'schedule_proposal' && message.schedule!.status === 'accepted') {
     const sch = message.schedule!;
-    const venue = VENUES.find((v) => v.id === sch.venueId)!;
+    const venueName = VENUES.find((v) => v.id === sch.venueId)?.name ?? sch.venueId;
     const date = slotDate(sch.dayOffset!, sch.hour!);
     return (
       <Card>
         <Kicker icon="calendar" label={t('kicker_scheduled')} />
-        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${COMPETITION.name} · ${sch.court}, ${venue.name}`} ctx={COMPETITION.name} />
+        <Head title={`${t('you_tag')} — ${opponent.name}`} meta={`${COMPETITION.name} · ${sch.court}, ${venueName}`} ctx={COMPETITION.name} />
         <View style={st.body}>
           <View style={st.fixture}>
             <View style={st.fixtureTop}>
@@ -944,7 +962,7 @@ export function ConversationCard({ conversation }: { conversation: Conversation 
             <View style={st.mapStrip}>
               <View style={st.pin}>
                 <Feather name="map-pin" size={12} color={color.ball} />
-                <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>{venue.name} · {sch.court}</Text>
+                <Text style={[st.pinText, { fontFamily: f.bodyBold }]}>{venueName} · {sch.court}</Text>
               </View>
             </View>
           </View>

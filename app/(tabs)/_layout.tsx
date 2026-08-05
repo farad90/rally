@@ -11,6 +11,7 @@ import { color } from '@/theme/tokens';
 import { unreadCount, useNotificationsStore } from '@/store/notifications';
 import { connectRealtime, disconnectRealtime } from '@/lib/realtime';
 import { registerForPushNotificationsAsync } from '@/lib/push';
+import { ensureVenuesLoaded } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
 import { Avatar } from '@/components/ui';
 
@@ -57,6 +58,13 @@ export default function TabsLayout() {
   useEffect(() => {
     fetchNotifications().catch(() => {});
   }, [fetchNotifications]);
+
+  // Roadmap V2 follow-up — primes the real Venue directory cache (see
+  // src/store/chat.ts's ensureVenuesLoaded doc comment) once per session,
+  // same "whole authed+onboarded session" scope as the other effects here.
+  useEffect(() => {
+    ensureVenuesLoaded().catch(() => {});
+  }, []);
 
   // Roadmap V2 B12 — same "whole authed+onboarded session" scope as the
   // notifications fetch above. Connects once per session; disconnects on

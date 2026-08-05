@@ -50,7 +50,11 @@ export default function ChatThread() {
   return (
     <View style={s.sheet}>
       <View style={s.handle} />
-      <View style={s.header}>
+      <Pressable
+        style={s.header}
+        disabled={isGroup}
+        onPress={isGroup ? undefined : () => router.push({ pathname: '/profile/[userId]', params: { userId: contact!.id } })}
+      >
         {isGroup ? (
           <View style={s.groupAvatars}>
             {members.slice(0, 3).map((m, i) => (
@@ -63,7 +67,7 @@ export default function ChatThread() {
           <Avatar initials={contact!.initials} tone={contact!.tone} photoUrl={contact!.avatarUrl} size={40} />
         )}
         <Text numberOfLines={1} style={[s.headerName, { fontFamily: f.bodyBold }]}>{headerName}</Text>
-      </View>
+      </Pressable>
 
       <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
         {sorted.length === 0 ? (

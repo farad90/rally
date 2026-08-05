@@ -85,6 +85,7 @@ describe('ActivityService.getCardData', () => {
       tone: 'a1',
       avatarUrl: null,
       rank: 1,
+      userId: 'user-winner',
     });
     expect(data.loser).toEqual({
       name: 'Loser Name',
@@ -92,6 +93,7 @@ describe('ActivityService.getCardData', () => {
       tone: 'a2',
       avatarUrl: null,
       rank: 4,
+      userId: 'user-loser',
     });
     expect(data.sets).toEqual([{ a: 6, b: 4 }]);
     expect(data.competitionName).toBe('Metro Ladder');

@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
@@ -10,6 +10,19 @@ import { RsvpEventDto } from './dto/rsvp-event.dto';
 @Controller()
 export class EventsController {
   constructor(private readonly events: EventsService) {}
+
+  // Discovery/search — Roadmap V2 follow-up. Every caller into this
+  // controller is already authenticated (class-level guard), so this
+  // always resolves the caller's own private-community memberships too.
+  @Get('events')
+  list(
+    @CurrentUser() user: RequestUser,
+    @Query('q') q?: string,
+    @Query('communityId') communityId?: string,
+    @Query('sportId') sportId?: string,
+  ) {
+    return this.events.list(user.userId, { q, communityId, sportId });
+  }
 
   @Post('communities/:communityId/events')
   create(

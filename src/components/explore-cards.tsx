@@ -18,10 +18,9 @@ import { Feather } from '@expo/vector-icons';
 import { Avatar, Card, Chip, RoleChip, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
-import { PartnerRequest, SportConfig } from '@/types/engine';
-import { findPerson, slotDate } from '@/store/chat';
+import { SportConfig } from '@/types/engine';
 import { useAuthStore } from '@/store/auth';
-import { CoachDirectoryEntry } from '@/api/types';
+import { CoachDirectoryEntry, WirePartnerRequest } from '@/api/types';
 
 /* ------------------------------------------------------------------ */
 /* Sport is configuration — CLAUDE.md v2 rule. Every filter/chip below   */
@@ -166,16 +165,16 @@ export function CoachShelfCard({ coach, onPress, onContact }: { coach: CoachDire
   );
 }
 
-export function PartnerShelfCard({ request, onApply }: { request: PartnerRequest; onApply: () => void; }) {
+export function PartnerShelfCard({ request, onApply }: { request: WirePartnerRequest; onApply: () => void; }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const myId = useAuthStore((s) => s.user?.id) ?? '';
-  const date = slotDate(request.dayOffset, request.hour);
-  const applied = request.applicantIds.includes(myId);
+  const date = new Date(request.scheduledAt);
+  const applied = request.applicants.some((a) => a.id === myId);
   return (
     <View style={[st.shelfCard, st.shelfCardWide, shadow.card]}>
       <Text numberOfLines={1} style={[st.shelfName, { fontFamily: f.bodyBold }]}>
-        {t(SPORT_CONFIGS.find((c) => c.id === request.sport)!.nameKey)} · {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')}
+        {t(SPORT_CONFIGS.find((c) => c.id === request.sportId)!.nameKey)} · {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')}
       </Text>
       <Text numberOfLines={1} style={[st.shelfSub, { fontFamily: f.body }]}>
         {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
@@ -225,48 +224,45 @@ export function CoachRow({ coach, onPress, onContact }: { coach: CoachDirectoryE
   );
 }
 
-export function PartnerRequestRow({ request, onApply, onSimulateApplicant, onAccept }: {
-  request: PartnerRequest; onApply: () => void; onSimulateApplicant: () => void; onAccept: (applicantId: string) => void;
+export function PartnerRequestRow({ request, onApply, onAccept }: {
+  request: WirePartnerRequest; onApply: () => void; onAccept: (applicantUserId: string) => void;
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const myId = useAuthStore((s) => s.user?.id) ?? '';
-  const creator = findPerson(request.creatorId);
-  const applied = request.applicantIds.includes(myId);
-  const mine = request.creatorId === myId;
-  const pendingApplicants = request.applicantIds.filter((id) => !request.acceptedIds.includes(id));
-  const date = slotDate(request.dayOffset, request.hour);
+  const applied = request.applicants.some((a) => a.id === myId);
+  const mine = request.creator.id === myId;
+  const acceptedIds = new Set(request.accepted.map((a) => a.id));
+  const pendingApplicants = request.applicants.filter((a) => !acceptedIds.has(a.id));
+  const date = new Date(request.scheduledAt);
   return (
     <Card>
       <View style={st.prBody}>
         <Text style={[st.prTitle, { fontFamily: f.bodyBold }]}>
-          {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')} · {t(SPORT_CONFIGS.find((c) => c.id === request.sport)!.nameKey)}
+          {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')} · {t(SPORT_CONFIGS.find((c) => c.id === request.sportId)!.nameKey)}
         </Text>
         <Text style={[st.prSub, { fontFamily: f.body }]}>
-          {creator ? `${creator.name} · ` : ''}{fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
+          {request.creator.name} · {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
         </Text>
         <Text style={[st.prSub, { fontFamily: f.body }]}>
-          {fmtNum(request.levelMin, { minimumFractionDigits: 1 })}–{fmtNum(request.levelMax, { minimumFractionDigits: 1 })} · {t('players_needed_label', { n: fmtNum(request.playersNeeded - request.acceptedIds.length) })}
+          {fmtNum(request.levelMin, { minimumFractionDigits: 1 })}–{fmtNum(request.levelMax, { minimumFractionDigits: 1 })} · {t('players_needed_label', { n: fmtNum(request.playersNeeded - request.accepted.length) })}
         </Text>
 
         {mine && request.status === 'open' ? (
-          <View style={{ marginTop: space.sm, gap: space.sm }}>
-            {pendingApplicants.map((applicantId) => {
-              const applicant = findPerson(applicantId);
-              if (!applicant) return null;
-              return (
-                <View key={applicantId} style={st.applicantRow}>
+          pendingApplicants.length > 0 ? (
+            <View style={{ marginTop: space.sm, gap: space.sm }}>
+              {pendingApplicants.map((applicant) => (
+                <View key={applicant.id} style={st.applicantRow}>
                   <Text style={[st.applicantName, { fontFamily: f.bodyMed }]}>{applicant.name}</Text>
-                  <Pressable style={st.acceptBtn} onPress={() => onAccept(applicantId)}>
+                  <Pressable style={st.acceptBtn} onPress={() => onAccept(applicant.id)}>
                     <Text style={[st.acceptBtnText, { fontFamily: f.bodyBold }]}>{t('accept_btn')}</Text>
                   </Pressable>
                 </View>
-              );
-            })}
-            <Pressable style={[st.applyBtn, st.applyBtnOn, { marginTop: 0 }]} onPress={onSimulateApplicant}>
-              <Text style={[st.applyBtnText, { fontFamily: f.bodyBold, color: color.ink2 }]}>{t('sim_applicant_btn')}</Text>
-            </Pressable>
-          </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[st.prSub, { fontFamily: f.body, marginTop: space.sm }]}>{t('no_applicants_yet')}</Text>
+          )
         ) : request.status === 'open' ? (
           <Pressable style={[st.applyBtn, applied && st.applyBtnOn]} onPress={onApply} disabled={applied}>
             <Text style={[st.applyBtnText, { fontFamily: f.bodyBold }, applied && st.applyBtnTextOn]}>{applied ? t('applied_label') : t('apply_btn')}</Text>

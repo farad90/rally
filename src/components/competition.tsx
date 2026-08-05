@@ -2,23 +2,29 @@
  * Rally Competitions tab shell — Stage 7.5 deliverable 4b. Needs-you /
  * Playing / Organizing now read real data (`GET /me/competitions`, `GET
  * /me/challenges`, real chat conversations) instead of the Stage 3 mock
- * arrays. Discover strip is dropped for this stage rather than faked —
- * there is no real competition-discovery/search endpoint (only the
- * minimal `GET /me/*` aggregates and, from deliverable 5a, `GET
- * /communities` — neither is "browse competitions"), so a mock discover
- * list would be pure demo data with nothing behind it. History stays as
- * a static empty-state card (unchanged from Stage 3 — nothing to wire).
+ * arrays. History stays as a static empty-state card (unchanged from
+ * Stage 3 — nothing to wire).
+ *
+ * Discover strip (Roadmap V2 follow-up) — was dropped entirely at Stage
+ * 7.5 for the same honest reason ("no real competition-discovery/search
+ * endpoint — a mock discover list would be pure demo data with nothing
+ * behind it"). `GET /competitions` now exists (see
+ * src/queries/discover-competitions.ts), so this is real: standalone and
+ * public-community competitions the caller isn't already playing/
+ * organizing, per the v2 IA's own Needs-you → Playing → Organizing →
+ * Discover → History ordering.
  */
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Card, Chip, ChipRow, useFonts2 } from '@/components/ui';
 import { findPerson, latestMessage, useChatStore } from '@/store/chat';
 import { useCompetitionsStore } from '@/store/competitions';
+import { useDiscoverCompetitionsQuery } from '@/queries/discover-competitions';
 import { MyCompetitionSummary } from '@/api/types';
-import { color, radius, space } from '@/theme/tokens';
+import { color, radius, shadow, space } from '@/theme/tokens';
 
 type FormatFilter = 'fmt_all' | 'fmt_ladders' | 'fmt_tournaments' | 'fmt_leagues' | 'fmt_team' | 'fmt_box';
 const FORMAT_KEYS: FormatFilter[] = ['fmt_all', 'fmt_ladders', 'fmt_tournaments', 'fmt_leagues', 'fmt_team', 'fmt_box'];
@@ -216,6 +222,50 @@ function Organizing({ items }: { items: MyCompetitionSummary[] }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Discover — Roadmap V2 follow-up (see the file's own doc comment).    */
+/* Excludes anything already in Playing/Organizing so this never just    */
+/* re-lists the sections above it.                                      */
+/* ------------------------------------------------------------------ */
+function Discover({ excludeIds }: { excludeIds: Set<string> }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const { data: all = [] } = useDiscoverCompetitionsQuery();
+  const items = all.filter((c) => !excludeIds.has(c.id)).slice(0, 10);
+
+  return (
+    <>
+      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('discover_title')}</Text>
+      {items.length === 0 ? (
+        <Card>
+          <View style={st.emptyRow}>
+            <Text style={[st.emptyText, { fontFamily: f.body }]}>{t('discover_empty')}</Text>
+          </View>
+        </Card>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          {items.map((c) => (
+            <Pressable
+              key={c.id}
+              style={[st.discoverCard, shadow.card]}
+              onPress={() => router.push({ pathname: '/competition/[id]', params: { id: c.id } })}
+            >
+              <Text numberOfLines={1} style={[st.playingName, { fontFamily: f.bodyBold }]}>{c.name}</Text>
+              <Text numberOfLines={1} style={[st.orgPulse, { fontFamily: f.body }]}>
+                {t(`sport_${c.sportId}`)} · {t(`fmt_engine_${c.formatType}`)}
+              </Text>
+              {c.community ? (
+                <Text numberOfLines={1} style={[st.orgPulse, { fontFamily: f.body, color: color.ink3 }]}>{c.community.name}</Text>
+              ) : null}
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* History                                                              */
 /* ------------------------------------------------------------------ */
 function History() {
@@ -254,6 +304,7 @@ export function CompetitionsScreen() {
 
   const playing = mine.filter((c) => (c.role === 'player' || c.role === 'both') && matchesFormat(c, format));
   const organizing = mine.filter((c) => (c.role === 'organizer' || c.role === 'both') && matchesFormat(c, format));
+  const mineIds = new Set(mine.map((c) => c.id));
 
   return (
     <View>
@@ -266,6 +317,7 @@ export function CompetitionsScreen() {
       <NeedsYou />
       <Playing items={playing} />
       <Organizing items={organizing} />
+      <Discover excludeIds={mineIds} />
       <History />
     </View>
   );
@@ -277,6 +329,8 @@ const st = StyleSheet.create({
 
   emptyRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md },
   emptyText: { fontSize: 13, color: color.ink2, flex: 1 },
+
+  discoverCard: { width: 200, backgroundColor: color.paper, borderRadius: radius.card, padding: space.md, gap: 2 },
 
   needsRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   needsRowDivider: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },

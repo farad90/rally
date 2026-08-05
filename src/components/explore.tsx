@@ -22,24 +22,23 @@ import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Chip, useFonts2 } from '@/components/ui';
-import { COMPETITION } from '@/components/feed';
 import {
   SPORT_CONFIGS, ResultRow, SearchBar, FilterRow, Shelf, ShelfCard, CoachShelfCard,
   PartnerShelfCard, SearchSection, CoachRow, PartnerRequestRow,
 } from '@/components/explore-cards';
 import { color, radius, space } from '@/theme/tokens';
 import { currentLocale, fmtDate, fmtNum, LOCALES } from '@/i18n';
-import {
-  EventSummary, LanguageCode, PartnerRequest, SportId, VenueSummary,
-} from '@/types/engine';
-import {
-  VENUES as CHAT_VENUES, findPerson, slotDate, useChatStore,
-} from '@/store/chat';
+import { LanguageCode, SportId } from '@/types/engine';
+import { findPerson, slotDate, useChatStore } from '@/store/chat';
 import { useAuthStore } from '@/store/auth';
 import { useCommunitySearchQuery } from '@/queries/community';
+import { useVenuesQuery } from '@/queries/venues';
+import { useDiscoverCompetitionsQuery } from '@/queries/discover-competitions';
+import { useDiscoverEventsQuery } from '@/queries/discover-events';
+import { useAcceptPartnerRequestMutation, useApplyPartnerRequestMutation, usePartnerRequestsQuery } from '@/queries/partner-requests';
 import { searchUsers } from '@/store/social';
 import { searchCoaches } from '@/store/coach';
-import { CoachDirectoryEntry, UserSearchResult } from '@/api/types';
+import { CoachDirectoryEntry, UserSearchResult, WirePartnerRequest } from '@/api/types';
 
 export { SPORT_CONFIGS };
 
@@ -53,23 +52,6 @@ const MY_LEVEL: Record<SportId, number> = { tennis: 4.5, padel: 3.5, pickleball:
 /* @/store/social + @/store/coach). Everything else in this section     */
 /* stays mock — names/bios/cities are UGC → never localized.            */
 /* ------------------------------------------------------------------ */
-const EVENTS: EventSummary[] = [
-  { id: 'ev1', name: 'Sunset Padel Night', sport: 'padel', dayOffset: 3, hour: 17, venueName: 'Bayview Courts', distanceKm: 6 },
-  { id: 'ev2', name: 'Weekend Tennis Mixer', sport: 'tennis', dayOffset: 5, hour: 10, venueName: 'Club Pinehurst', distanceKm: 3 },
-  { id: 'ev3', name: 'Pickleball Social', sport: 'pickleball', dayOffset: 2, hour: 18, venueName: 'Downtown Pickleball Club', distanceKm: 14 },
-];
-
-const VENUES: VenueSummary[] = CHAT_VENUES.map((v, i) => ({
-  id: v.id, name: v.name, city: i === 2 ? 'The Hague' : 'Rotterdam', distanceKm: 3 + i * 4, courts: v.courts.length,
-}));
-
-interface CompetitionResult { id: string; name: string; sport: SportId; formatKey: string; }
-const COMPETITIONS: CompetitionResult[] = [
-  { id: COMPETITION.id, name: COMPETITION.name, sport: 'tennis', formatKey: 'fmt_ladders' },
-  { id: 'comp2', name: 'Spring Doubles Open', sport: 'tennis', formatKey: 'fmt_tournaments' },
-  { id: 'comp3', name: 'Metro Padel League', sport: 'padel', formatKey: 'fmt_leagues' },
-];
-
 interface MiniTournament { id: string; name: string; sport: SportId; dayOffset: number; }
 const MINI_TOURNAMENTS: MiniTournament[] = [
   { id: 'mt1', name: 'Saturday Padel Knockout', sport: 'padel', dayOffset: 4 },
@@ -99,9 +81,12 @@ const LEVEL_BUCKETS = [
 
 /** Players/Coaches "nearby" — user-confirmed geo strategy (B8, Roadmap V2):
  *  no lat/lng anywhere in the schema, so "nearby" means same city string as
- *  the viewer's own `User.city`, not a real distance radius. Only these two
- *  sections use this bucket set; Events/Venues keep the mock DISTANCE_BUCKETS
- *  above (out of B8's scope — no backend Event/Venue directory exists). */
+ *  the viewer's own `User.city`, not a real distance radius. Venues joined
+ *  this bucket set once a real Venue directory shipped (Roadmap V2
+ *  follow-up) — same city-string strategy, its `city` field is real UGC
+ *  now, not a fabricated distance. Events keeps the mock DISTANCE_BUCKETS
+ *  below (still out of scope — no backend Event search/list endpoint
+ *  exists yet). */
 const CITY_BUCKETS = [
   { key: 'city_nearby' },
   { key: 'fmt_all' },
@@ -139,10 +124,14 @@ export function ExploreScreen() {
   const [players, setPlayers] = useState<UserSearchResult[]>([]);
   const [coaches, setCoaches] = useState<CoachDirectoryEntry[]>([]);
 
-  const partnerRequests = useChatStore((s) => s.partnerRequests);
-  const applyToPartnerRequest = useChatStore((s) => s.applyToPartnerRequest);
-  const simulateApplicant = useChatStore((s) => s.simulateApplicant);
-  const acceptApplicant = useChatStore((s) => s.acceptApplicant);
+  // Roadmap V2 follow-up — real Partner Finder (previously fully local/
+  // simulated, see src/store/chat.ts's doc comment). `simulateApplicant`
+  // had no real-world equivalent and is gone, not ported.
+  const { data: partnerRequests = [] } = usePartnerRequestsQuery();
+  const applyMutation = useApplyPartnerRequestMutation();
+  const acceptMutation = useAcceptPartnerRequestMutation();
+  const applyToPartnerRequest = (requestId: string) => applyMutation.mutate(requestId);
+  const acceptApplicant = (requestId: string, applicantUserId: string) => acceptMutation.mutate({ requestId, applicantUserId });
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const myId = useAuthStore((s) => s.user?.id) ?? '';
   const myCity = useAuthStore((s) => s.user?.city) || '';
@@ -153,6 +142,17 @@ export function ExploreScreen() {
   // hand-roll. Every other section here stays a local mock filter; only
   // Clubs has a real backend list to call.
   const { data: communityResults = [] } = useCommunitySearchQuery(debounced.trim() || undefined);
+  // Roadmap V2 follow-up — real Venue directory (previously a hardcoded
+  // mock), same server-search + client-side city-bucket filter shape as
+  // Clubs above.
+  const { data: realVenues = [] } = useVenuesQuery(debounced.trim() || undefined);
+  // Roadmap V2 follow-up — real competition discovery (previously a
+  // hardcoded 3-item mock whose "onPress" didn't even deep-link into the
+  // specific competition, just the tab).
+  const { data: discoverCompetitions = [] } = useDiscoverCompetitionsQuery({ q: debounced.trim() || undefined });
+  // Roadmap V2 follow-up — real event discovery (previously a hardcoded
+  // 3-item mock with fabricated distances).
+  const { data: discoverEvents = [] } = useDiscoverEventsQuery({ q: debounced.trim() || undefined });
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 300);
@@ -194,13 +194,12 @@ export function ExploreScreen() {
 
   const matchPlayers = players.filter((p) => p.sports.length > 0 && localeIncludes(p.name, q, tag));
   const matchCoaches = coaches.filter((c) => localeIncludes(c.name, q, tag) || localeIncludes(c.bio, q, tag));
-  const matchCompetitions = COMPETITIONS.filter((c) => localeIncludes(c.name, q, tag));
+  const matchCompetitions = discoverCompetitions; // already server-filtered by `q=` above
   const matchClubs = communityResults; // already server-filtered by `search=` above
-  const matchEvents = EVENTS.filter((e) => localeIncludes(e.name, q, tag));
-  const matchVenues = VENUES.filter((v) => localeIncludes(v.name, q, tag));
+  const matchEvents = discoverEvents; // already server-filtered by `q=` above
+  const matchVenues = realVenues; // already server-filtered by `q=` above
   const matchPartners = partnerRequests.filter((r) => {
-    const creator = findPerson(r.creatorId);
-    return creator ? localeIncludes(creator.name, q, tag) || localeIncludes(t(`sport_${r.sport}`), q, tag) : localeIncludes(t(`sport_${r.sport}`), q, tag);
+    return localeIncludes(r.creator.name, q, tag) || localeIncludes(t(`sport_${r.sportId}`), q, tag);
   });
 
   const totalMatches = matchPlayers.length + matchCoaches.length + matchCompetitions.length
@@ -215,7 +214,7 @@ export function ExploreScreen() {
     }
   };
 
-  const onApply = (request: PartnerRequest) => applyToPartnerRequest(request.id);
+  const onApply = (request: WirePartnerRequest) => applyToPartnerRequest(request.id);
 
   /* ---- "see all" filtered view ---- */
   if (activeSection) {
@@ -232,7 +231,7 @@ export function ExploreScreen() {
           active={sportFilter}
           onChange={(k) => setSportFilter(k as SportId | 'fmt_all')}
         />
-        {(activeSection === 'players' || activeSection === 'coaches') ? (
+        {(activeSection === 'players' || activeSection === 'coaches' || activeSection === 'venues') ? (
           <FilterRow
             label={t('filter_city')}
             options={CITY_BUCKETS.map((b) => ({ key: b.key, label: t(b.key) }))}
@@ -269,33 +268,39 @@ export function ExploreScreen() {
               const shown = displaySport(p.sports)!;
               return (
                 <ResultRow key={p.id} initials={p.initials} tone={p.tone} name={p.name}
-                  subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}${p.city ? ` · ${p.city}` : ''}`} />
+                  subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}${p.city ? ` · ${p.city}` : ''}`}
+                  onPress={() => router.push({ pathname: '/profile/[userId]', params: { userId: p.id } })} />
               );
             })}
           {activeSection === 'coaches' && matchCoaches
             .filter((c) => matchesAnySport(c.sportsCoached) && withinCity(c.city) && matchesLang(c.languages))
             .map((c) => <CoachRow key={c.id} coach={c} onPress={() => router.push({ pathname: '/coach/[id]', params: { id: c.id } })} onContact={() => onContactCoach(c)} />)}
-          {activeSection === 'competitions' && matchCompetitions.filter((c) => matchesSport(c.sport)).map((c) => (
+          {activeSection === 'competitions' && matchCompetitions.filter((c) => matchesSport(c.sportId as SportId)).map((c) => (
             <ResultRow key={c.id} icon="award" name={c.name}
-              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === c.sport)!.nameKey)} · ${t(c.formatKey)}`}
-              onPress={() => router.push('/competitions')} />
+              subtitle={`${t(`sport_${c.sportId}`)} · ${t(`fmt_engine_${c.formatType}`)}`}
+              onPress={() => router.push({ pathname: '/competition/[id]', params: { id: c.id } })} />
           ))}
           {activeSection === 'clubs' && matchClubs.filter((c) => c.sports.some(matchesSport)).map((c) => (
             <ResultRow key={c.id} icon="home" name={c.name}
               subtitle={c.sports.map((sp) => t(`sport_${sp}`)).join(' · ')}
               onPress={() => router.push({ pathname: '/community/[id]', params: { id: c.id } })} />
           ))}
-          {activeSection === 'events' && matchEvents.filter((e) => matchesSport(e.sport) && withinDistance(e.distanceKm)).map((e) => (
-            <ResultRow key={e.id} icon="calendar" name={e.name}
-              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === e.sport)!.nameKey)} · ${fmtDate(slotDate(e.dayOffset, e.hour), { weekday: 'short', day: 'numeric', month: 'short' })}`} />
-          ))}
-          {activeSection === 'venues' && matchVenues.filter((v) => withinDistance(v.distanceKm)).map((v) => (
+          {activeSection === 'events' && matchEvents
+            .filter((e) => (e.sportId ? matchesSport(e.sportId as SportId) : sportFilter === 'fmt_all'))
+            .map((e) => (
+              <ResultRow key={e.id} icon="calendar" name={e.title}
+                subtitle={[
+                  e.sportId ? t(SPORT_CONFIGS.find((sc) => sc.id === e.sportId)?.nameKey ?? '') : null,
+                  fmtDate(new Date(e.startAt), { weekday: 'short', day: 'numeric', month: 'short' }),
+                ].filter(Boolean).join(' · ')} />
+            ))}
+          {activeSection === 'venues' && matchVenues.filter((v) => withinCity(v.city ?? '')).map((v) => (
             <ResultRow key={v.id} icon="map-pin" name={v.name}
-              subtitle={`${v.city} · ${fmtNum(v.courts)} ${t('courts_label')}`} />
+              subtitle={`${v.city ?? ''} · ${fmtNum(v.courts.length)} ${t('courts_label')}`} />
           ))}
-          {activeSection === 'partners' && matchPartners.filter((r) => matchesSport(r.sport)).map((r) => (
+          {activeSection === 'partners' && matchPartners.filter((r) => matchesSport(r.sportId as SportId)).map((r) => (
             <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)}
-              onSimulateApplicant={() => simulateApplicant(r.id)} onAccept={(applicantId) => acceptApplicant(r.id, applicantId)} />
+              onAccept={(applicantUserId) => acceptApplicant(r.id, applicantUserId)} />
           ))}
         </View>
       </View>
@@ -318,7 +323,8 @@ export function ExploreScreen() {
                 const shown = displaySport(p.sports)!;
                 return (
                   <ResultRow key={p.id} initials={p.initials} tone={p.tone} name={p.name}
-                    subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}${p.city ? ` · ${p.city}` : ''}`} />
+                    subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === shown.sport)!.nameKey)} · ${fmtNum(shown.level, { minimumFractionDigits: 1 })}${p.city ? ` · ${p.city}` : ''}`}
+                    onPress={() => router.push({ pathname: '/profile/[userId]', params: { userId: p.id } })} />
                 );
               })}
             </SearchSection>
@@ -330,8 +336,8 @@ export function ExploreScreen() {
             <SearchSection title={t('search_competitions')} count={matchCompetitions.length} onSeeAll={() => setActiveSection('competitions')}>
               {matchCompetitions.slice(0, 3).map((c) => (
                 <ResultRow key={c.id} icon="award" name={c.name}
-                  subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === c.sport)!.nameKey)} · ${t(c.formatKey)}`}
-                  onPress={() => router.push('/competitions')} />
+                  subtitle={`${t(`sport_${c.sportId}`)} · ${t(`fmt_engine_${c.formatType}`)}`}
+                  onPress={() => router.push({ pathname: '/competition/[id]', params: { id: c.id } })} />
               ))}
             </SearchSection>
             <SearchSection title={t('search_clubs')} count={matchClubs.length} onSeeAll={() => setActiveSection('clubs')}>
@@ -343,19 +349,22 @@ export function ExploreScreen() {
             </SearchSection>
             <SearchSection title={t('search_events')} count={matchEvents.length} onSeeAll={() => setActiveSection('events')}>
               {matchEvents.slice(0, 3).map((e) => (
-                <ResultRow key={e.id} icon="calendar" name={e.name}
-                  subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === e.sport)!.nameKey)} · ${fmtDate(slotDate(e.dayOffset, e.hour), { weekday: 'short', day: 'numeric', month: 'short' })}`} />
+                <ResultRow key={e.id} icon="calendar" name={e.title}
+                  subtitle={[
+                    e.sportId ? t(SPORT_CONFIGS.find((sc) => sc.id === e.sportId)?.nameKey ?? '') : null,
+                    fmtDate(new Date(e.startAt), { weekday: 'short', day: 'numeric', month: 'short' }),
+                  ].filter(Boolean).join(' · ')} />
               ))}
             </SearchSection>
             <SearchSection title={t('search_venues')} count={matchVenues.length} onSeeAll={() => setActiveSection('venues')}>
               {matchVenues.slice(0, 3).map((v) => (
-                <ResultRow key={v.id} icon="map-pin" name={v.name} subtitle={`${v.city} · ${fmtNum(v.courts)} ${t('courts_label')}`} />
+                <ResultRow key={v.id} icon="map-pin" name={v.name} subtitle={`${v.city ?? ''} · ${fmtNum(v.courts.length)} ${t('courts_label')}`} />
               ))}
             </SearchSection>
             <SearchSection title={t('search_partner_requests')} count={matchPartners.length} onSeeAll={() => setActiveSection('partners')}>
               {matchPartners.slice(0, 3).map((r) => (
                 <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)}
-              onSimulateApplicant={() => simulateApplicant(r.id)} onAccept={(applicantId) => acceptApplicant(r.id, applicantId)} />
+                  onAccept={(applicantUserId) => acceptApplicant(r.id, applicantUserId)} />
               ))}
             </SearchSection>
           </>
@@ -365,10 +374,11 @@ export function ExploreScreen() {
   }
 
   /* ---- zero-state: discovery shelves (v2 doc §5) ---- */
-  const needsPartner = partnerRequests.filter((r) =>
-    r.status === 'open' && r.creatorId !== myId && r.levelMin <= MY_LEVEL[r.sport] && r.levelMax >= MY_LEVEL[r.sport]
-  );
-  const openRegistration = COMPETITIONS.filter((c) => c.id !== COMPETITION.id);
+  const needsPartner = partnerRequests.filter((r) => {
+    const sportId = r.sportId as SportId;
+    return r.status === 'open' && r.creator.id !== myId && r.levelMin <= MY_LEVEL[sportId] && r.levelMax >= MY_LEVEL[sportId];
+  });
+  const openRegistration = discoverCompetitions;
   const coachesNearby = myCity ? coaches.filter((c) => c.city === myCity) : [];
   const suggestedPlayers = players.filter((p) => p.sports.length > 0).slice(0, 4);
   const suggestedClubs = communityResults.slice(0, 2);
@@ -395,8 +405,8 @@ export function ExploreScreen() {
         <Shelf title={t('shelf_open_registration')}>
           {openRegistration.map((c) => (
             <ShelfCard key={c.id} icon="award" name={c.name}
-              subtitle={`${t(SPORT_CONFIGS.find((sc) => sc.id === c.sport)!.nameKey)} · ${t(c.formatKey)}`}
-              onPress={() => router.push('/competitions')} />
+              subtitle={`${t(`sport_${c.sportId}`)} · ${t(`fmt_engine_${c.formatType}`)}`}
+              onPress={() => router.push({ pathname: '/competition/[id]', params: { id: c.id } })} />
           ))}
         </Shelf>
       ) : null}

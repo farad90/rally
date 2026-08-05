@@ -138,22 +138,7 @@ export interface VenueSummary {
 
 export type MatchFormat = 'singles' | 'doubles';
 
-/** Partner Finder request — v2 doc §5, lives in the Stage 4 chat store
- *  (acceptance mutates that same store, per the Stage 5 brief). */
-export interface PartnerRequest {
-  id: string;
-  creatorId: string; // 'me' or an OPPONENTS id
-  sport: SportId;
-  levelMin: number;
-  levelMax: number;
-  dayOffset: number;
-  hour: number;
-  venueId: string;
-  format: MatchFormat;
-  playersNeeded: number;
-  applicantIds: string[];
-  acceptedIds: string[];
-  status: 'open' | 'filled';
-  calendarAdded?: boolean; // set true once filled — calendar-entry stub, no real calendar system yet
-  createdAt: number;
-}
+/** Partner Finder request — Roadmap V2 follow-up made this real
+ *  (api/src/partner-requests/), see @/api/types's WirePartnerRequest and
+ *  @/queries/partner-requests for the real wire shape/hooks. This local
+ *  mock-only shape was removed with it. */

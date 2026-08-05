@@ -1,14 +1,14 @@
 /**
  * Rally chat store — Stage 7.5. Conversations/messages are now backed by
  * the real backend (api/src/chat/): fetched lists get MERGED into local
- * state rather than replacing it outright, because Partner Finder's group-
- * conversation creation (`acceptApplicant`, below) stays entirely local —
- * there is no `PartnerRequest` model or endpoint on the backend at all
- * (confirmed: not in the Prisma schema, not in FRONTEND-DONE.md's backend
- * contract list either — Partner Finder was always documented as "fully
- * client-side/mock", v2.2 doesn't scope it as Telegram/backend work
- * either). Replacing the whole array on every fetch would wipe those
- * locally-created demo threads out of the inbox the next time it refreshes.
+ * state rather than replacing it outright, to never clobber a
+ * just-created-locally conversation before the next fetch resolves.
+ *
+ * Roadmap V2 follow-up — Partner Finder is real now too
+ * (api/src/partner-requests/), no longer local/simulated; see
+ * src/queries/partner-requests.ts. Its group-conversation-on-fill
+ * provisioning lives server-side (PartnerRequestsService.accept), not in
+ * this store anymore.
  *
  * `hasConflict`'s `BUSY_SLOTS` demo is dropped outright (see below) rather
  * than deferred — it has no real backend counterpart to defer TO (no
@@ -25,7 +25,6 @@
  * `POST /stages/:stageId/challenges`, used from a real ladder view, not this store.
  */
 import { create } from 'zustand';
-import { MatchFormat, PartnerRequest, SportId } from '@/types/engine';
 import { apiFetch } from '@/api/client';
 import { VenueAvailability, VisibleProfile, WireConversation, WireMessage, WireMessagePage } from '@/api/types';
 import { useAuthStore } from '@/store/auth';
@@ -100,12 +99,28 @@ async function resolveContactsFor(conversation: WireConversation): Promise<void>
   await Promise.all(ids.map((id) => resolveContact(id).catch(() => undefined)));
 }
 
-export interface Venue { id: string; name: string; courts: string[]; }
-export const VENUES: Venue[] = [
-  { id: 'v1', name: 'Riverside Racket Club', courts: ['Court 1', 'Court 2'] },
-  { id: 'v2', name: 'Club Pinehurst', courts: ['Court 1', 'Court 2', 'Court 3'] },
-  { id: 'v3', name: 'Bayview Courts', courts: ['Court A', 'Court B'] },
-];
+export interface Venue { id: string; name: string; city?: string | null; courts: string[]; }
+/**
+ * Roadmap V2 follow-up — was a hardcoded 3-item mock; now a real, lazily-
+ * loaded cache of the actual Venue directory (GET /venues), mirroring this
+ * file's own EXTRA_CONTACTS/registerContacts precedent for "sync read,
+ * async-primed" reference data. New code with a screen mounted long enough
+ * to need reactive updates should prefer src/queries/venues.ts's
+ * useVenuesQuery() instead — this array is for the handful of existing
+ * render-time `.find()` display lookups (chat bubbles, ladder rows) that
+ * predate React Query and aren't worth a bigger rewrite for.
+ */
+export let VENUES: Venue[] = [];
+let venuesLoaded = false;
+export async function ensureVenuesLoaded(): Promise<void> {
+  if (venuesLoaded) return;
+  venuesLoaded = true;
+  try {
+    VENUES = await apiFetch<Venue[]>('/venues');
+  } catch {
+    venuesLoaded = false; // allow a retry on the next call
+  }
+}
 
 export function slotDate(dayOffset: number, hour: number): Date {
   const d = new Date();
@@ -229,16 +244,9 @@ function prependMessagesForConversation(existing: Message[], older: Message[]): 
   return [...older.filter((m) => !existingIds.has(m.id)), ...existing];
 }
 
-const SEED_PARTNER_REQUESTS: PartnerRequest[] = [
-  { id: 'pr1', creatorId: 'p6', sport: 'tennis', levelMin: 4, levelMax: 5, dayOffset: 2, hour: 18, venueId: 'v1', format: 'singles', playersNeeded: 1, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
-  { id: 'pr2', creatorId: 'p3', sport: 'padel', levelMin: 3, levelMax: 4, dayOffset: 1, hour: 9, venueId: 'v3', format: 'doubles', playersNeeded: 2, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
-  { id: 'pr3', creatorId: 'p7', sport: 'padel', levelMin: 2.5, levelMax: 3.5, dayOffset: 4, hour: 17, venueId: 'v2', format: 'doubles', playersNeeded: 1, applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now() },
-];
-
 interface ChatState {
   conversations: Conversation[];
   messages: Message[];
-  partnerRequests: PartnerRequest[];
   // Roadmap V2 A9 — per-conversation pagination cursor. Absent key = never
   // fetched; null = fetched and exhausted (no older page); a string = the
   // cursor for the next fetchOlderMessages call.
@@ -266,14 +274,6 @@ interface ChatState {
 
   /** Plain dm, no gate (coach doc §5: "Contact coach... opens/reuses a dm"). */
   openOrCreateDm: (contact: Contact) => Promise<string>;
-
-  createPartnerRequest: (data: {
-    sport: SportId; levelMin: number; levelMax: number; dayOffset: number; hour: number;
-    venueId: string; format: MatchFormat; playersNeeded: number;
-  }) => string;
-  applyToPartnerRequest: (requestId: string) => void;
-  simulateApplicant: (requestId: string) => void;
-  acceptApplicant: (requestId: string, applicantId: string) => void;
 }
 
 function scoreToWin(sets: SetScore[]): boolean {
@@ -286,7 +286,6 @@ function myId(): string {
 export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   messages: [],
-  partnerRequests: SEED_PARTNER_REQUESTS,
   messagesNextBefore: {},
   loadingOlderMessages: {},
 
@@ -369,73 +368,5 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const conversation = toConversation(wire);
     set((s) => ({ conversations: upsertConversation(s.conversations, conversation) }));
     return conversation.id;
-  },
-
-  createPartnerRequest: (data) => {
-    const id = `pr_${Date.now()}`;
-    set((s) => ({
-      partnerRequests: [
-        { id, creatorId: myId(), applicantIds: [], acceptedIds: [], status: 'open', createdAt: Date.now(), ...data },
-        ...s.partnerRequests,
-      ],
-    }));
-    return id;
-  },
-
-  applyToPartnerRequest: (requestId) => {
-    const me = myId();
-    set((s) => ({
-      partnerRequests: s.partnerRequests.map((r) =>
-        r.id === requestId && !r.applicantIds.includes(me)
-          ? { ...r, applicantIds: [...r.applicantIds, me] }
-          : r
-      ),
-    }));
-  },
-
-  simulateApplicant: (requestId) => {
-    const request = get().partnerRequests.find((r) => r.id === requestId);
-    if (!request) return;
-    const taken = new Set([request.creatorId, ...request.applicantIds, ...request.acceptedIds]);
-    const candidate = OPPONENTS.find((o) => !taken.has(o.id));
-    if (!candidate) return;
-    set((s) => ({
-      partnerRequests: s.partnerRequests.map((r) =>
-        r.id === requestId ? { ...r, applicantIds: [...r.applicantIds, candidate.id] } : r
-      ),
-    }));
-  },
-
-  acceptApplicant: (requestId, applicantId) => {
-    const request = get().partnerRequests.find((r) => r.id === requestId);
-    if (!request) return;
-    const acceptedIds = [...request.acceptedIds, applicantId];
-    const filled = acceptedIds.length >= request.playersNeeded;
-
-    set((s) => ({
-      partnerRequests: s.partnerRequests.map((r) =>
-        r.id === requestId ? { ...r, acceptedIds, status: filled ? 'filled' : 'open', calendarAdded: filled || r.calendarAdded } : r
-      ),
-    }));
-
-    if (!filled) return;
-
-    const me = myId();
-    const memberIds = Array.from(new Set([request.creatorId, ...acceptedIds])).filter((id) => id !== me);
-    const conversationId = `conv_${Date.now()}`;
-    const messageId = `msg_${Date.now()}`;
-    set((s) => ({
-      conversations: [
-        {
-          id: conversationId, type: 'group', memberIds, createdAt: Date.now(),
-          contextRef: { type: 'partner_request', id: requestId, name: '' },
-        },
-        ...s.conversations,
-      ],
-      messages: [
-        ...s.messages,
-        { id: messageId, conversationId, kind: 'system', createdAt: Date.now(), system: { key: 'partner_group_created' } },
-      ],
-    }));
   },
 }));

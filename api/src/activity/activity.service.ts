@@ -20,6 +20,10 @@ export interface ActivityCardParticipant {
   tone: string;
   avatarUrl: string | null;
   rank?: number;
+  // Roadmap V2 follow-up — lets the frontend link a participant to their
+  // real profile (/profile/[userId]). Undefined for a pair/team Entry
+  // (no single real User to link to), always set for resolveUserParticipant.
+  userId?: string;
 }
 
 /**
@@ -246,6 +250,7 @@ export class ActivityService {
       tone: user?.tone ?? 'a1',
       avatarUrl: user?.avatarUrl ?? null,
       rank: entry.standingEntry?.rank,
+      userId: memberUserIds.length === 1 ? memberUserIds[0] : undefined,
     };
   }
 
@@ -273,6 +278,7 @@ export class ActivityService {
       initials: user.initials,
       tone: user.tone,
       avatarUrl: user.avatarUrl,
+      userId,
     };
   }
 

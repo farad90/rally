@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -21,6 +21,24 @@ export class CompetitionsController {
   @Post()
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateCompetitionDto) {
     return this.competitions.create(user.userId, dto);
+  }
+
+  // Discovery/search — Roadmap V2 follow-up. OptionalJwtAuthGuard so an
+  // anonymous caller still sees every standalone/public-community
+  // competition, same convention as GET /competitions/:id above.
+  @UseGuards(OptionalJwtAuthGuard)
+  @Get()
+  list(
+    @OptionalCurrentUser() user?: RequestUser,
+    @Query('q') q?: string,
+    @Query('sportId') sportId?: string,
+    @Query('communityId') communityId?: string,
+  ) {
+    return this.competitions.list(user?.userId ?? null, {
+      q,
+      sportId,
+      communityId,
+    });
   }
 
   @UseGuards(OptionalJwtAuthGuard)
