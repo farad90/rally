@@ -25,7 +25,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Avatar, Btn, RoleChip, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, RoleChip, SheetHandle, useFonts2 } from '@/components/ui';
 import { SPORT_CONFIGS } from '@/components/explore';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtNum, LOCALES } from '@/i18n';
@@ -87,7 +87,7 @@ export default function CoachDetail() {
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <View style={s.handle} />
+      <SheetHandle />
 
       <View style={s.header}>
         <Avatar initials={coach.initials} tone={coach.tone} size={72} photoUrl={coach.avatarUrl} />
@@ -146,7 +146,6 @@ export default function CoachDetail() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md },
   name: { fontSize: 19, color: color.ink },
   city: { fontSize: 13, color: color.ink2, marginTop: 2 },

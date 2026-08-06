@@ -10,9 +10,26 @@ import {
   Min,
 } from 'class-validator';
 
+// v1 doc §9.1 — "Available is a property, not a separate feature": a
+// brand-new axis, no prior enum value in this schema to extend.
+const PURPOSES = [
+  'match',
+  'practiceRally',
+  'friendlyGame',
+  'training',
+] as const;
+export type PartnerRequestPurposeDto = (typeof PURPOSES)[number];
+
 export class CreatePartnerRequestDto {
   @IsString()
   sportId!: string;
+
+  // Optional, default 'match' — mirrors the schema's own @default so an
+  // older/unaware caller (or a future direct-API integration) still works
+  // without this field.
+  @IsOptional()
+  @IsIn(PURPOSES)
+  purpose?: PartnerRequestPurposeDto;
 
   @Type(() => Number)
   @IsNumber()
@@ -33,8 +50,15 @@ export class CreatePartnerRequestDto {
   @IsString()
   venueId?: string;
 
-  @IsIn(['singles', 'doubles'])
-  format!: 'singles' | 'doubles';
+  // §9.1 — "Do you already have a court? Yes -> venueId, No -> city."
+  // Exactly which one is set is a frontend radio choice; the service only
+  // requires at least one (see PartnerRequestsService.create).
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsIn(['singles', 'doubles', 'mixedDoubles'])
+  format!: 'singles' | 'doubles' | 'mixedDoubles';
 
   @Type(() => Number)
   @IsInt()

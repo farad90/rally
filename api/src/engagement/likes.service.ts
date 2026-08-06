@@ -8,6 +8,24 @@ export interface LikeSummary {
   likedByMe: boolean;
 }
 
+// Player Connection & Game Discovery v1 §14.4 — the likes-list modal.
+// Render-ready, same "flat, resolved DTO" convention as CommentDto/
+// ActivityCardData (the frontend never re-joins User itself).
+export interface LikerDto {
+  likeId: string;
+  userId: string;
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  likedAt: string;
+}
+
+export interface LikersPage {
+  items: LikerDto[];
+  nextBefore: string | null;
+}
+
 @Injectable()
 export class LikesService {
   constructor(
@@ -73,5 +91,45 @@ export class LikesService {
     await this.assertActivityExists(activityId);
     await this.prisma.like.deleteMany({ where: { activityId, userId } });
     return this.summary(activityId, userId);
+  }
+
+  /**
+   * §14.4 — who liked this card, newest first. Cursor-paginated the same
+   * way ActivityController.listFeed/MessagesService.listMessages already
+   * are: fetch `limit + 1` rows, the extra row (if present) both proves
+   * there's more and supplies `nextBefore`.
+   */
+  async listLikers(
+    activityId: string,
+    opts: { before?: Date; limit: number },
+  ): Promise<LikersPage> {
+    await this.assertActivityExists(activityId);
+    const rows = await this.prisma.like.findMany({
+      where: {
+        activityId,
+        ...(opts.before ? { createdAt: { lt: opts.before } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: opts.limit + 1,
+      include: {
+        user: {
+          select: { id: true, name: true, initials: true, tone: true, avatarUrl: true },
+        },
+      },
+    });
+    const hasMore = rows.length > opts.limit;
+    const page = hasMore ? rows.slice(0, opts.limit) : rows;
+    return {
+      items: page.map((r) => ({
+        likeId: r.id,
+        userId: r.user.id,
+        name: r.user.name,
+        initials: r.user.initials,
+        tone: r.user.tone,
+        avatarUrl: r.user.avatarUrl,
+        likedAt: r.createdAt.toISOString(),
+      })),
+      nextBefore: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+    };
   }
 }

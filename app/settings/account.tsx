@@ -1,22 +1,22 @@
 /**
  * Settings -> Account. Name edit, real avatar/cover-photo upload (Phase 1
- * — replaces the old `// MOCK — no image picker wired yet` stand-in via
- * src/lib/imagePicker.ts + the store's uploadAvatar/uploadCoverPhoto),
- * social links, and the three linked-method rows (Email/Mobile/Telegram),
- * each Link/Unlink calling the src/store/auth.ts actions. At least one
- * method must stay linked — unlinkAuthMethod() returns false and this
- * screen surfaces account_unlink_last_error instead of removing it.
+ * — replaces the old `// MOCK — no image picker wired yet` stand-in — now
+ * via the reusable AvatarUpload/CoverUpload components, src/components/
+ * media-upload.tsx, which own the pick/crop/upload/busy/error flow
+ * end-to-end), social links, and the three linked-method rows (Email/
+ * Mobile/Telegram), each Link/Unlink calling the src/store/auth.ts
+ * actions. At least one method must stay linked — unlinkAuthMethod()
+ * returns false and this screen surfaces account_unlink_last_error
+ * instead of removing it.
  */
 import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
-import { Avatar, Btn, Card, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
-import { ImageCropModal } from '@/components/ImageCropModal';
+import { Btn, Card, Screen, StepHeader, TextField, useFonts2 } from '@/components/ui';
+import { AvatarUpload, CoverUpload } from '@/components/media-upload';
 import { AuthMethodType, useAuthStore } from '@/store/auth';
-import { ApiError } from '@/api/errors';
-import { pickImage } from '@/lib/imagePicker';
-import { color, radius, space } from '@/theme/tokens';
+import { color, space } from '@/theme/tokens';
 
 // Mobile deferred to v2 (see src/components/auth.tsx's AuthMethodButtons
 // doc comment) — not offered as a linkable method here either, so a user
@@ -36,10 +36,6 @@ export default function SettingsAccount() {
 
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(user?.name ?? '');
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [coverBusy, setCoverBusy] = useState(false);
-  const [cropTarget, setCropTarget] = useState<'avatar' | 'cover' | null>(null);
-  const [cropSourceUri, setCropSourceUri] = useState<string | null>(null);
   const [instagramHandle, setInstagramHandle] = useState(user?.instagramHandle ?? '');
   const [whatsappNumber, setWhatsappNumber] = useState(user?.whatsappNumber ?? '');
   const [telegramUsername, setTelegramUsername] = useState(user?.telegramUsername ?? '');
@@ -59,53 +55,6 @@ export default function SettingsAccount() {
       if (!ok) Alert.alert(t('account_unlink_last_error'));
     } catch {
       // network errors are already toasted by the api client
-    }
-  };
-
-  const pickErrorMessage = (error: 'permission' | 'type' | 'size') =>
-    error === 'permission' ? t('image_picker_permission_denied')
-      : error === 'type' ? t('image_picker_invalid_type')
-      : t('image_picker_too_large');
-
-  const onChangeAvatar = async () => {
-    const picked = await pickImage();
-    if (!picked.ok) {
-      if (picked.error !== 'cancelled') Alert.alert(t('upload_error_title'), pickErrorMessage(picked.error));
-      return;
-    }
-    setCropTarget('avatar');
-    setCropSourceUri(picked.image.uri);
-  };
-
-  const onChangeCover = async () => {
-    const picked = await pickImage();
-    if (!picked.ok) {
-      if (picked.error !== 'cancelled') Alert.alert(t('upload_error_title'), pickErrorMessage(picked.error));
-      return;
-    }
-    setCropTarget('cover');
-    setCropSourceUri(picked.image.uri);
-  };
-
-  const onCropCancel = () => {
-    setCropTarget(null);
-    setCropSourceUri(null);
-  };
-
-  const onCropConfirm = async (croppedUri: string) => {
-    const target = cropTarget;
-    setCropTarget(null);
-    setCropSourceUri(null);
-    if (!target) return;
-    const setBusy = target === 'avatar' ? setAvatarBusy : setCoverBusy;
-    const upload = target === 'avatar' ? uploadAvatar : uploadCoverPhoto;
-    setBusy(true);
-    try {
-      await upload(croppedUri, 'image/jpeg', `${target}-${Date.now()}.jpg`);
-    } catch (err) {
-      Alert.alert(t('upload_error_title'), err instanceof ApiError ? err.message : t('upload_generic_error'));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -131,18 +80,18 @@ export default function SettingsAccount() {
     <Screen>
       <StepHeader title={t('settings_section_account')} onBack={() => router.back()} />
 
-      <View style={s.coverPreview}>
-        {user?.coverPhotoUrl ? <Image source={{ uri: user.coverPhotoUrl }} style={s.coverImage} /> : <View style={s.coverPlaceholder} />}
-        <Pressable onPress={coverBusy ? undefined : onChangeCover} hitSlop={10} style={s.coverEditBtn}>
-          <Text style={[s.coverEditText, { fontFamily: f.bodyMed }]}>{coverBusy ? '…' : t('account_cover_label')}</Text>
-        </Pressable>
-      </View>
+      <Text style={[s.section, { fontFamily: f.bodyBold, marginTop: 0 }]}>{t('account_cover_label')}</Text>
+      <CoverUpload photoUrl={user?.coverPhotoUrl} upload={uploadCoverPhoto} />
 
       <View style={s.avatarRow}>
-        <Avatar initials={user?.initials ?? '?'} tone={user?.tone ?? 'a1'} size={64} photoUrl={user?.avatarUrl} />
-        <Pressable onPress={avatarBusy ? undefined : onChangeAvatar} hitSlop={10}>
-          <Text style={[s.avatarEdit, { fontFamily: f.bodyMed }]}>{avatarBusy ? '…' : `${t('account_avatar_label')} · ${t('account_edit_name')}`}</Text>
-        </Pressable>
+        <AvatarUpload
+          initials={user?.initials ?? '?'}
+          tone={user?.tone ?? 'a1'}
+          size={64}
+          photoUrl={user?.avatarUrl}
+          upload={uploadAvatar}
+        />
+        <Text style={[s.avatarLabel, { fontFamily: f.bodyMed }]}>{t('account_avatar_label')}</Text>
       </View>
 
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('name_label')}</Text>
@@ -189,26 +138,13 @@ export default function SettingsAccount() {
           <Btn label={socialBusy ? '…' : t('confirm_dialog_confirm')} kind="court" onPress={socialBusy ? undefined : onSaveSocialLinks} />
         </View>
       </Card>
-
-      <ImageCropModal
-        visible={cropTarget !== null}
-        uri={cropSourceUri}
-        shape={cropTarget === 'cover' ? 'cover' : 'square'}
-        onCancel={onCropCancel}
-        onConfirm={onCropConfirm}
-      />
     </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  coverPreview: { height: 110, borderRadius: radius.card, overflow: 'hidden', marginBottom: space.md, backgroundColor: color.court },
-  coverImage: { width: '100%', height: '100%' },
-  coverPlaceholder: { flex: 1, backgroundColor: color.court },
-  coverEditBtn: { position: 'absolute', bottom: space.sm, end: space.sm, backgroundColor: color.card, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },
-  coverEditText: { fontSize: 12.5, color: color.court },
   avatarRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.lg },
-  avatarEdit: { fontSize: 13, color: color.court },
+  avatarLabel: { fontSize: 14, color: color.ink },
   section: { fontSize: 13, color: color.ink2, marginTop: space.md, marginBottom: space.sm },
   editWrap: { padding: space.md, gap: space.sm },
   row: {

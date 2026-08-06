@@ -65,6 +65,7 @@ describe('ActivityService.getCardData', () => {
       competition: { name: 'Metro Ladder' },
       community: null,
       payload: {
+        fixtureId: 'fixture-1',
         winnerEntryId: 'entry-winner',
         loserEntryId: 'entry-loser',
         scoreJson: { sets: [{ a: 6, b: 4 }] },
@@ -97,6 +98,36 @@ describe('ActivityService.getCardData', () => {
     });
     expect(data.sets).toEqual([{ a: 6, b: 4 }]);
     expect(data.competitionName).toBe('Metro Ladder');
+    // v1 §11 — a Fixture-backed matchResult's matchRef is the real Fixture id.
+    expect(data.matchRefType).toBe('fixture');
+    expect(data.matchRef).toBe('fixture-1');
+  });
+
+  it('resolves a Friendly Match matchResult activity (v1 §8.2) with matchRefType "activity"', async () => {
+    const { service, prisma } = makeService();
+    (prisma.activity.findUnique as jest.Mock).mockResolvedValue({
+      id: 'EVT-3',
+      type: 'matchResult',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      competition: null,
+      community: null,
+      payload: {
+        winnerUserId: 'user-winner',
+        loserUserId: 'user-loser',
+        scoreJson: { sets: [{ a: 6, b: 2 }] },
+        friendly: true,
+      },
+    });
+    (prisma.user.findUnique as jest.Mock)
+      .mockResolvedValueOnce(winnerUser)
+      .mockResolvedValueOnce(loserUser);
+
+    const data = await service.getCardData('EVT-3');
+
+    expect(data.matchRefType).toBe('activity');
+    expect(data.matchRef).toBe('EVT-3');
+    expect(data.winner?.userId).toBe('user-winner');
+    expect(data.loser?.userId).toBe('user-loser');
   });
 
   it('resolves a challengeIssued activity into challenger/challenged/respondBy', async () => {

@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
@@ -16,7 +24,10 @@ export class PartnerRequestsController {
   }
 
   @Post()
-  create(@CurrentUser() user: RequestUser, @Body() dto: CreatePartnerRequestDto) {
+  create(
+    @CurrentUser() user: RequestUser,
+    @Body() dto: CreatePartnerRequestDto,
+  ) {
     return this.partnerRequests.create(user.userId, dto);
   }
 
@@ -32,5 +43,24 @@ export class PartnerRequestsController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.partnerRequests.accept(id, user.userId, applicantUserId);
+  }
+
+  @Post(':id/withdraw')
+  withdraw(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.partnerRequests.withdraw(id, user.userId);
+  }
+
+  @Post(':id/remove/:targetUserId')
+  remove(
+    @Param('id') id: string,
+    @Param('targetUserId') targetUserId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.partnerRequests.remove(id, user.userId, targetUserId);
+  }
+
+  @Post(':id/cancel')
+  cancel(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.partnerRequests.cancel(id, user.userId);
   }
 }

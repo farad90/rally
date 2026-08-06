@@ -11,20 +11,23 @@
  * src/components/explore.tsx) needed a single import path changed.
  */
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, ImageBackground, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ImageBackground, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { ActionBar, Avatar, Btn, Card, CtxChip, Kicker, LtrRow, RoleChip, TextField, useFonts2 } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { CommentsModal } from '@/components/comments-modal';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtDate, fmtNum, fmtRel } from '@/i18n';
 import { apiFetch } from '@/api/client';
 import { ApiError } from '@/api/errors';
-import { ActivityCardData, CommentDto, LikeSummary } from '@/api/types';
+import { ActivityCardData, LikeSummary, LikerDto, LikersPage } from '@/api/types';
 import {
   Conversation, VENUES, findPerson, latestMessage, slotDate, useChatStore,
 } from '@/store/chat';
+import { useAuthStore } from '@/store/auth';
+import { useFollowingQuery, useFollowMutation, useUnfollowMutation } from '@/queries/social';
 
 /* ------------------------------------------------------------------ */
 /* Mock data — names/venues/competition titles are UGC → never localized. */
@@ -68,105 +71,158 @@ function Head({ initials, tone, photoUrl, title, meta, ctx, role, userId }: {
  *  Activity.createdAt timestamps can be hours/days old, unlike the mock
  *  cards' hardcoded small deltas, so a single 'minute' unit reads absurd
  *  ("3313 min. ago"). */
-function relFromIso(iso: string): string {
+export function relFromIso(iso: string): string {
   const minutesAgo = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
   if (minutesAgo < 60) return fmtRel(-minutesAgo, 'minute');
   if (minutesAgo < 60 * 24) return fmtRel(-Math.round(minutesAgo / 60), 'hour');
   return fmtRel(-Math.round(minutesAgo / (60 * 24)), 'day');
 }
 
-/* ------------------------------------------------------------------ */
-/* Comment/Like (Phase 4) — wraps ActionBar with real backend-backed like  */
-/* toggling and an expandable comment thread. Every real-Activity card     */
-/* type (all 8 as of B9) uses this when it has a persistent activityId;    */
-/* the mock-only ConversationCard (chat-store-driven, no Activity) keeps   */
-/* the cosmetic-only ActionBar, unaffected by B9.                          */
-/* ------------------------------------------------------------------ */
-function CommentRow({ comment, onEdit, onRequestDelete }: {
-  comment: CommentDto;
-  onEdit: (id: string, content: string) => Promise<void>;
-  onRequestDelete: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  const f = useFonts2();
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(comment.content ?? '');
-  const [saving, setSaving] = useState(false);
-  const goToAuthor = () => router.push({ pathname: '/profile/[userId]', params: { userId: comment.authorId } });
-
-  if (comment.deleted) {
-    return (
-      <View style={st.commentRow}>
-        <Text style={[st.commentDeleted, { fontFamily: f.body }]}>{t('comment_deleted_placeholder')}</Text>
-      </View>
-    );
-  }
-
-  const save = async () => {
-    const content = draft.trim();
-    if (!content || saving) return;
-    setSaving(true);
-    try {
-      await onEdit(comment.id, content);
-      setEditing(false);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <View style={st.commentRow}>
-      <Pressable onPress={goToAuthor}>
-        <Avatar initials={comment.authorInitials} tone={comment.authorTone} photoUrl={comment.authorAvatarUrl} size={28} />
-      </Pressable>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-          <Pressable onPress={goToAuthor}>
-            <Text style={[st.commentAuthor, { fontFamily: f.bodyBold }]}>{comment.authorName}</Text>
-          </Pressable>
-          <Text style={[st.commentMeta, { fontFamily: f.body }]}>
-            {relFromIso(comment.createdAt)}{comment.editedAt ? ` · ${t('comment_edited_tag')}` : ''}
-          </Text>
-        </View>
-        {editing ? (
-          <View style={{ marginTop: 6, gap: 6 }}>
-            <TextField value={draft} onChangeText={setDraft} placeholder={t('comment_placeholder')} multiline />
-            <View style={{ flexDirection: 'row', gap: 16 }}>
-              <Pressable onPress={save} hitSlop={6} disabled={saving}>
-                <Text style={[st.commentActionText, { fontFamily: f.bodyBold, color: color.court }]}>{t('comment_save')}</Text>
-              </Pressable>
-              <Pressable onPress={() => { setDraft(comment.content ?? ''); setEditing(false); }} hitSlop={6}>
-                <Text style={[st.commentActionText, { fontFamily: f.bodyMed }]}>{t('comment_cancel')}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : (
-          <Text style={[st.commentText, { fontFamily: f.body }]}>{comment.content}</Text>
-        )}
-        {!editing && (comment.canEdit || comment.canDelete) ? (
-          <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
-            {comment.canEdit ? (
-              <Pressable onPress={() => setEditing(true)} hitSlop={6}>
-                <Text style={[st.commentActionText, { fontFamily: f.bodyMed }]}>{t('comment_edit')}</Text>
-              </Pressable>
-            ) : null}
-            {comment.canDelete ? (
-              <Pressable onPress={() => onRequestDelete(comment.id)} hitSlop={6}>
-                <Text style={[st.commentActionText, { fontFamily: f.bodyMed, color: color.loss }]}>{t('comment_delete')}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
 function showActionError(err: unknown, title: string) {
   Alert.alert(title, err instanceof ApiError ? err.message : undefined);
 }
 
+/* ------------------------------------------------------------------ */
+/* §14.4 — likes list modal. Tap-to-load-more (same affordance A9's       */
+/* "Load earlier messages" already established), not infinite scroll.     */
+/* ------------------------------------------------------------------ */
+function LikerRow({ liker }: { liker: LikerDto }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const myUserId = useAuthStore((s) => s.user?.id);
+  const { data: following = [] } = useFollowingQuery();
+  const followMutation = useFollowMutation();
+  const unfollowMutation = useUnfollowMutation();
+  const [busy, setBusy] = useState(false);
+
+  const myFollow = following.find((flw) => flw.followeeType === 'user' && flw.followeeUserId === liker.userId);
+  const isMe = myUserId === liker.userId;
+
+  const onToggleFollow = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (myFollow) await unfollowMutation.mutateAsync(myFollow.id);
+      else await followMutation.mutateAsync(liker.userId);
+    } catch {
+      // network/validation errors are already toasted by the api client
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const followLabel = myFollow?.status === 'active' ? t('following_btn') : myFollow?.status === 'pending' ? t('follow_requested_btn') : t('follow_btn');
+
+  return (
+    <Pressable
+      style={st.likerRow}
+      onPress={() => router.push({ pathname: '/profile/[userId]', params: { userId: liker.userId } })}
+    >
+      <Avatar initials={liker.initials} tone={liker.tone} photoUrl={liker.avatarUrl} size={40} />
+      <Text style={[st.likerName, { fontFamily: f.bodyMed }]} numberOfLines={1}>{liker.name}</Text>
+      {!isMe ? (
+        <Pressable
+          style={[st.likerFollowBtn, myFollow?.status === 'active' && st.likerFollowBtnOn]}
+          onPress={onToggleFollow}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={followLabel}
+        >
+          <Text style={[st.likerFollowText, { fontFamily: f.bodyBold }, myFollow?.status === 'active' && st.likerFollowTextOn]}>
+            {busy ? '…' : followLabel}
+          </Text>
+        </Pressable>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function LikesListModal({ activityId, visible, onClose }: { activityId: string; visible: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const [likers, setLikers] = useState<LikerDto[] | null>(null);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadFirstPage = useCallback(async () => {
+    setLoading(true);
+    try {
+      const page = await apiFetch<LikersPage>(`/activities/${activityId}/likes/list`);
+      setLikers(page.items);
+      setNextBefore(page.nextBefore);
+    } catch {
+      setLikers([]);
+      setNextBefore(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [activityId]);
+
+  React.useEffect(() => {
+    if (visible && likers == null) loadFirstPage();
+  }, [visible, likers, loadFirstPage]);
+
+  React.useEffect(() => {
+    if (!visible) {
+      setLikers(null);
+      setNextBefore(null);
+    }
+  }, [visible]);
+
+  const loadMore = async () => {
+    if (!nextBefore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await apiFetch<LikersPage>(
+        `/activities/${activityId}/likes/list?before=${encodeURIComponent(nextBefore)}`,
+      );
+      setLikers((prev) => [...(prev ?? []), ...page.items]);
+      setNextBefore(page.nextBefore);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={st.likesModalBackdrop} onPress={onClose}>
+        <Pressable style={st.likesModalSheet} onPress={(e) => e.stopPropagation()} accessibilityViewIsModal accessibilityRole="none">
+          <View style={st.likesModalHandle} />
+          <Text style={[st.likesModalTitle, { fontFamily: f.bodyBold }]} accessibilityRole="header">{t('likes_modal_title')}</Text>
+          {loading ? (
+            <ActivityIndicator color={color.court} style={{ marginVertical: space.lg }} />
+          ) : (likers ?? []).length === 0 ? (
+            <Text style={[st.commentsEmpty, { fontFamily: f.body, marginVertical: space.lg }]}>{t('likes_modal_empty')}</Text>
+          ) : (
+            <View style={{ maxHeight: 400 }}>
+              {(likers ?? []).map((liker) => <LikerRow key={liker.likeId} liker={liker} />)}
+              {nextBefore ? (
+                <Pressable onPress={loadMore} style={st.likesModalLoadMore} disabled={loadingMore}>
+                  <Text style={[st.likesModalLoadMoreText, { fontFamily: f.bodyMed }]}>
+                    {loadingMore ? '…' : t('load_more_btn')}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/**
+ * Instagram-style comments rebuild — the card itself never renders
+ * inline comments anymore (per the rebuild's own §1: "Do NOT show full
+ * comments under every post... only comment icon + total comment
+ * count"). Tapping either the comment icon or the count opens
+ * `CommentsModal`, the real bottom-sheet thread (src/components/
+ * comments-modal.tsx) — this component now only owns the Activity-level
+ * like toggle, the likers-list modal (§14.4, unrelated to comments), and
+ * the live comment count badge ActionBar itself displays.
+ */
 function ActivityEngagement({ activityId, initialLikes, initialComments, initialLikedByMe }: {
   activityId: string; initialLikes: number; initialComments: number; initialLikedByMe: boolean;
 }) {
@@ -175,12 +231,8 @@ function ActivityEngagement({ activityId, initialLikes, initialComments, initial
   const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(initialLikedByMe);
   const [commentCount, setCommentCount] = useState(initialComments);
-  const [expanded, setExpanded] = useState(false);
-  const [comments, setComments] = useState<CommentDto[] | null>(null);
-  const [loadingComments, setLoadingComments] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [posting, setPosting] = useState(false);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [showLikers, setShowLikers] = useState(false);
+  const [showComments, setShowComments] = useState(false);
   const errorTitle = t('upload_error_title');
 
   const toggleLike = async () => {
@@ -201,107 +253,36 @@ function ActivityEngagement({ activityId, initialLikes, initialComments, initial
     }
   };
 
-  const loadComments = useCallback(async () => {
-    setLoadingComments(true);
-    try {
-      setComments(await apiFetch<CommentDto[]>(`/activities/${activityId}/comments`));
-    } catch {
-      setComments([]);
-    } finally {
-      setLoadingComments(false);
-    }
-  }, [activityId]);
-
-  const toggleComments = () => {
-    const next = !expanded;
-    setExpanded(next);
-    if (next && comments == null) loadComments();
-  };
-
-  const submitComment = async () => {
-    const content = draft.trim();
-    if (!content || posting) return;
-    setPosting(true);
-    try {
-      const created = await apiFetch<CommentDto>(`/activities/${activityId}/comments`, {
-        method: 'POST', body: { content },
-      });
-      setComments((prev) => [...(prev ?? []), created]);
-      setCommentCount((n) => n + 1);
-      setDraft('');
-    } catch (err) {
-      showActionError(err, errorTitle);
-    } finally {
-      setPosting(false);
-    }
-  };
-
-  const editComment = async (id: string, content: string) => {
-    try {
-      const updated = await apiFetch<CommentDto>(`/comments/${id}`, { method: 'PATCH', body: { content } });
-      setComments((prev) => (prev ?? []).map((c) => (c.id === id ? updated : c)));
-    } catch (err) {
-      showActionError(err, errorTitle);
-    }
-  };
-
-  const confirmDelete = async () => {
-    const id = pendingDeleteId;
-    setPendingDeleteId(null);
-    if (!id) return;
-    try {
-      const updated = await apiFetch<CommentDto>(`/comments/${id}`, { method: 'DELETE' });
-      setComments((prev) => (prev ?? []).map((c) => (c.id === id ? updated : c)));
-      setCommentCount((n) => Math.max(0, n - 1));
-    } catch (err) {
-      showActionError(err, errorTitle);
-    }
-  };
-
   return (
     <>
       <ActionBar
         likes={likes} comments={commentCount}
         liked={liked} onToggleLike={toggleLike}
-        onToggleComments={toggleComments} commentsExpanded={expanded}
+        onToggleComments={() => setShowComments(true)} commentsExpanded={showComments}
       />
-      {expanded ? (
-        <View style={st.commentsWrap}>
-          {loadingComments ? (
-            <ActivityIndicator color={color.court} style={{ marginVertical: space.sm }} />
-          ) : (
-            <>
-              {(comments ?? []).length === 0 ? (
-                <Text style={[st.commentsEmpty, { fontFamily: f.body }]}>{t('comments_empty')}</Text>
-              ) : (
-                (comments ?? []).map((c) => (
-                  <CommentRow key={c.id} comment={c} onEdit={editComment} onRequestDelete={setPendingDeleteId} />
-                ))
-              )}
-              <View style={st.commentComposer}>
-                <View style={{ flex: 1 }}>
-                  <TextField value={draft} onChangeText={setDraft} placeholder={t('comment_placeholder')} multiline />
-                </View>
-                <Pressable
-                  onPress={submitComment}
-                  disabled={!draft.trim() || posting}
-                  style={[st.commentPostBtn, (!draft.trim() || posting) && { opacity: 0.5 }]}
-                >
-                  <Text style={[st.commentPostText, { fontFamily: f.bodyBold }]}>{t('comment_post')}</Text>
-                </Pressable>
-              </View>
-            </>
-          )}
-        </View>
+      {/* §14.4 — tapping the like count (not the heart, which toggles)
+          opens the likers list, Instagram-style. */}
+      {likes > 0 ? (
+        <Pressable style={st.viewAllCommentsRow} onPress={() => setShowLikers(true)} hitSlop={4}>
+          <Text style={[st.viewAllCommentsText, { fontFamily: f.body }]}>
+            {t('likes_count_row', { n: fmtNum(likes) })}
+          </Text>
+        </Pressable>
       ) : null}
-      <ConfirmDialog
-        visible={pendingDeleteId != null}
-        title={t('comment_delete_confirm_title')}
-        message={t('comment_delete_confirm_body')}
-        confirmLabel={t('comment_delete')}
-        destructive
-        onConfirm={confirmDelete}
-        onCancel={() => setPendingDeleteId(null)}
+      <LikesListModal activityId={activityId} visible={showLikers} onClose={() => setShowLikers(false)} />
+      {commentCount > 0 ? (
+        <Pressable style={st.viewAllCommentsRow} onPress={() => setShowComments(true)} hitSlop={4}>
+          <Text style={[st.viewAllCommentsText, { fontFamily: f.body }]}>
+            {t('view_all_comments_row', { n: fmtNum(commentCount) })}
+          </Text>
+        </Pressable>
+      ) : null}
+      <CommentsModal
+        activityId={activityId}
+        visible={showComments}
+        onClose={() => setShowComments(false)}
+        commentCount={commentCount}
+        onCountChange={setCommentCount}
       />
     </>
   );
@@ -330,6 +311,10 @@ export interface MatchResultCardData {
   // Phase 4 (Comment/Like rules) — carried through only when this card is
   // backed by a real Activity (see ActivityCard's dispatcher below).
   activityId?: string; likesCount?: number; commentsCount?: number; likedByMe?: boolean;
+  // Player Connection & Game Discovery v1 §11 — present only when the
+  // backend resolved a real polymorphic match ref for this card (see
+  // ActivityService.buildCardData); gates the "Rate this match" action.
+  matchRefType?: 'fixture' | 'activity'; matchRef?: string;
 }
 
 export function MatchResultCard({ data }: { data: MatchResultCardData }) {
@@ -340,6 +325,12 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
   const meta = [data.createdAt ? relFromIso(data.createdAt) : null, data.competitionName]
     .filter(Boolean).join(' · ');
   const goTo = (userId?: string) => userId && router.push({ pathname: '/profile/[userId]', params: { userId } });
+  const myUserId = useAuthStore((s) => s.user?.id);
+  // Permission-first (CLAUDE.md §14.10 / this doc's own hard rule) — only a
+  // real participant of THIS match ever sees the action, never shown
+  // disabled to a bystander.
+  const opponent = myUserId === winner.userId ? loser : myUserId === loser.userId ? winner : undefined;
+  const canRate = !!(data.matchRefType && data.matchRef && opponent);
   return (
     <Card>
       <Head initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} userId={winner.userId} />
@@ -373,6 +364,26 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
             </View>
           ))}
         </LtrRow>
+
+        {canRate ? (
+          <Pressable
+            style={st.rateRow}
+            onPress={() => router.push({
+              pathname: '/match/rate',
+              params: {
+                reviewedUserId: opponent!.userId!,
+                matchRef: data.matchRef!,
+                matchRefType: data.matchRefType!,
+                name: opponent!.name,
+              },
+            })}
+            accessibilityRole="button"
+            accessibilityLabel={t('rate_match_action')}
+          >
+            <Feather name="star" size={14} color={color.star} />
+            <Text style={[st.rateText, { fontFamily: f.bodyMed }]}>{t('rate_match_action')}</Text>
+          </Pressable>
+        ) : null}
       </View>
       {data.activityId ? (
         <ActivityEngagement
@@ -1071,6 +1082,7 @@ export function ActivityCard({ activity }: { activity: ActivityCardData }) {
       <MatchResultCard data={{
         winner: activity.winner, loser: activity.loser, sets: activity.sets,
         competitionName: activity.competitionName, createdAt: activity.createdAt,
+        matchRefType: activity.matchRefType, matchRef: activity.matchRef,
         ...engagement,
       }} />
     );
@@ -1180,18 +1192,30 @@ const st = StyleSheet.create({
   set: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderRadius: 9, paddingVertical: 6, paddingHorizontal: 9, alignItems: 'center', gap: 3 },
   setNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 14, lineHeight: 16 },
 
-  // Comment/Like (Phase 4)
-  commentsWrap: { paddingHorizontal: 14, paddingBottom: 12, gap: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 10 },
+  // Player Connection & Game Discovery v1 §11 — "Rate this match"
+  rateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, paddingVertical: 6 },
+  rateText: { fontSize: 12.5, color: color.star },
+
+  // Comment/Like — the "N likes"/"View all N comments" trigger rows only;
+  // the comment thread itself now lives entirely in comments-modal.tsx's
+  // own stylesheet (Instagram-style comments rebuild).
   commentsEmpty: { fontSize: 12.5, color: color.ink3 },
-  commentRow: { flexDirection: 'row', gap: 8 },
-  commentAuthor: { fontSize: 12.5, color: color.ink },
-  commentMeta: { fontSize: 11, color: color.ink3 },
-  commentText: { fontSize: 13, color: color.ink, lineHeight: 18, marginTop: 2 },
-  commentDeleted: { fontSize: 12.5, color: color.ink3, fontStyle: 'italic' },
-  commentActionText: { fontSize: 12, color: color.ink2 },
-  commentComposer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 2 },
-  commentPostBtn: { borderRadius: radius.btn, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: color.court, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  commentPostText: { fontSize: 12.5, color: color.white },
+  viewAllCommentsRow: { paddingHorizontal: 14, paddingTop: 10 },
+  viewAllCommentsText: { fontSize: 12.5, color: color.ink2 },
+
+  // §14.4 — likes list modal
+  likesModalBackdrop: { flex: 1, backgroundColor: 'rgba(16,22,27,0.5)', justifyContent: 'flex-end' },
+  likesModalSheet: { backgroundColor: color.paper, borderTopStartRadius: radius.card, borderTopEndRadius: radius.card, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xl, maxHeight: '75%' },
+  likesModalHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
+  likesModalTitle: { fontSize: 16, color: color.ink, marginBottom: space.sm, textAlign: 'center' },
+  likesModalLoadMore: { paddingVertical: 12, alignItems: 'center' },
+  likesModalLoadMoreText: { fontSize: 13, color: color.court },
+  likerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  likerName: { flex: 1, fontSize: 14, color: color.ink },
+  likerFollowBtn: { borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 14, backgroundColor: color.court },
+  likerFollowBtnOn: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  likerFollowText: { fontSize: 12.5, color: color.white },
+  likerFollowTextOn: { color: color.ink },
 
   rankMove: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: color.winSoft, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 11, marginTop: 12 },
   rankMoveText: { fontSize: 12.5, color: color.win, flex: 1 },

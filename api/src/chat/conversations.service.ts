@@ -139,4 +139,30 @@ export class ConversationsService {
     });
     return members.map((m) => m.userId);
   }
+
+  /**
+   * Player Connection & Game Discovery v1 §9.2/§9.5 — looks up the group
+   * Conversation a `PartnerRequest` auto-provisioned on fill
+   * (`createGroupInternal`'s `contextRef`), so withdraw/remove can unwind
+   * membership from it. Raw row (not the wire shape) since callers only
+   * need the id.
+   */
+  async findByContextRef(type: string, id: string) {
+    return this.prisma.conversation.findFirst({
+      where: { contextRefType: type, contextRefId: id },
+    });
+  }
+
+  /**
+   * §9.2 — unwinds a departing participant's membership in a group
+   * Conversation (withdraw or creator-remove). Idempotent: removing a
+   * user who isn't a member is a silent no-op, matching this codebase's
+   * standing precedent for departure-style actions (e.g. Like's own
+   * userId-scoped `deleteMany`).
+   */
+  async removeMember(conversationId: string, userId: string): Promise<void> {
+    await this.prisma.conversationMember.deleteMany({
+      where: { conversationId, userId },
+    });
+  }
 }

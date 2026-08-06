@@ -188,10 +188,19 @@ export interface SystemMessage { key: string; params?: Record<string, unknown>; 
  *  it either, matches the "structured messages only" v2 design, not a
  *  gap). 'training_request' gets TrainingRequestBubble below (Coach doc
  *  §5), wired here even though its trigger (deliverable 5d's "Request to
- *  train" button) doesn't exist yet — safe to ship ahead of its trigger. */
-export type MessageKind = 'text' | 'schedule_proposal' | 'score_submission' | 'system' | 'training_request';
+ *  train" button) doesn't exist yet — safe to ship ahead of its trigger.
+ *  'friendly_match_proposal' — Player Connection & Game Discovery v1 §8.1. */
+export type MessageKind = 'text' | 'schedule_proposal' | 'score_submission' | 'system' | 'training_request' | 'friendly_match_proposal';
 
 export interface TrainingRequest { relationshipId: string; status: 'pending' | 'accepted' | 'declined'; }
+
+export interface FriendlyMatchProposal {
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  format: 'singles' | 'doubles';
+  proposedByUserId: string;
+  respondBy: string;
+  respondedAt?: string;
+}
 
 export interface Message {
   id: string;
@@ -202,6 +211,7 @@ export interface Message {
   score?: ScoreSubmission;
   system?: SystemMessage;
   training?: TrainingRequest;
+  friendlyMatch?: FriendlyMatchProposal;
 }
 
 export function latestMessage(messages: Message[], conversationId: string): Message | undefined {
@@ -271,6 +281,12 @@ interface ChatState {
   confirmScore: (conversationId: string, messageId: string) => Promise<void>;
 
   respondToTraining: (conversationId: string, relationshipId: string, accept: boolean) => Promise<void>;
+
+  /** Player Connection & Game Discovery v1 §8.1 — profile "Challenge" ->
+   *  Friendly Match. Opens/reuses a dm with the target (same "Contact"
+   *  precedent as openOrCreateDm) then posts the proposal into it. */
+  proposeFriendlyMatch: (target: Contact, format: 'singles' | 'doubles', acceptanceDeadlineHours: number) => Promise<string>;
+  respondToFriendlyMatch: (conversationId: string, messageId: string, accept: boolean) => Promise<void>;
 
   /** Plain dm, no gate (coach doc §5: "Contact coach... opens/reuses a dm"). */
   openOrCreateDm: (contact: Contact) => Promise<string>;
@@ -349,6 +365,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const wire = await apiFetch<WireMessage>(`/conversations/${conversationId}/messages/score/${messageId}/confirm`, {
       method: 'POST',
     });
+    set((s) => ({ messages: upsertMessage(s.messages, toMessage(wire)) }));
+  },
+
+  proposeFriendlyMatch: async (target, format, acceptanceDeadlineHours) => {
+    const conversationId = await get().openOrCreateDm(target);
+    const wire = await apiFetch<WireMessage>(`/conversations/${conversationId}/messages/friendly-match`, {
+      method: 'POST', body: { format, acceptanceDeadlineHours },
+    });
+    set((s) => ({ messages: upsertMessage(s.messages, toMessage(wire)) }));
+    return conversationId;
+  },
+
+  respondToFriendlyMatch: async (conversationId, messageId, accept) => {
+    const wire = await apiFetch<WireMessage>(
+      `/conversations/${conversationId}/messages/friendly-match/${messageId}/${accept ? 'accept' : 'decline'}`,
+      { method: 'POST' },
+    );
     set((s) => ({ messages: upsertMessage(s.messages, toMessage(wire)) }));
   },
 

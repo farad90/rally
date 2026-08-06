@@ -133,7 +133,16 @@ export function Feed({ header }: { header?: React.ReactElement }) {
       onEndReached={onEndReached}
       onEndReachedThreshold={0.4}
       ListFooterComponent={loadingMore ? <ActivityIndicator style={{ marginVertical: space.md }} color={color.court} /> : null}
-      contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space.xl }}
+      // §14.2 QA pass — found live while testing §14.6's reply flow: the
+      // Home FAB (56px, `bottom: space.lg`, fixed/absolute so it never
+      // scrolls with the list) sat on top of any interactive content that
+      // happened to render underneath its footprint (e.g. a card's own
+      // comment-post button once expanded near the bottom of the
+      // viewport) — the FAB, painted later, silently ate the tap. The old
+      // `space.xl` (24px) bottom padding left nowhere near the ~88px the
+      // FAB actually needs to clear. Reserves real space instead of
+      // relying on coincidence.
+      contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: 96 }}
       showsVerticalScrollIndicator={false}
     />
   );

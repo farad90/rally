@@ -9,6 +9,12 @@
       "autoPort": true
     },
     {
+      "name": "rally-web-gesture-review",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8095"],
+      "port": 8095
+    },
+    {
       "name": "rally-api",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "api", "run", "start:prod"],

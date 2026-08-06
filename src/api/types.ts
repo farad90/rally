@@ -86,7 +86,16 @@ export interface WireConversation {
   memberIds?: string[];
 }
 
-export type WireMessageKind = 'text' | 'schedule_proposal' | 'score_submission' | 'system' | 'training_request';
+export type WireMessageKind = 'text' | 'schedule_proposal' | 'score_submission' | 'system' | 'training_request' | 'friendly_match_proposal';
+
+// Player Connection & Game Discovery v1 §8.1.
+export interface WireFriendlyMatch {
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  format: 'singles' | 'doubles';
+  proposedByUserId: string;
+  respondBy: string; // ISO
+  respondedAt?: string; // ISO
+}
 
 export interface WireSchedule {
   status: 'pending' | 'accepted';
@@ -115,6 +124,7 @@ export interface WireMessage {
   score?: WireScore;
   system?: WireSystem;
   training?: { relationshipId: string; status: 'pending' | 'accepted' | 'declined' };
+  friendlyMatch?: WireFriendlyMatch;
 }
 
 // GET /conversations/:id/messages — Roadmap V2 A9, cursor-paginated the
@@ -590,6 +600,11 @@ export interface ActivityCardData {
   likesCount: number;
   commentsCount: number;
   likedByMe: boolean;
+  // Player Connection & Game Discovery v1 §11 — present only on matchResult
+  // cards, lets the "Rate" action submit POST /reviews without re-deriving
+  // which polymorphic id/type this specific card needs.
+  matchRefType?: 'fixture' | 'activity';
+  matchRef?: string;
 }
 
 // GET /activities — Stage 8.6 item 3, the Home feed's real data source.
@@ -599,11 +614,21 @@ export interface ActivityFeedPage {
 }
 
 /* ------------------------------------------------------------------ */
-/* Comment/Like (Phase 4 — Settings & Feature Additions)                */
+/* Comment/Like (Phase 4 — Settings & Feature Additions; extended by the  */
+/* Instagram-style comments rebuild).                                    */
 /* GET/POST/PATCH/DELETE /activities/:id/comments, /comments/:id,       */
-/* GET/POST/DELETE /activities/:id/likes.                               */
+/* GET /comments/:id/replies, GET/POST/DELETE /comments/:id/likes,      */
+/* POST /comments/:id/report, GET/POST/DELETE /activities/:id/likes.    */
 /* api/src/engagement/comments.service.ts's CommentDto, field-for-field.*/
 /* ------------------------------------------------------------------ */
+export interface MentionRef {
+  userId: string;
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+}
+
 export interface CommentDto {
   id: string;
   authorId: string;
@@ -619,11 +644,72 @@ export interface CommentDto {
   // re-derives "am I the author / card owner / community admin" itself.
   canEdit: boolean;
   canDelete: boolean;
+  // Player Connection & Game Discovery v1 §14.6 — null on a top-level
+  // comment, otherwise the top-level comment this is a reply to (never
+  // another reply — CommentsService.resolveParentCommentId redirects a
+  // reply-to-a-reply server-side, so depth is always 0 or 1).
+  parentCommentId: string | null;
+  // Instagram-style comments rebuild.
+  likesCount: number;
+  likedByMe: boolean;
+  repliesCount: number; // only meaningful on a top-level comment
+  mentions: MentionRef[]; // resolved CURRENT display data, see mentions.ts
+}
+
+export interface CommentsPage {
+  items: CommentDto[];
+  nextBefore: string | null;
 }
 
 export interface LikeSummary {
   count: number;
   likedByMe: boolean;
+}
+
+// Player Connection & Game Discovery v1 §14.4 — the likes-list modal.
+// api/src/engagement/likes.service.ts's LikerDto/LikersPage, field-for-field.
+export interface LikerDto {
+  likeId: string;
+  userId: string;
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  likedAt: string;
+}
+
+export interface LikersPage {
+  items: LikerDto[];
+  nextBefore: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Trust & Reviews (Player Connection & Game Discovery v1 §11).         */
+/* POST /reviews, GET /users/:userId/reviews/aggregate.                 */
+/* api/src/reviews/reviews.service.ts's ReviewDto/ReviewAggregateDto,   */
+/* field-for-field.                                                     */
+/* ------------------------------------------------------------------ */
+export interface ReviewDto {
+  id: string;
+  reviewerUserId: string;
+  reviewedUserId: string;
+  matchRef: string;
+  matchRefType: 'fixture' | 'activity';
+  sportsmanship: number;
+  communication: number;
+  punctuality: number;
+  overall: number;
+  wouldPlayAgain: boolean;
+  createdAt: string;
+}
+
+export interface ReviewAggregateDto {
+  reviewCount: number;
+  averageSportsmanship: number | null;
+  averageCommunication: number | null;
+  averagePunctuality: number | null;
+  averageOverall: number | null;
+  wouldPlayAgainPercent: number | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -726,16 +812,24 @@ export interface PartnerRequestParticipant {
   avatarUrl: string | null;
 }
 
+// Player Connection & Game Discovery v1 §9 — purpose (new axis, orthogonal
+// to format/skill/location), city (the "no venue yet" fallback alongside
+// venueId), format's mixedDoubles addition, and the new `expired` status
+// (§9.4's auto-expiry sweep, distinct from creator-driven `cancelled`).
+export type PartnerRequestPurpose = 'match' | 'practiceRally' | 'friendlyGame' | 'training';
+
 export interface WirePartnerRequest {
   id: string;
   sportId: string;
+  purpose: PartnerRequestPurpose;
   levelMin: number;
   levelMax: number;
   scheduledAt: string;
   venueId: string | null;
-  format: 'singles' | 'doubles';
+  city: string | null;
+  format: 'singles' | 'doubles' | 'mixedDoubles';
   playersNeeded: number;
-  status: 'open' | 'filled' | 'cancelled';
+  status: 'open' | 'filled' | 'cancelled' | 'expired';
   createdAt: string;
   creator: PartnerRequestParticipant;
   applicants: PartnerRequestParticipant[];

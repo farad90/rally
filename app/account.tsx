@@ -8,7 +8,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { StagePlaceholder, useFonts2 } from '@/components/ui';
+import { SheetHandle, StagePlaceholder, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 
 type Role = 'player' | 'org' | 'club';
@@ -23,7 +23,7 @@ export default function Account() {
 
   return (
     <View style={s.sheet}>
-      <View style={s.handle} />
+      <SheetHandle />
       <Text style={[s.title, { fontFamily: f.display }]}>{t('account_title')}</Text>
 
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('switch_role_label')}</Text>
@@ -53,7 +53,6 @@ export default function Account() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   title: { fontSize: 19, color: color.ink, marginBottom: space.md },
   section: { fontSize: 13, color: color.ink2, marginTop: space.md, marginBottom: 10 },
   roleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

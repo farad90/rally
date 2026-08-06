@@ -6,12 +6,17 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
-import { CommentsService } from './comments.service';
+import {
+  CommentsService,
+  DEFAULT_COMMENTS_LIMIT,
+  MAX_COMMENTS_LIMIT,
+} from './comments.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
 
@@ -20,12 +25,30 @@ import { UpdateCommentDto } from './dto/update-comment.dto';
 export class CommentsController {
   constructor(private readonly comments: CommentsService) {}
 
+  // Instagram-style comments rebuild — top-level comments only,
+  // cursor-paginated (same before/limit + nextBefore convention as every
+  // other list endpoint in this app). Replies are a separate endpoint
+  // below, fetched on demand ("View N replies"), never eagerly here.
   @Get('activities/:activityId/comments')
   list(
     @Param('activityId') activityId: string,
     @CurrentUser() user: RequestUser,
+    @Query('before') before?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.comments.list(activityId, user.userId);
+    const parsedLimit = Math.min(
+      Math.max(parseInt(limit ?? '', 10) || DEFAULT_COMMENTS_LIMIT, 1),
+      MAX_COMMENTS_LIMIT,
+    );
+    return this.comments.listTopLevel(activityId, user.userId, {
+      before: before ? new Date(before) : undefined,
+      limit: parsedLimit,
+    });
+  }
+
+  @Get('comments/:id/replies')
+  listReplies(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.comments.listReplies(id, user.userId);
   }
 
   @Post('activities/:activityId/comments')
@@ -34,7 +57,13 @@ export class CommentsController {
     @CurrentUser() user: RequestUser,
     @Body() dto: CreateCommentDto,
   ) {
-    return this.comments.create(activityId, user.userId, dto.content);
+    return this.comments.create(
+      activityId,
+      user.userId,
+      dto.content,
+      dto.parentCommentId,
+      dto.mentionedUserIds,
+    );
   }
 
   @Patch('comments/:id')
@@ -43,7 +72,7 @@ export class CommentsController {
     @CurrentUser() user: RequestUser,
     @Body() dto: UpdateCommentDto,
   ) {
-    return this.comments.editComment(id, user.userId, dto.content);
+    return this.comments.editComment(id, user.userId, dto.content, dto.mentionedUserIds);
   }
 
   @Delete('comments/:id')

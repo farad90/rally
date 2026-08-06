@@ -20,7 +20,20 @@ import { color, radius, shadow, space } from '@/theme/tokens';
 import { fmtDate, fmtNum } from '@/i18n';
 import { SportConfig } from '@/types/engine';
 import { useAuthStore } from '@/store/auth';
-import { CoachDirectoryEntry, WirePartnerRequest } from '@/api/types';
+import { CoachDirectoryEntry, PartnerRequestPurpose, WirePartnerRequest } from '@/api/types';
+
+// v1 §9 — shared label lookups for the new purpose axis and the extended
+// (now 3-value) format, reused by both PartnerShelfCard and
+// PartnerRequestRow below rather than duplicated per component.
+const PURPOSE_LABEL_KEY: Record<PartnerRequestPurpose, string> = {
+  match: 'purpose_match', practiceRally: 'purpose_practice_rally',
+  friendlyGame: 'purpose_friendly_game', training: 'purpose_training',
+};
+function formatLabelKey(format: WirePartnerRequest['format']): string {
+  if (format === 'singles') return 'format_singles';
+  if (format === 'mixedDoubles') return 'format_mixed_doubles';
+  return 'format_doubles';
+}
 
 /* ------------------------------------------------------------------ */
 /* Sport is configuration — CLAUDE.md v2 rule. Every filter/chip below   */
@@ -174,7 +187,7 @@ export function PartnerShelfCard({ request, onApply }: { request: WirePartnerReq
   return (
     <View style={[st.shelfCard, st.shelfCardWide, shadow.card]}>
       <Text numberOfLines={1} style={[st.shelfName, { fontFamily: f.bodyBold }]}>
-        {t(SPORT_CONFIGS.find((c) => c.id === request.sportId)!.nameKey)} · {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')}
+        {t(SPORT_CONFIGS.find((c) => c.id === request.sportId)!.nameKey)} · {t(formatLabelKey(request.format))}
       </Text>
       <Text numberOfLines={1} style={[st.shelfSub, { fontFamily: f.body }]}>
         {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
@@ -224,22 +237,33 @@ export function CoachRow({ coach, onPress, onContact }: { coach: CoachDirectoryE
   );
 }
 
-export function PartnerRequestRow({ request, onApply, onAccept }: {
+/**
+ * v1 §9.2 — withdraw (self, applicant or accepted participant)/remove
+ * (creator, an accepted participant)/cancel (creator, the whole request)
+ * are all optional callbacks — omitted entirely (not shown disabled) by
+ * whichever caller doesn't have the destination screen for it yet, per
+ * §14.10's permission-first rule. `ExploreScreen` passes all three.
+ */
+export function PartnerRequestRow({ request, onApply, onAccept, onWithdraw, onRemove, onCancel }: {
   request: WirePartnerRequest; onApply: () => void; onAccept: (applicantUserId: string) => void;
+  onWithdraw?: () => void; onRemove?: (targetUserId: string) => void; onCancel?: () => void;
 }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const myId = useAuthStore((s) => s.user?.id) ?? '';
   const applied = request.applicants.some((a) => a.id === myId);
+  const accepted = request.accepted.some((a) => a.id === myId);
   const mine = request.creator.id === myId;
   const acceptedIds = new Set(request.accepted.map((a) => a.id));
   const pendingApplicants = request.applicants.filter((a) => !acceptedIds.has(a.id));
   const date = new Date(request.scheduledAt);
+  const isOpen = request.status === 'open';
+  const isActive = request.status === 'open' || request.status === 'filled';
   return (
     <Card>
       <View style={st.prBody}>
         <Text style={[st.prTitle, { fontFamily: f.bodyBold }]}>
-          {t(request.format === 'singles' ? 'format_singles' : 'format_doubles')} · {t(SPORT_CONFIGS.find((c) => c.id === request.sportId)!.nameKey)}
+          {t(PURPOSE_LABEL_KEY[request.purpose])} · {t(formatLabelKey(request.format))} · {t(SPORT_CONFIGS.find((c) => c.id === request.sportId)!.nameKey)}
         </Text>
         <Text style={[st.prSub, { fontFamily: f.body }]}>
           {request.creator.name} · {fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmtDate(date, { hour: '2-digit', minute: '2-digit', hour12: false })}
@@ -247,8 +271,13 @@ export function PartnerRequestRow({ request, onApply, onAccept }: {
         <Text style={[st.prSub, { fontFamily: f.body }]}>
           {fmtNum(request.levelMin, { minimumFractionDigits: 1 })}–{fmtNum(request.levelMax, { minimumFractionDigits: 1 })} · {t('players_needed_label', { n: fmtNum(request.playersNeeded - request.accepted.length) })}
         </Text>
+        {request.venueId ? (
+          <Text style={[st.prSub, { fontFamily: f.body }]}>{t('venue_booked_label')}</Text>
+        ) : request.city ? (
+          <Text style={[st.prSub, { fontFamily: f.body }]}>{request.city}</Text>
+        ) : null}
 
-        {mine && request.status === 'open' ? (
+        {mine && isOpen ? (
           pendingApplicants.length > 0 ? (
             <View style={{ marginTop: space.sm, gap: space.sm }}>
               {pendingApplicants.map((applicant) => (
@@ -263,13 +292,46 @@ export function PartnerRequestRow({ request, onApply, onAccept }: {
           ) : (
             <Text style={[st.prSub, { fontFamily: f.body, marginTop: space.sm }]}>{t('no_applicants_yet')}</Text>
           )
-        ) : request.status === 'open' ? (
+        ) : isOpen ? (
           <Pressable style={[st.applyBtn, applied && st.applyBtnOn]} onPress={onApply} disabled={applied}>
             <Text style={[st.applyBtnText, { fontFamily: f.bodyBold }, applied && st.applyBtnTextOn]}>{applied ? t('applied_label') : t('apply_btn')}</Text>
           </Pressable>
-        ) : (
+        ) : request.status === 'filled' ? (
           <Text style={[st.prFilled, { fontFamily: f.bodyMed }]}>{t('request_filled')}</Text>
+        ) : request.status === 'expired' ? (
+          <Text style={[st.prFilled, { fontFamily: f.bodyMed }]}>{t('request_expired')}</Text>
+        ) : (
+          <Text style={[st.prFilled, { fontFamily: f.bodyMed }]}>{t('request_cancelled')}</Text>
         )}
+
+        {/* §9.2 — the creator can remove any already-accepted participant. */}
+        {mine && onRemove && request.accepted.length > 0 ? (
+          <View style={{ marginTop: space.sm, gap: space.sm }}>
+            {request.accepted.map((participant) => (
+              <View key={participant.id} style={st.applicantRow}>
+                <Text style={[st.applicantName, { fontFamily: f.bodyMed }]}>{participant.name}</Text>
+                <Pressable style={st.removeBtn} onPress={() => onRemove(participant.id)}>
+                  <Text style={[st.removeBtnText, { fontFamily: f.bodyBold }]}>{t('remove_btn')}</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+          {/* §9.2 — an applicant or accepted participant (never the creator) can withdraw. */}
+          {!mine && onWithdraw && (applied || accepted) ? (
+            <Pressable style={st.withdrawBtn} onPress={onWithdraw}>
+              <Text style={[st.withdrawBtnText, { fontFamily: f.bodyBold }]}>{t('withdraw_btn')}</Text>
+            </Pressable>
+          ) : null}
+          {/* §13 — the creator can cancel the whole request outright. */}
+          {mine && onCancel && isActive ? (
+            <Pressable style={st.withdrawBtn} onPress={onCancel}>
+              <Text style={[st.withdrawBtnText, { fontFamily: f.bodyBold }]}>{t('cancel_request_btn')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     </Card>
   );
@@ -329,4 +391,8 @@ const st = StyleSheet.create({
   applicantName: { fontSize: 12.5, color: color.ink },
   acceptBtn: { backgroundColor: color.court, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },
   acceptBtnText: { fontSize: 12, color: color.white },
+  removeBtn: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },
+  removeBtnText: { fontSize: 12, color: color.loss },
+  withdrawBtn: { alignSelf: 'flex-start', backgroundColor: color.paper, borderWidth: 1, borderColor: color.line, borderRadius: radius.chip, paddingVertical: 8, paddingHorizontal: 14 },
+  withdrawBtnText: { fontSize: 12.5, color: color.loss },
 });

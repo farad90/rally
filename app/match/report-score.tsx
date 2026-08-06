@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFonts2 } from '@/components/ui';
+import { SheetHandle, useFonts2 } from '@/components/ui';
 import { ScoreEntryForm } from '@/components/score-entry';
 import { color, space } from '@/theme/tokens';
 import { Contact, resolveContact, useChatStore } from '@/store/chat';
@@ -55,7 +55,7 @@ export default function ReportScore() {
 
   return (
     <View style={s.sheet}>
-      <View style={s.handle} />
+      <SheetHandle />
       <Text style={[s.title, { fontFamily: f.display }]}>{t('report_score_title', { name: opponent.name })}</Text>
       <ScoreEntryForm
         youLabel={t('you_tag')}
@@ -69,6 +69,5 @@ export default function ReportScore() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   title: { fontSize: 17, color: color.ink, marginBottom: space.md },
 });

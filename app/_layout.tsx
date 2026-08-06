@@ -33,6 +33,8 @@ import { TourProvider } from '@/components/tour/TourProvider';
 import { queryClient } from '@/lib/queryClient';
 import { initSentry, Sentry } from '@/lib/sentry';
 import { initAnalytics } from '@/lib/analytics';
+import { useWebGestureNavigation } from '@/lib/webSwipeNavigation';
+import { SECONDARY_SCREEN_OPTIONS } from '@/lib/navigationOptions';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -64,6 +66,7 @@ function RootLayout() {
   const [miniAppAuthPending, setMiniAppAuthPending] = React.useState(isTelegramWebApp());
   const router = useRouter();
   const pathname = usePathname();
+  useWebGestureNavigation();
   useEffect(() => {
     if (!isTelegramWebApp()) return;
     initTelegramWebApp();
@@ -230,28 +233,37 @@ function RootLayout() {
           <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
 
+        {/* Instagram-style gesture navigation (2026-08-06) — every screen
+            below shares ONE options object (SECONDARY_SCREEN_OPTIONS,
+            src/lib/navigationOptions.ts) instead of each repeating its own
+            `{ presentation: 'modal' }` literal, so the drag-down-to-
+            dismiss config (gestureDirection: 'vertical', iOS) has a
+            single source of truth. This overrides §14.8's earlier,
+            narrower scope-down — see CLAUDE.md's dated section. */}
         <Stack.Protected guard={showApp}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="account" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="messages" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="chat/[id]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="coach/[id]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="profile/[userId]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="community/[id]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="create" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="create-event" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="create-poll" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="create-announcement" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="create-news" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="competition/new" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="competition/[id]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="competition/report-result" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="partner-request" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="challenge/pick-opponent" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="challenge/schedule" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="match/report-score" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="account" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="messages" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="chat/[id]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="coach/[id]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="profile/[userId]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="community/[id]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="community/new" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="create" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="create-event" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="create-poll" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="create-announcement" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="create-news" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="competition/new" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="competition/[id]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="competition/report-result" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="partner-request" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="challenge/pick-opponent" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="challenge/schedule" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="challenge/friendly-match" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="match/report-score" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="match/rate" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="settings" options={SECONDARY_SCREEN_OPTIONS} />
         </Stack.Protected>
       </Stack>
       </TourProvider>

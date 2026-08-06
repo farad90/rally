@@ -27,6 +27,7 @@ export class EngagementNotifierService {
     actorUserId: string,
     templateKey: string,
     params: Record<string, unknown>,
+    exclude: Set<string> = new Set(),
   ): Promise<void> {
     const [ownerUserIds, previousCommenters] = await Promise.all([
       this.activity.getParticipantUserIds(activityId),
@@ -40,11 +41,36 @@ export class EngagementNotifierService {
     const recipients = new Set<string>(ownerUserIds);
     for (const c of previousCommenters) recipients.add(c.authorId);
     recipients.delete(actorUserId);
+    // Instagram-style comments rebuild — a user already notified via a
+    // more specific channel this same action fired (mentioned, or the
+    // parent comment's own author on a reply) doesn't also get the
+    // generic "someone commented on your card" notification for the
+    // identical action.
+    for (const userId of exclude) recipients.delete(userId);
 
     for (const userId of recipients) {
       // 'community' — the general social-interaction category (Settings'
       // four toggles are challenges|messages|competitions|community); a
       // like/comment isn't specific to any of the other three.
+      await this.notifications.notify(userId, 'community', templateKey, params);
+    }
+  }
+
+  /**
+   * Instagram-style comments rebuild — the specific-recipient counterpart
+   * to notifyCardEngagement above, for a comment-like, a reply-to-your-
+   * comment, or a @mention: one or more KNOWN recipients, never derived
+   * from card ownership/prior commenters. Same `notify()` pipeline, same
+   * 'community' category, same self-notify guard.
+   */
+  async notifyUsers(
+    userIds: Iterable<string>,
+    actorUserId: string,
+    templateKey: string,
+    params: Record<string, unknown>,
+  ): Promise<void> {
+    for (const userId of new Set(userIds)) {
+      if (userId === actorUserId) continue;
       await this.notifications.notify(userId, 'community', templateKey, params);
     }
   }

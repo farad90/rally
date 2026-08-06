@@ -29,6 +29,7 @@ import { PostsModule } from './posts/posts.module';
 import { AdminModule } from './admin/admin.module';
 import { PartnerRequestsModule } from './partner-requests/partner-requests.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -85,6 +86,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
     AdminModule,
     PartnerRequestsModule,
     FeatureFlagsModule,
+    ReviewsModule,
     HealthModule,
   ],
   controllers: [AppController],

@@ -35,7 +35,10 @@ import { useCommunitySearchQuery } from '@/queries/community';
 import { useVenuesQuery } from '@/queries/venues';
 import { useDiscoverCompetitionsQuery } from '@/queries/discover-competitions';
 import { useDiscoverEventsQuery } from '@/queries/discover-events';
-import { useAcceptPartnerRequestMutation, useApplyPartnerRequestMutation, usePartnerRequestsQuery } from '@/queries/partner-requests';
+import {
+  useAcceptPartnerRequestMutation, useApplyPartnerRequestMutation, useCancelPartnerRequestMutation,
+  usePartnerRequestsQuery, useRemovePartnerRequestParticipantMutation, useWithdrawPartnerRequestMutation,
+} from '@/queries/partner-requests';
 import { searchUsers } from '@/store/social';
 import { searchCoaches } from '@/store/coach';
 import { CoachDirectoryEntry, UserSearchResult, WirePartnerRequest } from '@/api/types';
@@ -130,8 +133,14 @@ export function ExploreScreen() {
   const { data: partnerRequests = [] } = usePartnerRequestsQuery();
   const applyMutation = useApplyPartnerRequestMutation();
   const acceptMutation = useAcceptPartnerRequestMutation();
+  const withdrawMutation = useWithdrawPartnerRequestMutation();
+  const removeMutation = useRemovePartnerRequestParticipantMutation();
+  const cancelMutation = useCancelPartnerRequestMutation();
   const applyToPartnerRequest = (requestId: string) => applyMutation.mutate(requestId);
   const acceptApplicant = (requestId: string, applicantUserId: string) => acceptMutation.mutate({ requestId, applicantUserId });
+  const withdrawFromPartnerRequest = (requestId: string) => withdrawMutation.mutate(requestId);
+  const removeParticipant = (requestId: string, targetUserId: string) => removeMutation.mutate({ requestId, targetUserId });
+  const cancelPartnerRequest = (requestId: string) => cancelMutation.mutate(requestId);
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const myId = useAuthStore((s) => s.user?.id) ?? '';
   const myCity = useAuthStore((s) => s.user?.city) || '';
@@ -300,7 +309,10 @@ export function ExploreScreen() {
           ))}
           {activeSection === 'partners' && matchPartners.filter((r) => matchesSport(r.sportId as SportId)).map((r) => (
             <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)}
-              onAccept={(applicantUserId) => acceptApplicant(r.id, applicantUserId)} />
+              onAccept={(applicantUserId) => acceptApplicant(r.id, applicantUserId)}
+              onWithdraw={() => withdrawFromPartnerRequest(r.id)}
+              onRemove={(targetUserId) => removeParticipant(r.id, targetUserId)}
+              onCancel={() => cancelPartnerRequest(r.id)} />
           ))}
         </View>
       </View>
@@ -364,7 +376,10 @@ export function ExploreScreen() {
             <SearchSection title={t('search_partner_requests')} count={matchPartners.length} onSeeAll={() => setActiveSection('partners')}>
               {matchPartners.slice(0, 3).map((r) => (
                 <PartnerRequestRow key={r.id} request={r} onApply={() => onApply(r)}
-                  onAccept={(applicantUserId) => acceptApplicant(r.id, applicantUserId)} />
+                  onAccept={(applicantUserId) => acceptApplicant(r.id, applicantUserId)}
+                  onWithdraw={() => withdrawFromPartnerRequest(r.id)}
+                  onRemove={(targetUserId) => removeParticipant(r.id, targetUserId)}
+                  onCancel={() => cancelPartnerRequest(r.id)} />
               ))}
             </SearchSection>
           </>

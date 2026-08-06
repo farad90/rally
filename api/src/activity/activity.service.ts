@@ -47,6 +47,14 @@ export interface ActivityCardData {
   winner?: ActivityCardParticipant;
   loser?: ActivityCardParticipant;
   sets?: Array<{ a: number; b: number }>;
+  // Player Connection & Game Discovery v1 §11 — lets the frontend submit a
+  // POST /reviews without having to re-derive which polymorphic id/type
+  // this specific matchResult card actually needs (a real Fixture id for a
+  // Fixture-backed result, or this Activity's own id for a confirmed
+  // Friendly Match) — computed once here, the same place that already
+  // distinguishes the two shapes for `winner`/`loser` resolution below.
+  matchRefType?: 'fixture' | 'activity';
+  matchRef?: string;
   challenger?: ActivityCardParticipant;
   challenged?: ActivityCardParticipant;
   respondBy?: string;
@@ -139,6 +147,15 @@ export const ENTRY_PAYLOAD_KEYS = [
   'entryAId',
   'entryBId',
 ] as const;
+
+// Player Connection & Game Discovery v1 §8.2 — a Friendly Match matchResult
+// has no Fixture/Entry at all (it's deliberately never wired into the
+// Competition Engine), so its two participants are plain User ids stored
+// directly on the payload instead of Entry ids. Same "whose card is this"
+// role as ENTRY_PAYLOAD_KEYS above, just resolved without an Entry lookup —
+// kept as a separate list rather than merged into it since these values
+// are already User ids, not Entry ids that need `.memberUserIds` resolved.
+export const USER_ID_PAYLOAD_KEYS = ['winnerUserId', 'loserUserId'] as const;
 
 function randomEventCode(): string {
   return Array.from({ length: 4 }, () => Math.random().toString(36)[2] ?? '0')
@@ -352,14 +369,25 @@ export class ActivityService {
     const payload = activity.payload as Record<string, unknown>;
 
     if (activity.type === 'matchResult') {
-      const [winner, loser] = await Promise.all([
-        this.resolveParticipant(payload.winnerEntryId as string),
-        this.resolveParticipant(payload.loserEntryId as string),
-      ]);
+      // v1 §8.2 — a Friendly Match's ad-hoc matchResult carries
+      // winnerUserId/loserUserId (no Fixture/Entry at all) instead of the
+      // real Fixture-backed winnerEntryId/loserEntryId shape.
+      const isFriendly = typeof payload.winnerUserId === 'string';
+      const [winner, loser] = isFriendly
+        ? await Promise.all([
+            this.resolveUserParticipant(payload.winnerUserId as string),
+            this.resolveUserParticipant(payload.loserUserId as string),
+          ])
+        : await Promise.all([
+            this.resolveParticipant(payload.winnerEntryId as string),
+            this.resolveParticipant(payload.loserEntryId as string),
+          ]);
       const sets =
         (payload.scoreJson as { sets?: Array<{ a: number; b: number }> })
           ?.sets ?? [];
-      return { ...base, winner, loser, sets };
+      const matchRefType: 'fixture' | 'activity' = isFriendly ? 'activity' : 'fixture';
+      const matchRef = isFriendly ? activity.id : (payload.fixtureId as string);
+      return { ...base, winner, loser, sets, matchRefType, matchRef };
     }
 
     if (activity.type === 'tournamentRegistration') {
@@ -512,17 +540,25 @@ export class ActivityService {
     });
     if (!activity) return [];
     const payload = activity.payload as Record<string, unknown>;
+    const userIds = new Set<string>();
+    // v1 §8.2 — a Friendly Match matchResult's participants are direct
+    // User ids (no Entry to resolve), same "card owner" role as the
+    // Entry-resolved ids below.
+    for (const key of USER_ID_PAYLOAD_KEYS) {
+      const uid = payload[key] as string | undefined;
+      if (uid) userIds.add(uid);
+    }
     const entryIds = ENTRY_PAYLOAD_KEYS.map(
       (key) => payload[key] as string | undefined,
     ).filter((v): v is string => Boolean(v));
-    if (!entryIds.length) return [];
-    const entries = await this.prisma.entry.findMany({
-      where: { id: { in: entryIds } },
-      select: { memberUserIds: true },
-    });
-    const userIds = new Set<string>();
-    for (const entry of entries) {
-      for (const uid of entry.memberUserIds as string[]) userIds.add(uid);
+    if (entryIds.length) {
+      const entries = await this.prisma.entry.findMany({
+        where: { id: { in: entryIds } },
+        select: { memberUserIds: true },
+      });
+      for (const entry of entries) {
+        for (const uid of entry.memberUserIds as string[]) userIds.add(uid);
+      }
     }
     return [...userIds];
   }
@@ -575,6 +611,12 @@ export class ActivityService {
       // applies (see the comment above); every caller sees it.
       if (activity.type === 'worldNews') return true;
       const payload = activity.payload as Record<string, unknown>;
+      // v1 §8.2 — a Friendly Match matchResult's participants are direct
+      // User ids, not Entry ids, so they need their own membership check
+      // rather than going through myEntryIds.
+      if (USER_ID_PAYLOAD_KEYS.some((key) => payload[key] === userId)) {
+        return true;
+      }
       return ENTRY_PAYLOAD_KEYS.some((key) =>
         myEntryIds.has(payload[key] as string),
       );

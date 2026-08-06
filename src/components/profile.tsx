@@ -24,6 +24,7 @@ import { fmtDate, fmtNum, LOCALES } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useCoachStore } from '@/store/coach';
 import { useMyStatsQuery } from '@/queries/stats';
+import { useReviewAggregateQuery } from '@/queries/reviews';
 import { MyStatsAchievements } from '@/api/types';
 import { LanguageCode, SportId } from '@/types/engine';
 
@@ -58,8 +59,19 @@ function getWeekDates(): Date[] {
 /* Cover with court-line pattern                                       */
 /* ------------------------------------------------------------------ */
 function Cover({ photoUrl }: { photoUrl?: string | null }) {
-  if (photoUrl) {
-    return <Image source={{ uri: photoUrl }} style={st.cover} />;
+  // Same `failedUrl`-tracks-the-specific-URL pattern as ui.tsx's Avatar —
+  // a broken/unreachable cover URL falls back to the court-pattern
+  // placeholder instead of rendering nothing, and a later successful
+  // re-upload (a genuinely new URL every time) isn't stuck behind it.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (photoUrl && photoUrl !== failedUrl) {
+    return (
+      <Image
+        source={{ uri: photoUrl }}
+        style={st.cover}
+        onError={() => setFailedUrl(photoUrl)}
+      />
+    );
   }
   return (
     <View style={st.cover}>
@@ -126,6 +138,7 @@ function ProfileHero() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const sports: SportLevel[] = user?.sports ?? [];
+  const { data: aggregate } = useReviewAggregateQuery(user?.id);
 
   return (
     <Card>
@@ -153,6 +166,30 @@ function ProfileHero() {
 
         <View style={st.sportsRow}>
           {sports.map((s) => <SportChip key={s.sport} item={s} />)}
+        </View>
+
+        {/* Player Connection & Game Discovery v1 §11 — profile aggregate.
+            Public per ReviewsController's own doc comment, so this always
+            renders (an empty state, not hidden, when there's nothing yet). */}
+        <View style={st.ratingRow}>
+          <Feather name="star" size={13} color={color.star} />
+          {aggregate && aggregate.reviewCount > 0 ? (
+            <>
+              <Text style={[st.ratingNum, { fontFamily: f.bodyBold }]}>
+                {fmtNum(aggregate.averageOverall ?? 0, { maximumFractionDigits: 1 })}
+              </Text>
+              <Text style={[st.ratingMeta, { fontFamily: f.body }]}>
+                · {t('reviews_count_label', { n: fmtNum(aggregate.reviewCount) })}
+              </Text>
+              {aggregate.wouldPlayAgainPercent != null ? (
+                <Text style={[st.ratingMeta, { fontFamily: f.body }]}>
+                  · {t('would_play_again_pct', { pct: fmtNum(aggregate.wouldPlayAgainPercent) })}
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <Text style={[st.ratingMeta, { fontFamily: f.body }]}>{t('no_reviews_yet')}</Text>
+          )}
         </View>
       </View>
     </Card>
@@ -425,6 +462,9 @@ const st = StyleSheet.create({
   bio: { fontSize: 13.5, color: color.ink, lineHeight: 20, marginTop: space.sm },
 
   sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: space.sm },
+  ratingNum: { fontSize: 13, color: color.ink },
+  ratingMeta: { fontSize: 12.5, color: color.ink2 },
   sportChip: {
     flexDirection: 'row', alignItems: 'center', gap: 7,
     backgroundColor: color.courtSoft, borderRadius: radius.chip,

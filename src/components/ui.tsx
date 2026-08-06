@@ -5,12 +5,13 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Animated, Dimensions, Easing, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
+  Alert, Animated, Dimensions, Easing, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
 } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { Feather } from '@expo/vector-icons';
+import { useRouter, useSegments } from 'expo-router';
+import { Feather, FontAwesome } from '@expo/vector-icons';
 import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
 import { currentLocale, LOCALES, LocaleId, setLocale, useIsRTL } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
@@ -210,11 +211,16 @@ const AVATAR_BG: Record<string, string> = {
 /** `photoUrl` (Phase 1 — real avatar upload/Telegram photo) renders over the
  *  initials tile when present; initials stay the fallback (bad URL, no
  *  photo, or still 'initials' as avatarSource) so this never regresses to
- *  a blank circle. */
+ *  a blank circle. `onError` tracks the specific URL that failed (not just
+ *  a boolean) so a fresh upload — a new URL, always, since the backend
+ *  names every file with a random uuid — automatically gets a real retry
+ *  rather than staying stuck showing initials from a previous bad URL. */
 export function Avatar({ initials, tone = 'a1', size = 40, ring, photoUrl }: {
   initials: string; tone?: keyof typeof AVATAR_BG | string; size?: number; ring?: 'win' | 'court';
   photoUrl?: string | null;
 }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showPhoto = !!photoUrl && photoUrl !== failedUrl;
   return (
     <View
       style={[
@@ -227,8 +233,12 @@ export function Avatar({ initials, tone = 'a1', size = 40, ring, photoUrl }: {
         ring === 'court' && { borderWidth: 2.5, borderColor: color.court },
       ]}
     >
-      {photoUrl ? (
-        <Image source={{ uri: photoUrl }} style={{ width: size, height: size }} />
+      {showPhoto ? (
+        <Image
+          source={{ uri: photoUrl as string }}
+          style={{ width: size, height: size }}
+          onError={() => setFailedUrl(photoUrl as string)}
+        />
       ) : (
         <Text style={{ fontFamily: 'Archivo_700Bold', color: color.white, fontSize: size * 0.36 }}>
           {initials}
@@ -362,9 +372,19 @@ export function ActionBar({
         accessibilityState={{ selected: liked }}
       >
         <Animated.View style={{ transform: [{ scale: likeScale }] }}>
-          <Feather name="thumbs-up" size={16} color={liked ? color.court : color.ink2} />
+          {/* §14.3.1 — Instagram-style heart: filled red when liked (a
+              named, scoped exception to the win/loss red/green rule, see
+              tokens.ts's own doc comment on `likeRed`), outline otherwise.
+              FontAwesome (not Feather) specifically for this icon — Feather
+              has no filled/outline heart pair, and the filled-vs-outline
+              distinction is the whole point of the liked state here. */}
+          {liked ? (
+            <FontAwesome name="heart" size={16} color={color.likeRed} />
+          ) : (
+            <FontAwesome name="heart-o" size={16} color={color.ink2} />
+          )}
         </Animated.View>
-        <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, liked && { color: color.court }]}>
+        <Text style={[st2.actText, { fontFamily: 'IBMPlexMono_600SemiBold' }, liked && { color: color.likeRed }]}>
           {fmtNumber(displayLikes)}
         </Text>
       </Pressable>
@@ -479,13 +499,67 @@ const st3 = StyleSheet.create({
    Stage 6 appends — auth/onboarding/settings primitives
    ================================================================ */
 
+/**
+ * Instagram-style gesture navigation (2026-08-06) — overrides the earlier,
+ * narrower §14.8 scope-down (see CLAUDE.md's dated section). Shared
+ * PanResponder shape behind both `SheetHandle` (below) and `StepHeader`'s
+ * own drag-down-to-back — core RN only, no gesture-handler/reanimated,
+ * matching this codebase's existing precedent (C7, ImageCropModal) of
+ * avoiding that native surface for gesture work. Deliberately NOT reused
+ * as a whole-screen gesture: it's always attached to a small, non-
+ * scrollable chrome region (the grip bar, or the header row), never to
+ * scrollable body content — the same technique that already made
+ * `SheetHandle` conflict-free with forms/carousels/scrolling is what makes
+ * this safe to extend onto `StepHeader` too.
+ */
+function useDragDownGesture(onDismiss: () => void) {
+  const translateY = useRef(new Animated.Value(0)).current;
+  const dragDistance = useRef(0);
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_evt, gesture) => Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_evt, gesture) => {
+        const dy = Math.max(0, gesture.dy); // only a downward pull dismisses
+        dragDistance.current = dy;
+        translateY.setValue(dy);
+      },
+      onPanResponderRelease: () => {
+        const dismissed = dragDistance.current > 70;
+        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, friction: 6 }).start();
+        if (dismissed) onDismiss();
+      },
+    }),
+  ).current;
+  return { translateY, panHandlers: panResponder.panHandlers };
+}
+
+// Route groups/screens deliberately excluded from StepHeader's drag-down —
+// the pre-auth signup/login flow (and its shared identifier/otp/telegram-
+// connect screens, reused post-auth from Settings -> Account -> Link, see
+// app/_layout.tsx's own header comment) and onboarding. Accidentally
+// dragging out of either mid-flow would strand the router-guard effect in
+// app/_layout.tsx (which immediately re-routes back into the active
+// group anyway) rather than doing anything useful — these aren't
+// "secondary screens reached from a root tab" in the sense this feature
+// targets. Every other StepHeader screen (Settings, competition/match
+// detail, community/new, challenge/schedule, the create-* forms, ...) is
+// eligible.
+const DRAG_BACK_EXCLUDED_SEGMENTS = new Set(['(auth)', '(onboarding)', 'identifier', 'otp', 'telegram-connect']);
+
 /** Back-chevron + title chrome for pushed (non-modal) flow screens.
  *  Chevron direction flips for RTL — back always points toward the
  *  reading-start edge (i18n doc §4: "icons that flip: back/forward").
  *  `safeTop`: add the device safe-area inset — for full-screen push
  *  screens with no native header (auth/onboarding/shared top-level
  *  screens). Leave false inside an already-modal-presented sheet
- *  (e.g. Settings sub-screens), where the sheet chrome already clears it. */
+ *  (e.g. Settings sub-screens), where the sheet chrome already clears it.
+ *
+ *  Also the drag-down-to-back affordance for every screen that has a real
+ *  `onBack` and isn't in the excluded set above — dragging the header row
+ *  itself down calls `onBack` (whatever that screen defines it as: usually
+ *  `router.back()`, but a multi-step wizard's own "previous step" logic
+ *  is respected automatically since this calls the same callback the
+ *  chevron button already calls, never a hardcoded `router.back()`). */
 export function StepHeader({ title, onBack, right, safeTop }: {
   title?: string; onBack?: () => void; right?: React.ReactNode; safeTop?: boolean;
 }) {
@@ -493,8 +567,17 @@ export function StepHeader({ title, onBack, right, safeTop }: {
   const f = useFonts2();
   const insets = useSafeAreaInsets();
   const rtl = useIsRTL();
+  const segments = useSegments();
+  const dragEligible = !!onBack && !DRAG_BACK_EXCLUDED_SEGMENTS.has(segments[0] ?? '');
+  const { translateY, panHandlers } = useDragDownGesture(onBack ?? (() => {}));
   return (
-    <View style={[st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm }]}>
+    <Animated.View
+      {...(dragEligible ? panHandlers : null)}
+      style={[
+        st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm },
+        dragEligible && { transform: [{ translateY }] },
+      ]}
+    >
       {onBack ? (
         <Pressable
           onPress={onBack}
@@ -508,7 +591,42 @@ export function StepHeader({ title, onBack, right, safeTop }: {
       ) : <View style={st6.stepBack} />}
       {title ? <Text numberOfLines={1} style={[st6.stepTitle, { fontFamily: f.bodyBold }]}>{title}</Text> : null}
       <View style={st6.stepRight}>{right}</View>
-    </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * Player Connection & Game Discovery v1 §14.8 — pull-to-back for the
+ * modal/sheet-presented screens that have no `StepHeader`/back affordance
+ * at all (every screen using the bare `<View style={s.handle} />` drag-
+ * grip pattern — confirmed by grep before building this, 14 screens).
+ * Drop-in replacement for that `<View>`: same visual (a small rounded
+ * grip bar), but draggable. The gesture is scoped to the grip bar itself,
+ * never the surrounding scrollable content — the doc's own "trigger only
+ * at scrollY === 0" requirement is trivially satisfied this way (the grip
+ * sits above any scrollable body, so it can never compete with a
+ * ScrollView/FlatList for the same touch), and it matches how a native
+ * bottom-sheet's own peek handle actually works. `router.back()` is the
+ * correct universal dismiss for every one of these screens — they're all
+ * registered as `presentation: 'modal'` routes in app/_layout.tsx, so
+ * this mirrors the same action a native swipe-down-to-dismiss would take.
+ *
+ * `onDismiss` — optional override for a non-route presentation (e.g. the
+ * Instagram-style comments bottom sheet, a plain `Modal` with no route of
+ * its own to go "back" from). Defaults to `router.back()`, unchanged for
+ * every one of the 14 existing modal-route screens already using this.
+ */
+export function SheetHandle({ onDismiss }: { onDismiss?: () => void } = {}) {
+  const router = useRouter();
+  const { translateY, panHandlers } = useDragDownGesture(onDismiss ?? (() => router.back()));
+
+  return (
+    <Animated.View
+      {...panHandlers}
+      style={[st6.stepHandleWrap, { transform: [{ translateY }] }]}
+    >
+      <View style={st6.stepHandle} />
+    </Animated.View>
   );
 }
 
@@ -789,6 +907,13 @@ const st6 = StyleSheet.create({
   dotsRow: { gap: 6, marginBottom: space.md },
   dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: color.line },
   dotOn: { backgroundColor: color.court, width: 18 },
+
+  // §14.8 — SheetHandle. Wrapper carries extra vertical hit-area (the
+  // visible grip bar stays visually identical to the old bare `s.handle`
+  // View it replaces) so the drag gesture is easy to grab without
+  // widening the visible bar itself.
+  stepHandleWrap: { paddingVertical: 8, marginBottom: 8, alignItems: 'center' },
+  stepHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line },
 
   fieldWrap: { marginBottom: space.md },
   fieldLabel: { fontSize: 12.5, color: color.ink2, marginBottom: space.sm },

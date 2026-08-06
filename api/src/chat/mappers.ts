@@ -73,6 +73,20 @@ export interface SystemPayload {
   params?: Record<string, unknown>;
 }
 
+/**
+ * Player Connection & Game Discovery v1 §8.1 — a lighter payload than
+ * schedule_proposal: format + an acceptance deadline only, never a
+ * predefined date/time/venue (that's decided by the two players
+ * afterward, via the existing chat surface, once the invite is accepted).
+ */
+export interface FriendlyMatchProposalPayload {
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  format: 'singles' | 'doubles';
+  proposedByUserId: string;
+  respondBy: string; // ISO
+  respondedAt?: string; // ISO
+}
+
 /** Shapes a Message exactly like src/store/chat.ts's Message — kind directly one of schedule_proposal|score_submission|system(+training_request), score reshaped {you,opp}/youWon relative to the viewer. */
 export function toWireMessage(message: Message, viewerUserId: string) {
   const base = {
@@ -103,6 +117,12 @@ export function toWireMessage(message: Message, viewerUserId: string) {
   }
   if (message.kind === 'system') {
     return { ...base, system: message.payload as unknown as SystemPayload };
+  }
+  if (message.kind === 'friendly_match_proposal') {
+    return {
+      ...base,
+      friendlyMatch: message.payload as unknown as FriendlyMatchProposalPayload,
+    };
   }
   // training_request — additive, no frontend slot yet (documented gap).
   return { ...base, training: message.payload };

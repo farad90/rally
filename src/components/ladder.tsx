@@ -171,8 +171,12 @@ function RankRowItem({ standing, entry, isYou, challengeable, onChallenge }: {
         </View>
       </View>
       {challengeable ? (
+        // Player Connection & Game Discovery v1 §8 — labeled distinctly from
+        // the new profile-level "Challenge" (Friendly Match) button so the
+        // two entry points are never confused; this one stays scoped to a
+        // real shared ladder Stage Entry, unchanged otherwise.
         <Pressable style={st.challengeBtn} onPress={onChallenge} hitSlop={8}>
-          <Text style={[st.challengeBtnText, { fontFamily: f.bodyBold }]}>{t('challenge_btn')}</Text>
+          <Text style={[st.challengeBtnText, { fontFamily: f.bodyBold }]}>{t('ladder_challenge_btn')}</Text>
         </Pressable>
       ) : (
         <>

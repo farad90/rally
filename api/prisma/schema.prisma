@@ -222,13 +222,17 @@ enum ConversationType {
 // 'score_report' | 'system_line'), plus 'text' (free-text, not in the
 // current frontend mock but kept for a real chat) and 'training_request'
 // (Coach doc §5 — no frontend slot yet, additive/documented gap, see
-// BACKEND-PROGRESS.md).
+// BACKEND-PROGRESS.md). `friendly_match_proposal` — Player Connection &
+// Game Discovery v1 §8.1 — mirrors schedule_proposal/training_request's
+// mechanics (same DM, same accept/decline shape) but a lighter payload:
+// format + an acceptance deadline only, never a predefined date/time/venue.
 enum MessageKind {
   text
   schedule_proposal
   score_submission
   system
   training_request
+  friendly_match_proposal
 }
 
 enum NotificationChannel {
@@ -326,6 +330,10 @@ model User {
   tourProgress        UserTourProgress[]
   comments            Comment[]
   likes               Like[]
+  commentLikes        CommentLike[]
+  commentReports      CommentReport[]
+  reviewsGiven        Review[] @relation("ReviewsGiven")
+  reviewsReceived      Review[] @relation("ReviewsReceived")
 
   eventsCreated Event[]     @relation("EventCreatedBy")
   eventRsvps    EventRsvp[] @relation("EventRsvps")
@@ -909,33 +917,62 @@ model Venue {
 /* arrays, matching Entry.memberUserIds's own established "JSON array,   */
 /* resolved with .includes() in application code, not a join table"      */
 /* precedent in this exact schema. `format` stays a plain validated      */
-/* string ('singles'|'doubles', frontend's MatchFormat) — no backend      */
-/* enum needed for a 2-value field with no other consumer, same reason   */
-/* Fixture.venueId/court stay plain strings.                             */
+/* string ('singles'|'doubles'|'mixedDoubles', frontend's MatchFormat) —  */
+/* no backend enum needed for a low-cardinality field with no other      */
+/* consumer, same reason Fixture.venueId/court stay plain strings.       */
+/*                                                                        */
+/* Player Connection & Game Discovery v1 (docs/rally-player-connection-  */
+/* discovery-v1.md) §9 extends this model: `purpose`, an optional `city` */
+/* fallback alongside the already-optional `venueId` (§9.1 — "already    */
+/* have a court? Yes -> venue, No -> city-only", reusing the same city-  */
+/* string precedent Roadmap V2 B8's Explore proximity filter already      */
+/* established, no geocoding vendor), participant withdraw/remove         */
+/* (§9.2), and an `expired` status for the new auto-expiry sweep (§9.4,   */
+/* PartnerRequestsExpiryProcessor) — distinct from `cancelled` (an        */
+/* explicit creator action) so the two are never conflated in the UI.    */
 /* ------------------------------------------------------------------ */
 enum PartnerRequestStatus {
   open
   filled
   cancelled
+  expired
+}
+
+// v1 doc §9.1 — "Available is a property, not a separate feature." Doesn't
+// reuse ActivityType/any existing enum; this is a brand-new axis (what kind
+// of session, orthogonal to format/skill/location) with no prior value in
+// this schema to extend.
+enum PartnerRequestPurpose {
+  match
+  practiceRally
+  friendlyGame
+  training
 }
 
 model PartnerRequest {
-  id               String               @id @default(uuid())
+  id               String                @id @default(uuid())
   creatorUserId    String
-  creator          User                 @relation("PartnerRequestCreatedBy", fields: [creatorUserId], references: [id])
+  creator          User                  @relation("PartnerRequestCreatedBy", fields: [creatorUserId], references: [id])
   sportId          String
+  purpose          PartnerRequestPurpose @default(match)
   levelMin         Float
   levelMax         Float
   scheduledAt      DateTime
   venueId          String?
-  format           String // 'singles' | 'doubles'
+  // v1 doc §9.1 — set only when venueId is not (the "No, just tell people
+  // the city" branch); app-level XOR-ish validation (at least one of the
+  // two must be present), not a DB constraint — same style as Comment/
+  // Like's polymorphic-target fields, which are also app-validated only.
+  city             String?
+  format           String // 'singles' | 'doubles' | 'mixedDoubles'
   playersNeeded    Int
-  applicantUserIds Json                 @default("[]")
-  acceptedUserIds  Json                 @default("[]")
-  status           PartnerRequestStatus @default(open)
-  createdAt        DateTime             @default(now())
+  applicantUserIds Json                  @default("[]")
+  acceptedUserIds  Json                  @default("[]")
+  status           PartnerRequestStatus  @default(open)
+  createdAt        DateTime              @default(now())
 
   @@index([creatorUserId])
+  @@index([status, scheduledAt])
   @@map("partner_requests")
 }
 
@@ -1034,16 +1071,77 @@ model Comment {
   // against a model that doesn't exist; Phase 6 adds both the model and
   // the `@relation` on this field in the same change.
   externalMatchId String?   @map("external_match_id")
+  // Player Connection & Game Discovery v1 §14.6 — one level of threaded
+  // replies. Null on a top-level comment. Depth is enforced in
+  // CommentsService, not here: replying to a reply redirects the new row
+  // to that reply's OWN parentCommentId (the original top-level comment),
+  // never to the reply itself — so depth can only ever be 0 or 1 by
+  // construction, no recursive check needed anywhere that reads this.
+  parentCommentId String?   @map("parent_comment_id")
+  parent          Comment?  @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: Cascade)
+  replies         Comment[] @relation("CommentReplies")
   content         String
   createdAt       DateTime  @default(now()) @map("created_at")
   editedAt        DateTime? @map("edited_at")
   deletedAt       DateTime? @map("deleted_at")
   deletedBy       String?   @map("deleted_by") // userId — audit trail: who deleted it
 
+  // Instagram-style comments rebuild — @mentions. Rally has no username
+  // field anywhere (confirmed repeatedly this session) — mentions are
+  // picked by real display name via a small in-composer picker, which
+  // inserts "@Name" into the text AND records the real userId here, so
+  // notification fan-out never has to re-parse free text for identity.
+  // Plain string array (not a join table) since a mention has no state
+  // of its own beyond "this user was mentioned in this comment" — same
+  // "don't build a table for something with no lifecycle" reasoning as
+  // Fixture.result's JSON scoreJson.
+  mentionedUserIds String[] @default([]) @map("mentioned_user_ids")
+
+  commentLikes  CommentLike[]
+  reports       CommentReport[]
+
   @@index([activityId])
   @@index([externalMatchId])
   @@index([authorId])
+  @@index([parentCommentId])
   @@map("comments")
+}
+
+// Instagram-style comments rebuild — comment-level likes, a sibling to
+// the existing Activity-level `Like` model (same idempotent-unique-
+// constraint shape), not a repurposing of it — a comment like and an
+// activity like are different actions with different notification
+// templates and different authorization surfaces.
+model CommentLike {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commentId String   @map("comment_id")
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, commentId])
+  @@index([commentId])
+  @@map("comment_likes")
+}
+
+// Instagram-style comments rebuild — "Report inappropriate comments".
+// Persist-only for this pass, same scope boundary the doc's own request
+// draws ("Users can... Report inappropriate comments" with no moderation
+// UI named) — a real admin review queue is a separate, larger follow-up
+// (mirrors how the Admin Panel's own Activity moderation queue, C1, was
+// built as its own dedicated phase, not a rider on a smaller feature).
+model CommentReport {
+  id         String   @id @default(cuid())
+  commentId  String   @map("comment_id")
+  comment    Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reporterId String   @map("reporter_id")
+  reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([commentId])
+  @@map("comment_reports")
 }
 
 model Like {
@@ -1067,6 +1165,54 @@ model Like {
   @@index([activityId])
   @@index([externalMatchId])
   @@map("likes")
+}
+
+/* ------------------------------------------------------------------ */
+/* Trust & Reviews — Player Connection & Game Discovery v1 §11. New       */
+/* subsystem, didn't exist before. `matchRef` is a single polymorphic     */
+/* id (a real Fixture's id for a Fixture-backed confirmed result, or an   */
+/* Activity's id for a confirmed Friendly Match matchResult) with an      */
+/* explicit `matchRefType` discriminator rather than Comment/Like's own   */
+/* two-nullable-column shape — chosen because here exactly one ref always */
+/* exists per row (never "neither yet"), so a discriminator is simpler    */
+/* and avoids that shape's own documented NULL<>NULL uniqueness caveat.   */
+/* Eligibility (only two users who share a CONFIRMED completed match may  */
+/* review each other) is enforced entirely in ReviewsService against real */
+/* Fixture/Activity participation — never client-trusted, per §11.        */
+/* ------------------------------------------------------------------ */
+enum ReviewMatchRefType {
+  fixture
+  activity
+}
+
+model Review {
+  id             String             @id @default(cuid())
+  reviewerUserId String             @map("reviewer_user_id")
+  reviewer       User               @relation("ReviewsGiven", fields: [reviewerUserId], references: [id], onDelete: Cascade)
+  reviewedUserId String             @map("reviewed_user_id")
+  reviewed       User               @relation("ReviewsReceived", fields: [reviewedUserId], references: [id], onDelete: Cascade)
+  matchRef       String             @map("match_ref")
+  matchRefType   ReviewMatchRefType @map("match_ref_type")
+  // §11 categories — Sportsmanship, Communication, Punctuality, Overall
+  // experience, each 1-5 (implementation-time default, not spec-mandated
+  // by the doc, chosen to match this app's existing NTRP-adjacent 1-7
+  // numeric-scale precedent without inventing a new one — a plain 1-5 star
+  // scale is the more familiar convention for a subjective rating like
+  // this, so it wasn't reused verbatim).
+  sportsmanship  Int
+  communication  Int
+  punctuality    Int
+  overall        Int
+  wouldPlayAgain Boolean            @map("would_play_again")
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  // One review per (reviewer, reviewed, match) tuple — §11's anti-abuse
+  // rule, enforced here exactly like Like's own (userId, activityId)
+  // uniqueness, not just in application code.
+  @@unique([reviewerUserId, reviewedUserId, matchRef])
+  @@index([reviewedUserId])
+  @@index([reviewerUserId])
+  @@map("reviews")
 }
 
 model NotificationEvent {

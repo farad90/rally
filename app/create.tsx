@@ -22,25 +22,39 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useFonts2 } from '@/components/ui';
+import { SheetHandle, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
+import { useManagedCommunitiesQuery } from '@/queries/community';
 
+// Player Connection & Game Discovery v1 §14.9 — `managedOnly: true` items
+// need an already-managed community downstream (competition/event/poll/
+// announcement/news creation all gate on one — see B9/Stage 8.7's own
+// `Membership.role === 'manager'` convention) and are hidden entirely for
+// a plain player rather than shown-then-rejected, per §14.10's standing
+// permission-first rule. `community` (starting a brand-new one) stays
+// visible to everyone on purpose — it's the only entry point in the app
+// to ever become a manager in the first place, so gating it on already
+// being one would make that impossible; confirmed as the deliberate scope
+// with the product owner (their "keep it visible to everyone" call).
 const OPTIONS = [
-  { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const },
-  { key: 'competition', icon: 'award' as const, mode: 'competition' as const },
-  { key: 'community', icon: 'users' as const, mode: 'community' as const },
-  { key: 'event', icon: 'calendar' as const, mode: 'event' as const },
-  { key: 'poll', icon: 'bar-chart-2' as const, mode: 'poll' as const },
-  { key: 'announcement', icon: 'volume-2' as const, mode: 'announcement' as const },
-  { key: 'news', icon: 'globe' as const, mode: 'news' as const },
-  { key: 'partner_request', icon: 'user-plus' as const, mode: 'partner_request' as const },
-  { key: 'listing', icon: 'shopping-bag' as const, mode: null },
+  { key: 'report_match', icon: 'edit-3' as const, mode: 'report' as const, managedOnly: false },
+  { key: 'competition', icon: 'award' as const, mode: 'competition' as const, managedOnly: true },
+  { key: 'community', icon: 'users' as const, mode: 'community' as const, managedOnly: false },
+  { key: 'event', icon: 'calendar' as const, mode: 'event' as const, managedOnly: true },
+  { key: 'poll', icon: 'bar-chart-2' as const, mode: 'poll' as const, managedOnly: true },
+  { key: 'announcement', icon: 'volume-2' as const, mode: 'announcement' as const, managedOnly: true },
+  { key: 'news', icon: 'globe' as const, mode: 'news' as const, managedOnly: true },
+  { key: 'partner_request', icon: 'user-plus' as const, mode: 'partner_request' as const, managedOnly: false },
+  { key: 'listing', icon: 'shopping-bag' as const, mode: null, managedOnly: false },
 ];
 
 export default function CreateMenu() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
+  const { data: managed = [] } = useManagedCommunitiesQuery();
+  const isManager = managed.length > 0;
+  const visibleOptions = OPTIONS.filter((opt) => !opt.managedOnly || isManager);
 
   const onPress = (opt: (typeof OPTIONS)[number]) => {
     if (opt.mode === 'partner_request') {
@@ -66,9 +80,9 @@ export default function CreateMenu() {
 
   return (
     <View style={s.sheet}>
-      <View style={s.handle} />
+      <SheetHandle />
       <Text style={[s.title, { fontFamily: f.display }]}>{t('create_title')}</Text>
-      {OPTIONS.map((opt) => (
+      {visibleOptions.map((opt) => (
         <Pressable key={opt.key} style={[s.row, shadow.card]} onPress={() => onPress(opt)}>
           <View style={s.iconWrap}>
             <Feather name={opt.icon} size={18} color={color.court} />
@@ -86,7 +100,6 @@ export default function CreateMenu() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   title: { fontSize: 19, color: color.ink, marginBottom: space.md },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.md,

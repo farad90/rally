@@ -87,7 +87,7 @@ class ObjectStorageOrDiskEngine implements StorageEngine {
         const filename = info?.filename ?? '';
         callback(null, {
           ...info,
-          publicUrl: publicUploadUrl(this.subdir, filename),
+          publicUrl: publicUploadUrl(this.subdir, filename, req),
         });
       });
       return;
@@ -150,12 +150,29 @@ export function mediaMulterOptions(
   };
 }
 
+// Root cause of "uploaded photo never displays": with PUBLIC_API_URL unset,
+// this used to hardcode `http://localhost:${PORT}` — correct only when the
+// client and API run on the very same machine. Any physical device,
+// emulator, LAN-IP dev setup, or tunnel gets back a URL its own network
+// can't resolve, and RN's <Image> fails that fetch silently (no visible
+// error — the upload itself succeeds, only the display breaks). Now, when
+// PUBLIC_API_URL isn't set, we derive the origin from the very request the
+// client just used to reach us (`req.protocol`/`Host` header) — that's
+// always a host the client can reach by construction, since it's the host
+// it just connected to. PUBLIC_API_URL still wins when set (needed behind
+// a reverse proxy that rewrites the Host header, or to force https) — see
+// env.validation.ts's own comment.
 export function publicUploadUrl(
   subdir: 'avatars' | 'covers',
   filename: string,
+  req?: { protocol?: string; get?: (field: string) => string | undefined },
 ): string {
+  const requestOrigin = req?.get?.('host')
+    ? `${req.protocol ?? 'http'}://${req.get('host')}`
+    : undefined;
   const base =
     process.env.PUBLIC_API_URL ??
+    requestOrigin ??
     `http://localhost:${process.env.PORT ?? 3000}`;
   return `${base}/uploads/${subdir}/${filename}`;
 }

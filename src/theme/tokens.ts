@@ -25,6 +25,21 @@ export const color = {
    *  (docs/rally-coach-architecture-v2.1.md §1). */
   teal: '#0F7A72',
   tealSoft: '#E1F2F0',
+  /** Trust & Reviews star ratings only (Player Connection & Game Discovery
+   *  v1 §11) — a scoped, named exception to "one accent color per card",
+   *  same precedent as the like-heart red exception. Visually close to
+   *  `amber` but semantically distinct (organizer/pending vs. a star
+   *  rating) — never reuse one for the other. */
+  star: '#E0A100',
+  starSoft: '#FBF1DC',
+  /** Player Connection & Game Discovery v1 §14.3.1 — an explicit,
+   *  product-owner-approved exception to the locked "red/green stay
+   *  strictly win/loss inside match content" rule: the liked-heart fill
+   *  color only, nothing else. Deliberately its own value, not a reuse of
+   *  `loss` — this does NOT reopen red/green for anything else (win/loss
+   *  coloring, amber organizer/pending, etc. all stay exactly as locked).
+   *  Never repurpose this token for any other meaning. */
+  likeRed: '#ED4956',
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

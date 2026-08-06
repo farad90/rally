@@ -21,8 +21,9 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Avatar, Btn, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, SheetHandle, useFonts2 } from '@/components/ui';
 import { color, radius, space } from '@/theme/tokens';
+import { fmtNum } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useChatStore } from '@/store/chat';
 import {
@@ -31,6 +32,7 @@ import {
   useProfileQuery,
   useUnfollowMutation,
 } from '@/queries/social';
+import { useReviewAggregateQuery } from '@/queries/reviews';
 
 export default function OtherUserProfile() {
   const { t } = useTranslation();
@@ -40,6 +42,7 @@ export default function OtherUserProfile() {
   const myId = useAuthStore((s) => s.user?.id);
   const { data: profile } = useProfileQuery(userId);
   const { data: following = [] } = useFollowingQuery();
+  const { data: aggregate } = useReviewAggregateQuery(userId);
   const followMutation = useFollowMutation();
   const unfollowMutation = useUnfollowMutation();
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
@@ -81,7 +84,7 @@ export default function OtherUserProfile() {
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <View style={s.handle} />
+      <SheetHandle />
 
       <View style={s.header}>
         <Avatar initials={profile.initials} tone={profile.tone} photoUrl={profile.avatarUrl} size={72} />
@@ -91,6 +94,29 @@ export default function OtherUserProfile() {
         </View>
       </View>
 
+      {/* Player Connection & Game Discovery v1 §11 — public regardless of
+          profile tier, per ReviewsController's own doc comment. */}
+      <View style={s.ratingRow}>
+        <Feather name="star" size={13} color={color.star} />
+        {aggregate && aggregate.reviewCount > 0 ? (
+          <>
+            <Text style={[s.ratingNum, { fontFamily: f.bodyBold }]}>
+              {fmtNum(aggregate.averageOverall ?? 0, { maximumFractionDigits: 1 })}
+            </Text>
+            <Text style={[s.ratingMeta, { fontFamily: f.body }]}>
+              · {t('reviews_count_label', { n: fmtNum(aggregate.reviewCount) })}
+            </Text>
+            {aggregate.wouldPlayAgainPercent != null ? (
+              <Text style={[s.ratingMeta, { fontFamily: f.body }]}>
+                · {t('would_play_again_pct', { pct: fmtNum(aggregate.wouldPlayAgainPercent) })}
+              </Text>
+            ) : null}
+          </>
+        ) : (
+          <Text style={[s.ratingMeta, { fontFamily: f.body }]}>{t('no_reviews_yet')}</Text>
+        )}
+      </View>
+
       {myId !== userId ? (
         <View style={s.actionsRow}>
           <View style={{ flex: 1 }}>
@@ -98,6 +124,19 @@ export default function OtherUserProfile() {
           </View>
           <View style={{ flex: 1 }}>
             <Btn label={busy === 'message' ? '…' : t('contact_btn')} kind="ghost" onPress={busy ? undefined : onMessage} />
+          </View>
+          {/* Player Connection & Game Discovery v1 §8.1/§13 — a single
+              "Challenge" button, scoped to Friendly Match only in v1.
+              Ladder Match deliberately isn't offered here — it keeps its
+              own existing entry point (a real shared ladder Stage's
+              Rankings rows, src/components/ladder.tsx), which this screen
+              has no Stage/Entry context to detect. */}
+          <View style={{ flex: 1 }}>
+            <Btn
+              label={t('challenge_btn')}
+              kind="ghost"
+              onPress={() => router.push({ pathname: '/challenge/friendly-match', params: { targetUserId: userId } })}
+            />
           </View>
         </View>
       ) : null}
@@ -143,10 +182,12 @@ export default function OtherUserProfile() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md },
   name: { fontSize: 19, color: color.ink },
   city: { fontSize: 13, color: color.ink2, marginTop: 2 },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: space.md },
+  ratingNum: { fontSize: 13.5, color: color.ink },
+  ratingMeta: { fontSize: 12.5, color: color.ink2 },
   actionsRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.md },
   sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
   sportChip: { backgroundColor: color.courtSoft, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },

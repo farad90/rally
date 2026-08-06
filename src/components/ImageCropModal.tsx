@@ -2,16 +2,20 @@
  * Item 6 (part 2) — Instagram/Facebook-style crop-before-upload. Works
  * identically on web and native: a fixed-size frame, the picked image
  * behind it scaled to always fully cover the frame, drag to reposition
- * (PanResponder — already part of react-native core, no new gesture-
- * handler dependency needed) and a small zoom slider (same PanResponder
- * primitive, no slider library). Confirming maps the on-screen frame back
- * to the original image's pixel space and calls expo-image-manipulator's
- * real crop+resize — the actual uploaded file is genuinely cropped, not
- * just visually masked.
+ * and real two-finger pinch-to-zoom (both via PanResponder's own
+ * multi-touch `nativeEvent.touches` — already part of react-native core,
+ * no react-native-gesture-handler/reanimated dependency needed, matching
+ * this codebase's own precedent of avoiding that native surface for
+ * gesture/animation work, see CLAUDE.md's C7 section), plus a zoom slider
+ * kept alongside as a second, mouse-only-friendly zoom control for web/
+ * desktop where pinch isn't available. Confirming maps the on-screen frame
+ * back to the original image's pixel space and calls expo-image-
+ * manipulator's real crop+resize — the actual uploaded file is genuinely
+ * cropped, not just visually masked.
  */
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Animated, Image, Modal, PanResponder, StyleSheet, Text, View,
+  Animated, Image, Modal, PanResponder, Platform, StyleSheet, Text, View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
@@ -73,21 +77,89 @@ export function ImageCropModal({ visible, uri, shape, onCancel, onConfirm }: Pro
     return { x: Math.min(0, Math.max(minX, x)), y: Math.min(0, Math.max(minY, y)) };
   };
 
+  // Two-finger pinch state, tracked alongside the single-finger pan above.
+  // `pan`/`panValue` stay the one shared source of truth for the image's
+  // on-screen offset either way — pinch just writes to them directly
+  // (absolute) instead of through Animated.event's relative-delta path,
+  // so a gesture that starts as a drag and picks up a second finger (or
+  // vice versa) can switch modes mid-gesture without a visible jump.
+  const pinch = useRef<{ active: boolean; startDistance: number; startZoom: number; startPan: { x: number; y: number }; midX: number; midY: number }>({
+    active: false, startDistance: 0, startZoom: MIN_ZOOM, startPan: { x: 0, y: 0 }, midX: 0, midY: 0,
+  });
+
+  const touchDistance = (touches: { pageX: number; pageY: number }[]) => {
+    const dx = touches[0].pageX - touches[1].pageX;
+    const dy = touches[0].pageY - touches[1].pageY;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
+
+  const beginPinch = (touches: { pageX: number; pageY: number; locationX: number; locationY: number }[]) => {
+    pan.flattenOffset();
+    pinch.current = {
+      active: true,
+      startDistance: touchDistance(touches),
+      startZoom: zoomRef.current,
+      startPan: { ...panValue.current },
+      midX: (touches[0].locationX + touches[1].locationX) / 2,
+      midY: (touches[0].locationY + touches[1].locationY) / 2,
+    };
+  };
+
+  const beginPan = () => {
+    pinch.current.active = false;
+    pan.setOffset(panValue.current);
+    pan.setValue({ x: 0, y: 0 });
+  };
+
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        pan.setOffset(panValue.current);
-        pan.setValue({ x: 0, y: 0 });
+      onPanResponderGrant: (evt) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length === 2) beginPinch(touches);
+        else beginPan();
       },
-      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+      onPanResponderMove: (evt, gesture) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length === 2) {
+          if (!pinch.current.active) beginPinch(touches);
+          const { startDistance, startZoom, startPan, midX, midY } = pinch.current;
+          const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, startZoom * (touchDistance(touches) / startDistance)));
+          zoomRef.current = nextZoom;
+          setZoom(nextZoom);
+          // Anchor the zoom at the pinch midpoint: keep whatever image
+          // pixel sat under that midpoint at gesture start visually under
+          // the same on-screen point as zoom changes, not just "zoom from
+          // the top-left" — the difference between this feeling like a
+          // real pinch and feeling like the image drifting underneath it.
+          const startScale = baseScale * startZoom;
+          const contentX = (midX - startPan.x) / startScale;
+          const contentY = (midY - startPan.y) / startScale;
+          const nextScale = baseScale * nextZoom;
+          const clamped = clamp(midX - contentX * nextScale, midY - contentY * nextScale, nextZoom);
+          panValue.current = clamped;
+          pan.setValue(clamped);
+        } else {
+          if (pinch.current.active) beginPan();
+          Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false })(evt, gesture);
+        }
+      },
       onPanResponderRelease: () => {
         pan.flattenOffset();
         const raw = pan as unknown as { x: { _value: number }; y: { _value: number } };
         const clamped = clamp(raw.x._value, raw.y._value, zoomRef.current);
         panValue.current = clamped;
         pan.setValue(clamped);
+        pinch.current.active = false;
+      },
+      onPanResponderTerminate: () => {
+        pan.flattenOffset();
+        const raw = pan as unknown as { x: { _value: number }; y: { _value: number } };
+        const clamped = clamp(raw.x._value, raw.y._value, zoomRef.current);
+        panValue.current = clamped;
+        pan.setValue(clamped);
+        pinch.current.active = false;
       },
     }),
   ).current;
@@ -148,7 +220,14 @@ export function ImageCropModal({ visible, uri, shape, onCancel, onConfirm }: Pro
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={s.backdrop}>
+      {/* Instagram-style gesture navigation (2026-08-06) — opts this whole
+          modal out of the global web drag-down-to-back listener
+          (src/lib/webSwipeNavigation.ts): this surface owns its own
+          pinch/pan/drag gestures (the crop frame below) and can occupy the
+          full viewport including the top strip that listener watches.
+          `dataSet` is RN Web's convention for a real `data-*` DOM
+          attribute; harmless/ignored on native. */}
+      <View style={s.backdrop} {...(Platform.OS === 'web' ? { dataSet: { gestureLock: 'true' } } : null)}>
         <Text style={[s.title, { fontFamily: f.bodyBold }]}>{t('crop_title')}</Text>
         <View
           style={[

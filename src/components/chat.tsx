@@ -26,6 +26,13 @@ export function conversationPreview(t: (k: string, opts?: Record<string, unknown
     return t('preview_pending_schedule');
   }
   if (message.kind === 'training_request') return t('kicker_training_request');
+  if (message.kind === 'friendly_match_proposal') {
+    const fm = message.friendlyMatch!;
+    if (fm.status === 'pending') return t('preview_friendly_match_pending');
+    if (fm.status === 'accepted') return t('friendly_match_accepted_label');
+    if (fm.status === 'declined') return t('friendly_match_declined_label');
+    return t('friendly_match_expired_label');
+  }
   if (message.score?.status === 'confirmed') {
     const won = message.score.youWon;
     const top = message.score.sets[0];
@@ -198,6 +205,61 @@ export function TrainingRequestBubble({ message, other, onAccept, onDecline }: {
 }
 
 /* ------------------------------------------------------------------ */
+/* Friendly Match proposal bubble — Player Connection & Game Discovery v1  */
+/* §8.1. Mirrors TrainingRequestBubble's shape, with one addition:         */
+/* `isProposer` hides Accept/Decline from the side that can't legally      */
+/* use them (the backend 403s a proposer responding to their own invite)  */
+/* — permission-first UX (§14.10): hide, never show-then-reject. Once     */
+/* accepted, offers the same "Report score" entry point ScheduleBubble's  */
+/* own accepted state already uses (§8.2 — the existing reportAdHocMatch  */
+/* flow, unchanged).                                                       */
+/* ------------------------------------------------------------------ */
+export function FriendlyMatchProposalBubble({ message, other, isProposer, onAccept, onDecline, onReportScore }: {
+  message: Message; other: Contact; isProposer: boolean; onAccept: () => void; onDecline: () => void; onReportScore: () => void;
+}) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const fm = message.friendlyMatch!;
+
+  return (
+    <Card>
+      <Kicker icon="zap" label={t('kicker_friendly_match')} />
+      <View style={st.bubbleBody}>
+        <Text style={[st.bubbleText, { fontFamily: f.body }]}>
+          {t(isProposer ? 'friendly_match_waiting' : 'friendly_match_invite_body', { name: other.name })}
+        </Text>
+        <View style={[st.tag, { marginTop: space.sm }]}>
+          <Text style={[st.tagText, { fontFamily: f.bodyMed }]}>{t(fm.format === 'singles' ? 'format_singles' : 'format_doubles')}</Text>
+        </View>
+        {fm.status === 'pending' && !isProposer ? (
+          <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Btn label={t('accept_btn')} kind="court" onPress={onAccept} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Btn label={t('decline_btn')} kind="ghost" onPress={onDecline} />
+            </View>
+          </View>
+        ) : null}
+        {fm.status === 'accepted' ? (
+          <>
+            <Text style={[st.bubbleText, { fontFamily: f.bodyMed, marginTop: space.sm }]}>{t('friendly_match_accepted_label')}</Text>
+            <View style={{ marginTop: space.sm }}>
+              <Btn label={t('report_score_btn')} kind="court" onPress={onReportScore} />
+            </View>
+          </>
+        ) : null}
+        {fm.status === 'declined' || fm.status === 'expired' ? (
+          <Text style={[st.bubbleText, { fontFamily: f.bodyMed, marginTop: space.sm }]}>
+            {t(fm.status === 'declined' ? 'friendly_match_declined_label' : 'friendly_match_expired_label')}
+          </Text>
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* System message — quiet one-line notices (v2.1 §5: e.g. a group being */
 /* created, a relationship ending). Stores a key+params, not raw text.  */
 /* ------------------------------------------------------------------ */
@@ -222,6 +284,9 @@ const st = StyleSheet.create({
   bubbleText: { fontSize: 13, color: color.ink2, lineHeight: 19, flex: 1 },
   bubbleName: { fontSize: 13.5, color: color.ink },
   bubbleVs: { fontSize: 11, color: color.ink3 },
+
+  tag: { alignSelf: 'flex-start', backgroundColor: color.courtSoft, borderRadius: radius.chip, paddingVertical: 4, paddingHorizontal: 10 },
+  tagText: { fontSize: 11.5, color: color.court },
 
   fixture: { backgroundColor: color.paper, borderRadius: radius.module, padding: space.md, borderWidth: 1, borderColor: color.line },
   fixDay: { fontSize: 15, color: color.ink },

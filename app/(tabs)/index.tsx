@@ -49,6 +49,43 @@ function HomeFilterDropdown({ active, onChange }: { active: string; onChange: (k
   );
 }
 
+/**
+ * Player Connection & Game Discovery v1 §7 — the dual-CTA "what do you
+ * want to do" entry point. Two equally-weighted actions, not a ranked
+ * hierarchy (per §2's product philosophy) — "Compete" routes to the
+ * existing Competitions tab (action-first, already role-gated internally)
+ * rather than duplicating any role-gate logic here.
+ */
+function HomeActionRow() {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  return (
+    <View style={s.actionRow}>
+      <Pressable
+        style={({ pressed }) => [s.actionCard, pressed && { transform: [{ scale: 0.98 }] }]}
+        onPress={() => router.push('/partner-request')}
+        accessibilityRole="button"
+        accessibilityLabel={t('create_partner_request')}
+      >
+        <View style={s.actionIcon}><Feather name="users" size={18} color={color.court} /></View>
+        <Text style={[s.actionTitle, { fontFamily: f.bodyBold }]}>{t('create_partner_request')}</Text>
+        <Text numberOfLines={2} style={[s.actionSub, { fontFamily: f.body }]}>{t('create_partner_request_sub')}</Text>
+      </Pressable>
+      <Pressable
+        style={({ pressed }) => [s.actionCard, pressed && { transform: [{ scale: 0.98 }] }]}
+        onPress={() => router.push('/competitions')}
+        accessibilityRole="button"
+        accessibilityLabel={t('home_compete_title')}
+      >
+        <View style={s.actionIcon}><Feather name="award" size={18} color={color.court} /></View>
+        <Text style={[s.actionTitle, { fontFamily: f.bodyBold }]}>{t('home_compete_title')}</Text>
+        <Text numberOfLines={2} style={[s.actionSub, { fontFamily: f.body }]}>{t('home_compete_sub')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function Home() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -59,9 +96,12 @@ export default function Home() {
       <TopBar onAvatar={() => router.push('/account')} onMessages={() => router.push('/messages')} unread={unread} />
       <Feed
         header={
-          <View style={s.filterRow}>
-            <HomeFilterDropdown active={active} onChange={setActive} />
-          </View>
+          <>
+            <HomeActionRow />
+            <View style={s.filterRow}>
+              <HomeFilterDropdown active={active} onChange={setActive} />
+            </View>
+          </>
         }
       />
       <Pressable
@@ -84,6 +124,14 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   filterRow: { flexDirection: 'row', paddingHorizontal: space.md, paddingBottom: space.sm },
+  actionRow: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md },
+  actionCard: {
+    flex: 1, backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
+    borderRadius: radius.module, padding: space.md, gap: 4,
+  },
+  actionIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.courtSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  actionTitle: { fontSize: 14, color: color.ink },
+  actionSub: { fontSize: 11.5, color: color.ink2, lineHeight: 15 },
   anchor: {
     flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 160,
     backgroundColor: color.card, borderWidth: 1, borderColor: color.line,

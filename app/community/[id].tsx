@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Avatar, Btn, initialsFromName, toneFromSeed, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, initialsFromName, SheetHandle, toneFromSeed, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { useAuthStore } from '@/store/auth';
 import {
@@ -81,7 +81,7 @@ export default function CommunityDetail() {
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <View style={s.handle} />
+      <SheetHandle />
 
       <Text numberOfLines={2} style={[s.name, { fontFamily: f.display }]}>{community.name}</Text>
       <View style={s.sportsRow}>
@@ -129,7 +129,6 @@ export default function CommunityDetail() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   name: { fontSize: 19, color: color.ink },
   sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   sportChip: { backgroundColor: color.courtSoft, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },

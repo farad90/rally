@@ -9,10 +9,11 @@ import React, { useEffect } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Avatar, useFonts2 } from '@/components/ui';
-import { ScheduleBubble, ScoreBubble, SystemBubble, TrainingRequestBubble } from '@/components/chat';
+import { Avatar, SheetHandle, useFonts2 } from '@/components/ui';
+import { FriendlyMatchProposalBubble, ScheduleBubble, ScoreBubble, SystemBubble, TrainingRequestBubble } from '@/components/chat';
 import { color, space } from '@/theme/tokens';
 import { findPerson, useChatStore } from '@/store/chat';
+import { useAuthStore } from '@/store/auth';
 
 export default function ChatThread() {
   const { t } = useTranslation();
@@ -23,6 +24,8 @@ export default function ChatThread() {
   const allMessages = useChatStore((s) => s.messages);
   const confirmScore = useChatStore((s) => s.confirmScore);
   const respondToTraining = useChatStore((s) => s.respondToTraining);
+  const respondToFriendlyMatch = useChatStore((s) => s.respondToFriendlyMatch);
+  const myId = useAuthStore((s) => s.user?.id);
   const fetchMessages = useChatStore((s) => s.fetchMessages);
   const fetchOlderMessages = useChatStore((s) => s.fetchOlderMessages);
   // Roadmap V2 A9 — undefined = not fetched yet, null = exhausted (no
@@ -49,7 +52,7 @@ export default function ChatThread() {
 
   return (
     <View style={s.sheet}>
-      <View style={s.handle} />
+      <SheetHandle />
       <Pressable
         style={s.header}
         disabled={isGroup}
@@ -113,6 +116,20 @@ export default function ChatThread() {
               </View>
             );
           }
+          if (message.kind === 'friendly_match_proposal') {
+            return (
+              <View key={message.id} style={s.bubbleWrap}>
+                <FriendlyMatchProposalBubble
+                  message={message}
+                  other={contact ?? members[0]}
+                  isProposer={message.friendlyMatch!.proposedByUserId === myId}
+                  onAccept={() => { respondToFriendlyMatch(id, message.id, true).catch(() => {}); }}
+                  onDecline={() => { respondToFriendlyMatch(id, message.id, false).catch(() => {}); }}
+                  onReportScore={() => router.push({ pathname: '/match/report-score', params: { conversationId: id } })}
+                />
+              </View>
+            );
+          }
           return (
             <View key={message.id} style={s.bubbleWrap}>
               <ScoreBubble
@@ -130,7 +147,6 @@ export default function ChatThread() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
   headerName: { fontSize: 17, color: color.ink, flexShrink: 1 },
   groupAvatars: { flexDirection: 'row' },

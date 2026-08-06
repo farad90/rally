@@ -17,7 +17,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
-import { UserSearchPicker, useFonts2 } from '@/components/ui';
+import { SheetHandle, UserSearchPicker, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { UserSearchResult } from '@/api/types';
 
@@ -34,7 +34,7 @@ export default function PickOpponent() {
 
   return (
     <View style={s.sheet}>
-      <View style={s.handle} />
+      <SheetHandle />
       <Text style={[s.title, { fontFamily: f.display }]}>{t('pick_opponent_title')}</Text>
       <UserSearchPicker onPick={onPick} />
     </View>
@@ -43,6 +43,5 @@ export default function PickOpponent() {
 
 const s = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.line, alignSelf: 'center', marginBottom: space.md },
   title: { fontSize: 19, color: color.ink, marginBottom: space.md },
 });

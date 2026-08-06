@@ -1,12 +1,13 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Message, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConversationsService } from './conversations.service';
-import { toWireMessage } from './mappers';
+import { toWireMessage, FriendlyMatchProposalPayload } from './mappers';
 import {
   ResultsService,
   ReporterSetScore,
@@ -17,6 +18,7 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ActivityService } from '../activity/activity.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TelegramCardPosterService } from '../notifications/telegram-card-poster';
+import { ProposeFriendlyMatchDto } from './dto/propose-friendly-match.dto';
 
 export interface ScheduleSlotInput {
   dayOffset: number;
@@ -55,9 +57,12 @@ export class MessagesService {
    * Called from every message create/update path below; never awaited by
    * callers of THIS method for the same reason NotificationsService's own
    * emit isn't — fire-and-forget, the REST endpoints stay the source of
-   * truth a client re-syncs from on reconnect.
+   * truth a client re-syncs from on reconnect. Public (not just used
+   * internally) — v1's FriendlyMatchExpiryService reuses this exact
+   * fan-out for its own status-update-by-sweep case rather than
+   * reimplementing the same per-member relative-rendering loop.
    */
-  private async broadcastMessage(message: Message): Promise<void> {
+  async broadcastMessage(message: Message): Promise<void> {
     const memberIds = await this.conversations.getMemberUserIds(
       message.conversationId,
     );
@@ -335,6 +340,19 @@ export class MessagesService {
 
     if (message.fixtureId) {
       await this.results.confirmResult(message.fixtureId, userId);
+    } else {
+      // v1 §8.2 — a Friendly Match's ad-hoc score never touches
+      // Fixture/standings, but confirming it now also creates a real
+      // matchResult Activity (the one addition this doc makes to an
+      // otherwise-unchanged reportAdHocMatch flow) so the match shows up
+      // in the feed and both players' profile history.
+      await this.emitFriendlyMatchResultActivity(conversationId, userId, {
+        reportedByUserId: payload.reportedByUserId,
+        sets: payload.sets as Array<{
+          reporterScore: number;
+          opponentScore: number;
+        }>,
+      });
     }
 
     const updated = await this.prisma.message.update({
@@ -347,6 +365,169 @@ export class MessagesService {
       },
     });
     this.broadcastMessage(updated).catch(() => {});
+    return toWireMessage(updated, userId);
+  }
+
+  /**
+   * v1 §8.2 — winner/loser is computed the exact same way mappers.ts's
+   * `toWireMessage` already computes `youWon` for the score_submission
+   * card itself (majority of sets won) — not a second, divergent notion
+   * of "who won" for the same reported score.
+   */
+  private async emitFriendlyMatchResultActivity(
+    conversationId: string,
+    confirmingUserId: string,
+    payload: {
+      reportedByUserId: string;
+      sets: Array<{ reporterScore: number; opponentScore: number }>;
+    },
+  ): Promise<void> {
+    const memberIds = await this.conversations.getMemberUserIds(conversationId);
+    const reporterId = payload.reportedByUserId;
+    const opponentId = memberIds.find((id) => id !== reporterId);
+    if (!opponentId) return; // no real opponent to attribute a result to
+
+    const reporterSetsWon = payload.sets.reduce(
+      (won, s) => won + (s.reporterScore > s.opponentScore ? 1 : 0),
+      0,
+    );
+    const reporterWon = reporterSetsWon > payload.sets.length / 2;
+    const winnerUserId = reporterWon ? reporterId : opponentId;
+    const loserUserId = reporterWon ? opponentId : reporterId;
+
+    const matchResultActivity = await this.activity.create({
+      type: 'matchResult',
+      payload: {
+        winnerUserId,
+        loserUserId,
+        scoreJson: {
+          sets: payload.sets.map((s) => ({
+            a: s.reporterScore,
+            b: s.opponentScore,
+          })),
+        },
+        friendly: true,
+      },
+    });
+    await this.cardPoster.enqueueIfEligible(matchResultActivity.id);
+
+    for (const memberId of memberIds) {
+      if (memberId === confirmingUserId) continue; // the confirmer already knows
+      await this.notifications.notify(
+        memberId,
+        'competitions',
+        'notif_match_result_confirmed',
+        { winnerUserId, loserUserId },
+      );
+    }
+  }
+
+  /**
+   * v1 §8.1 — profile "Challenge" -> Friendly Match. Posts a
+   * friendly_match_proposal card into the given DM (opened/reused via the
+   * existing `POST /conversations/dm`, same as coach doc §5's "Contact").
+   */
+  async proposeFriendlyMatch(
+    conversationId: string,
+    userId: string,
+    dto: ProposeFriendlyMatchDto,
+  ) {
+    await this.conversations.assertMember(conversationId, userId);
+    const respondBy = new Date(
+      Date.now() + dto.acceptanceDeadlineHours * 3_600_000,
+    );
+    const payload: FriendlyMatchProposalPayload = {
+      status: 'pending',
+      format: dto.format,
+      proposedByUserId: userId,
+      respondBy: respondBy.toISOString(),
+    };
+    const created = await this.prisma.message.create({
+      data: {
+        conversationId,
+        kind: 'friendly_match_proposal',
+        payload: payload as unknown as Prisma.InputJsonValue,
+      },
+    });
+    this.broadcastMessage(created).catch(() => {});
+
+    const memberIds = await this.conversations.getMemberUserIds(conversationId);
+    for (const memberId of memberIds) {
+      if (memberId === userId) continue;
+      await this.notifications.notify(
+        memberId,
+        'challenges',
+        'notif_friendly_match_proposed',
+        { conversationId, messageId: created.id },
+      );
+    }
+    return toWireMessage(created, userId);
+  }
+
+  /**
+   * v1 §8.1 — the invited player accepts or declines. Only the invited
+   * side may respond (the proposer can't accept their own invite); a
+   * lazily-detected expired invite is rejected the same way the periodic
+   * sweep would eventually mark it (see FriendlyMatchExpiryService) rather
+   * than silently allowing a stale accept.
+   */
+  async respondToFriendlyMatch(
+    conversationId: string,
+    userId: string,
+    messageId: string,
+    accept: boolean,
+  ) {
+    await this.conversations.assertMember(conversationId, userId);
+    const message = await this.prisma.message.findUnique({
+      where: { id: messageId },
+    });
+    if (
+      !message ||
+      message.conversationId !== conversationId ||
+      message.kind !== 'friendly_match_proposal'
+    ) {
+      throw new NotFoundException(
+        'Friendly match proposal not found in this conversation',
+      );
+    }
+    const payload = message.payload as unknown as FriendlyMatchProposalPayload;
+    if (payload.proposedByUserId === userId) {
+      throw new ForbiddenException(
+        'The proposer cannot respond to their own invite',
+      );
+    }
+    if (payload.status !== 'pending') {
+      throw new BadRequestException('This invite is no longer pending');
+    }
+    if (new Date(payload.respondBy) < new Date()) {
+      await this.prisma.message.update({
+        where: { id: messageId },
+        data: {
+          payload: { ...payload, status: 'expired' },
+        },
+      });
+      throw new BadRequestException('This invite has expired');
+    }
+
+    const updated = await this.prisma.message.update({
+      where: { id: messageId },
+      data: {
+        payload: {
+          ...payload,
+          status: accept ? 'accepted' : 'declined',
+          respondedAt: new Date().toISOString(),
+        },
+      },
+    });
+    this.broadcastMessage(updated).catch(() => {});
+    await this.notifications.notify(
+      payload.proposedByUserId,
+      'challenges',
+      accept
+        ? 'notif_friendly_match_accepted'
+        : 'notif_friendly_match_declined',
+      { conversationId, messageId },
+    );
     return toWireMessage(updated, userId);
   }
 

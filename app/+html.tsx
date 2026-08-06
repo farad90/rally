@@ -34,13 +34,38 @@ import React from 'react';
 import { ScrollViewStyleReset } from 'expo-router/html';
 import { color } from '@/theme/tokens';
 
+/**
+ * Player Connection & Game Discovery v1 §14.1 — browser interaction hygiene,
+ * for both the standalone web build and the Telegram Mini App (this file
+ * already loads Telegram's own Web App SDK above). `touch-action:
+ * manipulation` kills double-tap-to-zoom while leaving real scroll/swipe
+ * gestures alone; `user-scalable=no`/`maximum-scale=1` on the viewport meta
+ * tag below removes pinch-zoom too.
+ *
+ * `user-select`/`-webkit-touch-callout` are scoped to UI CHROME only
+ * (ARIA-role interactive elements, icons, images) — never a blanket
+ * body-wide `user-select: none`. Real text (comment bodies, names, scores)
+ * and every `TextField`/`TextArea` input stays selectable/focusable by
+ * the browser's own default, so A8's accessibility work isn't regressed by
+ * this pass.
+ */
 const responsiveStyle = `
-html, body { background-color: #DCDDD7; }
+html, body { background-color: #DCDDD7; touch-action: manipulation; }
 #root {
   max-width: 400px;
   min-height: 100vh;
   margin: 0 auto;
   background-color: ${color.paper};
+}
+[role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], nav, svg {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+img {
+  -webkit-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
 }
 `;
 
@@ -66,7 +91,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, maximum-scale=1, user-scalable=no" />
         <meta name="theme-color" content="#0E5F4B" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
