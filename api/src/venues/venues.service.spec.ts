@@ -54,7 +54,10 @@ describe('VenuesService', () => {
 
   it('returns a venue by id', async () => {
     const { service, prisma } = makeService();
-    (prisma.venue.findUnique as jest.Mock).mockResolvedValue({ id: 'v1', name: 'X' });
+    (prisma.venue.findUnique as jest.Mock).mockResolvedValue({
+      id: 'v1',
+      name: 'X',
+    });
     const venue = await service.getById('v1');
     expect(venue).toEqual({ id: 'v1', name: 'X' });
   });

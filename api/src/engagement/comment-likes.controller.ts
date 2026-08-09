@@ -1,4 +1,11 @@
-import { Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
@@ -10,17 +17,26 @@ export class CommentLikesController {
   constructor(private readonly likes: CommentLikesService) {}
 
   @Get()
-  summary(@Param('commentId') commentId: string, @CurrentUser() user: RequestUser) {
+  summary(
+    @Param('commentId') commentId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
     return this.likes.summary(commentId, user.userId);
   }
 
   @Post()
-  like(@Param('commentId') commentId: string, @CurrentUser() user: RequestUser) {
+  like(
+    @Param('commentId') commentId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
     return this.likes.like(commentId, user.userId);
   }
 
   @Delete()
-  unlike(@Param('commentId') commentId: string, @CurrentUser() user: RequestUser) {
+  unlike(
+    @Param('commentId') commentId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
     return this.likes.unlike(commentId, user.userId);
   }
 }

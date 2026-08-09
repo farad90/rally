@@ -178,7 +178,11 @@ describe('Auth (e2e)', () => {
 
     const loginRes = await request(server())
       .post('/auth/login')
-      .send({ method: 'mobile', identifier: mobile, password: 'mobileSecret1!' })
+      .send({
+        method: 'mobile',
+        identifier: mobile,
+        password: 'mobileSecret1!',
+      })
       .expect(201);
     expect(loginRes.body.user.authMethods[0].identifier).toBe(mobile);
 
@@ -307,14 +311,22 @@ describe('Auth (e2e)', () => {
       const neverSeen = `e2e-noaccount-${Date.now()}@example.com`;
       await request(server())
         .post('/auth/otp/request')
-        .send({ method: 'email', identifier: neverSeen, requireExistingAccount: true })
+        .send({
+          method: 'email',
+          identifier: neverSeen,
+          requireExistingAccount: true,
+        })
         .expect(404);
     });
 
     it('still succeeds for an identifier that does have an account', async () => {
       await request(server())
         .post('/auth/otp/request')
-        .send({ method: 'email', identifier: email, requireExistingAccount: true })
+        .send({
+          method: 'email',
+          identifier: email,
+          requireExistingAccount: true,
+        })
         .expect(200);
     });
   });

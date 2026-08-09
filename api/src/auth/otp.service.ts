@@ -129,7 +129,9 @@ export class OtpService {
     code: string,
   ): Promise<void> {
     const candidate = await this.findValidCandidate(method, identifier, code);
-    const extendedExpiry = new Date(Date.now() + VERIFIED_GRACE_MINUTES * 60_000);
+    const extendedExpiry = new Date(
+      Date.now() + VERIFIED_GRACE_MINUTES * 60_000,
+    );
     // Never SHORTEN a window — only extend it (a code checked right at
     // the tail end of its original 10-minute life should still gain the
     // full grace period, not have it clamped down by mistake).

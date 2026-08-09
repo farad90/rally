@@ -67,11 +67,17 @@ export function usernameFor(name: string): string {
  * run of collisions can't loop forever; the final fallback appends a random
  * suffix instead, which is astronomically unlikely to collide itself.
  */
-export async function generateUniqueUsername(prisma: PrismaClient, name: string): Promise<string> {
+export async function generateUniqueUsername(
+  prisma: PrismaClient,
+  name: string,
+): Promise<string> {
   const base = usernameFor(name);
   for (let attempt = 1; attempt <= 20; attempt++) {
     const candidate = attempt === 1 ? base : `${base}_${attempt}`.slice(0, 30);
-    const existing = await prisma.user.findUnique({ where: { username: candidate }, select: { id: true } });
+    const existing = await prisma.user.findUnique({
+      where: { username: candidate },
+      select: { id: true },
+    });
     if (!existing) return candidate;
   }
   return `${base.slice(0, 20)}_${Math.random().toString(36).slice(2, 10)}`;

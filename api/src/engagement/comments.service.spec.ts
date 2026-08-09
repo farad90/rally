@@ -83,7 +83,12 @@ function makeService(
   };
 
   return {
-    service: new CommentsService(prisma, activity, notifier, communities as never),
+    service: new CommentsService(
+      prisma,
+      activity,
+      notifier,
+      communities as never,
+    ),
     prisma,
     activity,
     notifier,
@@ -213,10 +218,18 @@ describe('CommentsService.create — notification fan-out', () => {
   it('a genuine reply notifies the parent comment author via notif_comment_reply_new, and excludes them from the generic notify', async () => {
     const { service, prisma, notifier } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(
-      makeComment({ id: 'top-1', authorId: 'user-parent-author', parentCommentId: null }),
+      makeComment({
+        id: 'top-1',
+        authorId: 'user-parent-author',
+        parentCommentId: null,
+      }),
     );
     (prisma.comment.create as jest.Mock).mockResolvedValue(
-      makeComment({ id: 'reply-1', authorId: 'user-replier', parentCommentId: 'top-1' }),
+      makeComment({
+        id: 'reply-1',
+        authorId: 'user-replier',
+        parentCommentId: 'top-1',
+      }),
     );
 
     await service.create('EVT-1', 'user-replier', 'a reply', 'top-1');
@@ -227,17 +240,26 @@ describe('CommentsService.create — notification fan-out', () => {
       'notif_comment_reply_new',
       expect.objectContaining({ parentCommentId: 'top-1' }),
     );
-    const exclude = (notifier.notifyCardEngagement as jest.Mock).mock.calls[0][4] as Set<string>;
+    const exclude = (notifier.notifyCardEngagement as jest.Mock).mock
+      .calls[0][4] as Set<string>;
     expect(exclude.has('user-parent-author')).toBe(true);
   });
 
   it('replying to your own comment still calls notifyUsers with yourself as both actor and recipient — the actual self-notify guard lives inside notifyUsers itself (see engagement-notifier.service.spec.ts), not here', async () => {
     const { service, prisma, notifier } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(
-      makeComment({ id: 'top-1', authorId: 'user-author', parentCommentId: null }),
+      makeComment({
+        id: 'top-1',
+        authorId: 'user-author',
+        parentCommentId: null,
+      }),
     );
     (prisma.comment.create as jest.Mock).mockResolvedValue(
-      makeComment({ id: 'reply-1', authorId: 'user-author', parentCommentId: 'top-1' }),
+      makeComment({
+        id: 'reply-1',
+        authorId: 'user-author',
+        parentCommentId: 'top-1',
+      }),
     );
 
     await service.create('EVT-1', 'user-author', 'replying to myself', 'top-1');
@@ -257,16 +279,22 @@ describe('CommentsService.create — @mentions', () => {
     (prisma.comment.create as jest.Mock).mockResolvedValue(
       makeComment({ mentionedUserIds: ['user-real'] }),
     );
-    (prisma.user.findMany as jest.Mock).mockResolvedValue([{ id: 'user-real' }]);
-
-    await service.create('EVT-1', 'user-author', 'hi @[user-real] and @[user-fake] and @[user-author]', undefined, [
-      'user-real',
-      'user-fake',
-      'user-author',
+    (prisma.user.findMany as jest.Mock).mockResolvedValue([
+      { id: 'user-real' },
     ]);
 
+    await service.create(
+      'EVT-1',
+      'user-author',
+      'hi @[user-real] and @[user-fake] and @[user-author]',
+      undefined,
+      ['user-real', 'user-fake', 'user-author'],
+    );
+
     expect(prisma.user.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['user-real', 'user-fake'] } } }),
+      expect.objectContaining({
+        where: { id: { in: ['user-real', 'user-fake'] } },
+      }),
     );
     expect(prisma.comment.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -284,14 +312,26 @@ describe('CommentsService.create — @mentions', () => {
   it('a mentioned user who is also the parent comment author is only notified once (the mention takes priority)', async () => {
     const { service, prisma, notifier } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(
-      makeComment({ id: 'top-1', authorId: 'user-mentioned', parentCommentId: null }),
+      makeComment({
+        id: 'top-1',
+        authorId: 'user-mentioned',
+        parentCommentId: null,
+      }),
     );
     (prisma.comment.create as jest.Mock).mockResolvedValue(
-      makeComment({ id: 'reply-1', parentCommentId: 'top-1', mentionedUserIds: ['user-mentioned'] }),
+      makeComment({
+        id: 'reply-1',
+        parentCommentId: 'top-1',
+        mentionedUserIds: ['user-mentioned'],
+      }),
     );
-    (prisma.user.findMany as jest.Mock).mockResolvedValue([{ id: 'user-mentioned' }]);
+    (prisma.user.findMany as jest.Mock).mockResolvedValue([
+      { id: 'user-mentioned' },
+    ]);
 
-    await service.create('EVT-1', 'user-author', '@[user-mentioned]', 'top-1', ['user-mentioned']);
+    await service.create('EVT-1', 'user-author', '@[user-mentioned]', 'top-1', [
+      'user-mentioned',
+    ]);
 
     expect(notifier.notifyUsers).toHaveBeenCalledTimes(1);
     expect(notifier.notifyUsers).toHaveBeenCalledWith(
@@ -378,18 +418,34 @@ describe('CommentsService.listTopLevel — Instagram-style comments rebuild', ()
     (prisma.commentLike.groupBy as jest.Mock).mockResolvedValue([
       { commentId: 'top-1', _count: { commentId: 3 } },
     ]);
-    (prisma.commentLike.findMany as jest.Mock).mockResolvedValue([{ commentId: 'top-1' }]);
+    (prisma.commentLike.findMany as jest.Mock).mockResolvedValue([
+      { commentId: 'top-1' },
+    ]);
     (prisma.comment.groupBy as jest.Mock).mockResolvedValue([
       { parentCommentId: 'top-1', _count: { parentCommentId: 2 } },
     ]);
 
-    const page = await service.listTopLevel('EVT-1', 'user-author', { limit: 20 });
+    const page = await service.listTopLevel('EVT-1', 'user-author', {
+      limit: 20,
+    });
 
     expect(prisma.comment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ parentCommentId: null }) }),
+      expect.objectContaining({
+        where: expect.objectContaining({ parentCommentId: null }),
+      }),
     );
-    expect(page.items[0]).toMatchObject({ id: 'top-1', likesCount: 3, likedByMe: true, repliesCount: 2 });
-    expect(page.items[1]).toMatchObject({ id: 'top-2', likesCount: 0, likedByMe: false, repliesCount: 0 });
+    expect(page.items[0]).toMatchObject({
+      id: 'top-1',
+      likesCount: 3,
+      likedByMe: true,
+      repliesCount: 2,
+    });
+    expect(page.items[1]).toMatchObject({
+      id: 'top-2',
+      likesCount: 0,
+      likedByMe: false,
+      repliesCount: 0,
+    });
     expect(page.nextBefore).toBeNull();
   });
 
@@ -401,7 +457,9 @@ describe('CommentsService.listTopLevel — Instagram-style comments rebuild', ()
       makeComment({ id: 'top-3', createdAt: new Date('2026-01-01T00:00:00Z') }),
     ]);
 
-    const page = await service.listTopLevel('EVT-1', 'user-author', { limit: 2 });
+    const page = await service.listTopLevel('EVT-1', 'user-author', {
+      limit: 2,
+    });
 
     expect(page.items).toHaveLength(2);
     expect(page.nextBefore).toBe('2026-01-02T00:00:00.000Z');
@@ -411,7 +469,9 @@ describe('CommentsService.listTopLevel — Instagram-style comments rebuild', ()
 describe('CommentsService.listReplies', () => {
   it('returns all replies to a top-level comment, oldest first, unpaginated', async () => {
     const { service, prisma } = makeService();
-    (prisma.comment.findUnique as jest.Mock).mockResolvedValue({ activityId: 'EVT-1' });
+    (prisma.comment.findUnique as jest.Mock).mockResolvedValue({
+      activityId: 'EVT-1',
+    });
     (prisma.comment.findMany as jest.Mock).mockResolvedValue([
       makeComment({ id: 'reply-1', parentCommentId: 'top-1' }),
       makeComment({ id: 'reply-2', parentCommentId: 'top-1' }),
@@ -432,6 +492,8 @@ describe('CommentsService.listReplies', () => {
     const { service, prisma } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(null);
 
-    await expect(service.listReplies('missing', 'user-author')).rejects.toThrow(NotFoundException);
+    await expect(service.listReplies('missing', 'user-author')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

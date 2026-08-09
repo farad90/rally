@@ -74,9 +74,53 @@ export function scoringHintFor(config?: ScoringFormatConfig | null, t?: Trans): 
 
 // Item 16 — mirrors api/src/competitions/format-rules/scoring-format.ts's
 // resolveScoringRules() + api/src/competitions/engine/score-validation.ts's
-// isValidSetScore/isValidProSetScore/isValidPointsGame exactly. See this
+// isValidSetScore/isValidProSetScore/isValidPointsGame exactly, INCLUDING
+// that file's own dispatch-on-resolved-rules pattern (never `config.sport`
+// past this one resolution table — CLAUDE.md's "sport is configuration,
+// never code" hard rule applies to consumers too, not just the resolution
+// point; comparing `config.sport` directly against a literal sport name
+// inside the validation functions themselves, as an earlier version of
+// this file did, is exactly the violation that rule and its CI guard
+// exist to catch). See this
 // file's own header comment for why this is a deliberate, small, tracked
-// duplication rather than a shared import.
+// duplication of the backend logic rather than a shared import.
+type ScoringModel = 'sets' | 'points';
+interface ResolvedScoringRules {
+  model: ScoringModel;
+  isProSet: boolean;
+  matchTiebreakDecider: boolean;
+  pointsToWin: number;
+  winBy2: boolean;
+}
+const RESOLVE_SCORING_RULES: {
+  [S in ScoringFormatConfig['sport']]: (
+    config: Extract<ScoringFormatConfig, { sport: S }>,
+  ) => ResolvedScoringRules;
+} = {
+  tennis: (config) => ({
+    model: 'sets',
+    isProSet: config.preset === 'proSet',
+    matchTiebreakDecider: config.preset === 'bestOf3MatchTiebreak',
+    pointsToWin: 0,
+    winBy2: true,
+  }),
+  padel: () => ({ model: 'sets', isProSet: false, matchTiebreakDecider: false, pointsToWin: 0, winBy2: true }),
+  pickleball: (config) => ({
+    model: 'points',
+    isProSet: false,
+    matchTiebreakDecider: false,
+    pointsToWin: config.pointsToWin,
+    winBy2: config.winBy2,
+  }),
+};
+function resolveScoringRules(config: ScoringFormatConfig): ResolvedScoringRules {
+  // Same load-bearing-cast note as the backend's own resolveScoringRules —
+  // indexing a mapped type by a union-typed key doesn't let tsc verify the
+  // resulting function accepts the general union back.
+  const resolve = RESOLVE_SCORING_RULES[config.sport] as (config: ScoringFormatConfig) => ResolvedScoringRules;
+  return resolve(config);
+}
+
 function isValidProSetUnit(a: number, b: number): boolean {
   const max = Math.max(a, b);
   const min = Math.min(a, b);
@@ -84,23 +128,22 @@ function isValidProSetUnit(a: number, b: number): boolean {
   return max - min >= 2;
 }
 
-function isValidSetUnit(a: number, b: number, config: Extract<ScoringFormatConfig, { sport: 'tennis' | 'padel' }>): boolean {
-  if (config.sport === 'tennis' && config.preset === 'proSet') return isValidProSetUnit(a, b);
+function isValidSetUnit(a: number, b: number, rules: ResolvedScoringRules): boolean {
+  if (rules.isProSet) return isValidProSetUnit(a, b);
   const max = Math.max(a, b);
   const min = Math.min(a, b);
   if (max < 6) return false;
   if (max === 6 && min <= 4) return true;
   if (max === 7 && (min === 5 || min === 6)) return true;
-  const matchTiebreakDecider = config.sport === 'tennis' && config.preset === 'bestOf3MatchTiebreak';
-  if (matchTiebreakDecider && max >= 10 && max - min >= 2) return true;
+  if (rules.matchTiebreakDecider && max >= 10 && max - min >= 2) return true;
   return false;
 }
 
-function isValidPointsUnit(a: number, b: number, config: Extract<ScoringFormatConfig, { sport: 'pickleball' }>): boolean {
+function isValidPointsUnit(a: number, b: number, rules: ResolvedScoringRules): boolean {
   const max = Math.max(a, b);
   const min = Math.min(a, b);
-  if (max < config.pointsToWin) return false;
-  return config.winBy2 ? max - min >= 2 : max - min >= 1;
+  if (max < rules.pointsToWin) return false;
+  return rules.winBy2 ? max - min >= 2 : max - min >= 1;
 }
 
 /** Whether one already-filled set/game row is a legal result under
@@ -111,7 +154,8 @@ function isValidPointsUnit(a: number, b: number, config: Extract<ScoringFormatCo
 export function isValidScoreUnit(a: number, b: number, config?: ScoringFormatConfig | null): boolean {
   if (!config) return true;
   if (Number.isNaN(a) || Number.isNaN(b) || a === b) return false;
-  return config.sport === 'pickleball' ? isValidPointsUnit(a, b, config) : isValidSetUnit(a, b, config);
+  const rules = resolveScoringRules(config);
+  return rules.model === 'points' ? isValidPointsUnit(a, b, rules) : isValidSetUnit(a, b, rules);
 }
 
 export function ScoreEntryForm({

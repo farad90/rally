@@ -25,7 +25,11 @@ export class PollsService {
   ) {}
 
   async create(communityId: string, userId: string, input: CreatePollInput) {
-    await this.communities.assertPermission(communityId, userId, 'manage_polls');
+    await this.communities.assertPermission(
+      communityId,
+      userId,
+      'manage_polls',
+    );
     const poll = await this.prisma.poll.create({
       data: {
         communityId,

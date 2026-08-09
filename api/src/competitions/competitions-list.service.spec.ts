@@ -63,7 +63,11 @@ describe('CompetitionsService.list', () => {
 
   it('applies q/sportId/communityId as additional filters', async () => {
     const { service, prisma } = makeService();
-    await service.list(null, { q: 'ladder', sportId: 'tennis', communityId: 'c9' });
+    await service.list(null, {
+      q: 'ladder',
+      sportId: 'tennis',
+      communityId: 'c9',
+    });
     expect(prisma.competition.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

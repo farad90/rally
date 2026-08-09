@@ -1024,7 +1024,11 @@ export class ProgressionService {
         memberUserId,
         'competitions',
         'notif_match_result_confirmed',
-        { fixtureId: tie.id, winnerEntryId, competitionId: tie.stage.competitionId },
+        {
+          fixtureId: tie.id,
+          winnerEntryId,
+          competitionId: tie.stage.competitionId,
+        },
       );
     }
   }

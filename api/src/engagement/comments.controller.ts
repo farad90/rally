@@ -72,7 +72,12 @@ export class CommentsController {
     @CurrentUser() user: RequestUser,
     @Body() dto: UpdateCommentDto,
   ) {
-    return this.comments.editComment(id, user.userId, dto.content, dto.mentionedUserIds);
+    return this.comments.editComment(
+      id,
+      user.userId,
+      dto.content,
+      dto.mentionedUserIds,
+    );
   }
 
   @Delete('comments/:id')

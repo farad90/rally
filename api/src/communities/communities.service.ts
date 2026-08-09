@@ -17,7 +17,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 // Exported so `me-aggregates.service.ts`'s `getMyManagedCommunities` can
 // report a Founder's effective permission set to the frontend without
 // duplicating this list.
-export const ALL_COMMUNITY_PERMISSIONS: CommunityPermission[] = Object.values(CommunityPermission);
+export const ALL_COMMUNITY_PERMISSIONS: CommunityPermission[] =
+  Object.values(CommunityPermission);
 
 /**
  * Community + Membership — Telegram doc §2. "Community" is the general
@@ -88,9 +89,7 @@ export class CommunitiesService {
       where: { userId, role: 'founder', status: 'active' },
     });
     if (existingFounder) {
-      throw new ConflictException(
-        'An Organizer can only found one Community',
-      );
+      throw new ConflictException('An Organizer can only found one Community');
     }
 
     const community = await this.prisma.community.create({
@@ -133,7 +132,10 @@ export class CommunitiesService {
    * therefore necessarily an active member already, so no separate
    * bypass is needed here.
    */
-  async assertCommunityViewable(communityId: string, viewerUserId: string | null) {
+  async assertCommunityViewable(
+    communityId: string,
+    viewerUserId: string | null,
+  ) {
     const community = await this.prisma.community.findUnique({
       where: { id: communityId },
       select: { visibility: true },
@@ -187,10 +189,12 @@ export class CommunitiesService {
     const membership = await this.prisma.membership.findUnique({
       where: { communityId_userId: { communityId, userId } },
     });
-    if (!membership || membership.status !== 'active' || membership.role !== 'founder') {
-      throw new ForbiddenException(
-        'Only this community’s Founder can do that',
-      );
+    if (
+      !membership ||
+      membership.status !== 'active' ||
+      membership.role !== 'founder'
+    ) {
+      throw new ForbiddenException('Only this community’s Founder can do that');
     }
   }
 
@@ -245,7 +249,9 @@ export class CommunitiesService {
     const memberships = await this.prisma.membership.findMany({
       where: { userId, status: 'active', role: { in: ['founder', 'admin'] } },
     });
-    const holds = memberships.some((m) => this.membershipHasPermission(m, permission));
+    const holds = memberships.some((m) =>
+      this.membershipHasPermission(m, permission),
+    );
     if (!holds) {
       throw new ForbiddenException(
         `You don't have the '${permission}' permission in any community`,
@@ -291,7 +297,11 @@ export class CommunitiesService {
 
   /** Founder-only — demotes an Admin back to a plain Member and clears
    *  their permission grants. */
-  async removeAdmin(communityId: string, targetUserId: string, founderUserId: string) {
+  async removeAdmin(
+    communityId: string,
+    targetUserId: string,
+    founderUserId: string,
+  ) {
     await this.assertFounder(communityId, founderUserId);
     const target = await this.prisma.membership.findUnique({
       where: { communityId_userId: { communityId, userId: targetUserId } },

@@ -246,7 +246,11 @@ export class DeadlinesProcessor extends WorkerHost {
         memberUserId,
         'competitions',
         'notif_match_result_confirmed',
-        { fixtureId, winnerEntryId, competitionId: fixture.stage.competitionId },
+        {
+          fixtureId,
+          winnerEntryId,
+          competitionId: fixture.stage.competitionId,
+        },
       );
     }
   }

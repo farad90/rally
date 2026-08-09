@@ -114,7 +114,14 @@ export class LikesService {
       take: opts.limit + 1,
       include: {
         user: {
-          select: { id: true, name: true, username: true, initials: true, tone: true, avatarUrl: true },
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
         },
       },
     });
@@ -131,7 +138,9 @@ export class LikesService {
         avatarUrl: r.user.avatarUrl,
         likedAt: r.createdAt.toISOString(),
       })),
-      nextBefore: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+      nextBefore: hasMore
+        ? page[page.length - 1].createdAt.toISOString()
+        : null,
     };
   }
 }

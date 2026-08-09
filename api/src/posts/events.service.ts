@@ -30,7 +30,11 @@ export class EventsService {
   ) {}
 
   async create(communityId: string, userId: string, input: CreateEventInput) {
-    await this.communities.assertPermission(communityId, userId, 'manage_events');
+    await this.communities.assertPermission(
+      communityId,
+      userId,
+      'manage_events',
+    );
     const event = await this.prisma.event.create({
       data: {
         communityId,
@@ -73,7 +77,10 @@ export class EventsService {
       include: { community: { select: { name: true } } },
     });
     if (!event) throw new NotFoundException('Event not found');
-    await this.communities.assertCommunityViewable(event.communityId, viewerUserId);
+    await this.communities.assertCommunityViewable(
+      event.communityId,
+      viewerUserId,
+    );
 
     // Real like/comment counts for the page's own engagement surface —
     // reuses ActivityService.getCardDataForViewer (Phase 3, built for the

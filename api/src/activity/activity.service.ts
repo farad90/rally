@@ -260,7 +260,13 @@ export class ActivityService {
       memberUserIds.length === 1
         ? await this.prisma.user.findUnique({
             where: { id: memberUserIds[0] },
-            select: { name: true, username: true, initials: true, tone: true, avatarUrl: true },
+            select: {
+              name: true,
+              username: true,
+              initials: true,
+              tone: true,
+              avatarUrl: true,
+            },
           })
         : null;
     const name = entry.name ?? user?.name ?? 'Unknown';
@@ -289,7 +295,13 @@ export class ActivityService {
   ): Promise<ActivityCardParticipant> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true, username: true, initials: true, tone: true, avatarUrl: true },
+      select: {
+        name: true,
+        username: true,
+        initials: true,
+        tone: true,
+        avatarUrl: true,
+      },
     });
     if (!user) {
       throw new NotFoundException(`User ${userId} no longer exists`);
@@ -413,7 +425,9 @@ export class ActivityService {
       const sets =
         (payload.scoreJson as { sets?: Array<{ a: number; b: number }> })
           ?.sets ?? [];
-      const matchRefType: 'fixture' | 'activity' = isFriendly ? 'activity' : 'fixture';
+      const matchRefType: 'fixture' | 'activity' = isFriendly
+        ? 'activity'
+        : 'fixture';
       const matchRef = isFriendly ? activity.id : (payload.fixtureId as string);
       return { ...base, winner, loser, sets, matchRefType, matchRef };
     }

@@ -261,7 +261,11 @@ describe('DeadlinesProcessor — walkoverPolicy for organizer-scheduled formats 
       'user-loser',
       'competitions',
       'notif_match_result_confirmed',
-      { fixtureId: FIXTURE_ID, winnerEntryId: 'entry-a', competitionId: 'comp-1' },
+      {
+        fixtureId: FIXTURE_ID,
+        winnerEntryId: 'entry-a',
+        competitionId: 'comp-1',
+      },
     );
   });
 

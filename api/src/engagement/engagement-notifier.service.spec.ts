@@ -32,7 +32,12 @@ describe('EngagementNotifierService.notifyUsers', () => {
   it('never notifies the actor about their own action', async () => {
     const { service, notifications } = makeService();
 
-    await service.notifyUsers(['user-a'], 'user-a', 'notif_comment_like_new', {});
+    await service.notifyUsers(
+      ['user-a'],
+      'user-a',
+      'notif_comment_like_new',
+      {},
+    );
 
     expect(notifications.notify).not.toHaveBeenCalled();
   });
@@ -40,17 +45,37 @@ describe('EngagementNotifierService.notifyUsers', () => {
   it('notifies every other recipient', async () => {
     const { service, notifications } = makeService();
 
-    await service.notifyUsers(['user-a', 'user-b'], 'user-actor', 'notif_comment_mention', { x: 1 });
+    await service.notifyUsers(
+      ['user-a', 'user-b'],
+      'user-actor',
+      'notif_comment_mention',
+      { x: 1 },
+    );
 
     expect(notifications.notify).toHaveBeenCalledTimes(2);
-    expect(notifications.notify).toHaveBeenCalledWith('user-a', 'community', 'notif_comment_mention', { x: 1 });
-    expect(notifications.notify).toHaveBeenCalledWith('user-b', 'community', 'notif_comment_mention', { x: 1 });
+    expect(notifications.notify).toHaveBeenCalledWith(
+      'user-a',
+      'community',
+      'notif_comment_mention',
+      { x: 1 },
+    );
+    expect(notifications.notify).toHaveBeenCalledWith(
+      'user-b',
+      'community',
+      'notif_comment_mention',
+      { x: 1 },
+    );
   });
 
   it('dedupes a repeated userId to a single notification', async () => {
     const { service, notifications } = makeService();
 
-    await service.notifyUsers(['user-a', 'user-a'], 'user-actor', 'notif_comment_mention', {});
+    await service.notifyUsers(
+      ['user-a', 'user-a'],
+      'user-actor',
+      'notif_comment_mention',
+      {},
+    );
 
     expect(notifications.notify).toHaveBeenCalledTimes(1);
   });
@@ -59,7 +84,10 @@ describe('EngagementNotifierService.notifyUsers', () => {
 describe('EngagementNotifierService.notifyCardEngagement — exclude set', () => {
   it('skips anyone already notified via a more specific channel this same action', async () => {
     const { service, activity, notifications } = makeService();
-    (activity.getParticipantUserIds as jest.Mock).mockResolvedValue(['user-owner', 'user-mentioned']);
+    (activity.getParticipantUserIds as jest.Mock).mockResolvedValue([
+      'user-owner',
+      'user-mentioned',
+    ]);
 
     await service.notifyCardEngagement(
       'EVT-1',
@@ -69,7 +97,12 @@ describe('EngagementNotifierService.notifyCardEngagement — exclude set', () =>
       new Set(['user-mentioned']),
     );
 
-    expect(notifications.notify).toHaveBeenCalledWith('user-owner', 'community', 'notif_comment_new', {});
+    expect(notifications.notify).toHaveBeenCalledWith(
+      'user-owner',
+      'community',
+      'notif_comment_new',
+      {},
+    );
     expect(notifications.notify).not.toHaveBeenCalledWith(
       'user-mentioned',
       expect.anything(),
@@ -80,10 +113,22 @@ describe('EngagementNotifierService.notifyCardEngagement — exclude set', () =>
 
   it('with no exclude set (the default), behaves exactly as before this rebuild', async () => {
     const { service, activity, notifications } = makeService();
-    (activity.getParticipantUserIds as jest.Mock).mockResolvedValue(['user-owner']);
+    (activity.getParticipantUserIds as jest.Mock).mockResolvedValue([
+      'user-owner',
+    ]);
 
-    await service.notifyCardEngagement('EVT-1', 'user-actor', 'notif_comment_new', {});
+    await service.notifyCardEngagement(
+      'EVT-1',
+      'user-actor',
+      'notif_comment_new',
+      {},
+    );
 
-    expect(notifications.notify).toHaveBeenCalledWith('user-owner', 'community', 'notif_comment_new', {});
+    expect(notifications.notify).toHaveBeenCalledWith(
+      'user-owner',
+      'community',
+      'notif_comment_new',
+      {},
+    );
   });
 });

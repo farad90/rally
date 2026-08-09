@@ -148,7 +148,11 @@ export class CommentsService {
     userId: string,
   ): Promise<boolean> {
     if (!communityId) return false;
-    return this.communities.hasPermission(communityId, userId, 'moderate_content');
+    return this.communities.hasPermission(
+      communityId,
+      userId,
+      'moderate_content',
+    );
   }
 
   /** Resolves the current display data for a batch of mentioned userIds
@@ -171,9 +175,7 @@ export class CommentsService {
     mentionsById: Map<string, MentionRef>,
   ): CommentDto {
     const deleted = comment.deletedAt != null;
-    const mentionIds = deleted
-      ? []
-      : extractMentionTokens(comment.content);
+    const mentionIds = deleted ? [] : extractMentionTokens(comment.content);
     return {
       id: comment.id,
       authorId: comment.authorId,
@@ -239,7 +241,10 @@ export class CommentsService {
     );
     const myLikedIds = new Set(myLikes.map((r) => r.commentId));
     const replyCountById = new Map<string, number>(
-      replyCounts.map((r) => [r.parentCommentId as string, r._count.parentCommentId]),
+      replyCounts.map((r) => [
+        r.parentCommentId as string,
+        r._count.parentCommentId,
+      ]),
     );
 
     return comments.map((c) =>
@@ -300,11 +305,18 @@ export class CommentsService {
 
     const hasMore = rows.length > opts.limit;
     const page = hasMore ? rows.slice(0, opts.limit) : rows;
-    const items = await this.toDtos(page, viewerUserId, ownerUserIds, viewerIsAdmin);
+    const items = await this.toDtos(
+      page,
+      viewerUserId,
+      ownerUserIds,
+      viewerIsAdmin,
+    );
 
     return {
       items,
-      nextBefore: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+      nextBefore: hasMore
+        ? page[page.length - 1].createdAt.toISOString()
+        : null,
     };
   }
 
@@ -374,7 +386,9 @@ export class CommentsService {
     mentionedUserIds: string[] | undefined,
   ): Promise<string[]> {
     if (!mentionedUserIds || mentionedUserIds.length === 0) return [];
-    const candidates = [...new Set(mentionedUserIds)].filter((id) => id !== userId);
+    const candidates = [...new Set(mentionedUserIds)].filter(
+      (id) => id !== userId,
+    );
     if (candidates.length === 0) return [];
     const real = await this.prisma.user.findMany({
       where: { id: { in: candidates } },
@@ -408,7 +422,12 @@ export class CommentsService {
       include: { author: { select: AUTHOR_SELECT } },
     });
 
-    await this.notifyAfterCreate(created, userId, validMentions, resolvedParentId);
+    await this.notifyAfterCreate(
+      created,
+      userId,
+      validMentions,
+      resolvedParentId,
+    );
 
     const mentionsById = await this.resolveMentions(validMentions);
     // The author can always edit/delete their own fresh comment.
@@ -439,11 +458,16 @@ export class CommentsService {
     const alreadyNotified = new Set<string>();
 
     if (validMentions.length > 0) {
-      await this.notifier.notifyUsers(validMentions, actorUserId, 'notif_comment_mention', {
-        activityId: comment.activityId,
-        commentId: comment.id,
-        authorId: actorUserId,
-      });
+      await this.notifier.notifyUsers(
+        validMentions,
+        actorUserId,
+        'notif_comment_mention',
+        {
+          activityId: comment.activityId,
+          commentId: comment.id,
+          authorId: actorUserId,
+        },
+      );
       for (const id of validMentions) alreadyNotified.add(id);
     }
 
@@ -453,12 +477,17 @@ export class CommentsService {
         select: { authorId: true },
       });
       if (parent && !alreadyNotified.has(parent.authorId)) {
-        await this.notifier.notifyUsers([parent.authorId], actorUserId, 'notif_comment_reply_new', {
-          activityId: comment.activityId,
-          commentId: comment.id,
-          parentCommentId: resolvedParentId,
-          authorId: actorUserId,
-        });
+        await this.notifier.notifyUsers(
+          [parent.authorId],
+          actorUserId,
+          'notif_comment_reply_new',
+          {
+            activityId: comment.activityId,
+            commentId: comment.id,
+            parentCommentId: resolvedParentId,
+            authorId: actorUserId,
+          },
+        );
         alreadyNotified.add(parent.authorId);
       }
     }
@@ -468,7 +497,11 @@ export class CommentsService {
         comment.activityId,
         actorUserId,
         'notif_comment_new',
-        { activityId: comment.activityId, commentId: comment.id, authorId: actorUserId },
+        {
+          activityId: comment.activityId,
+          commentId: comment.id,
+          authorId: actorUserId,
+        },
         alreadyNotified,
       );
     }
@@ -497,11 +530,15 @@ export class CommentsService {
       data: {
         content: newContent,
         editedAt: new Date(),
-        ...(mentionedUserIds !== undefined ? { mentionedUserIds: validMentions } : {}),
+        ...(mentionedUserIds !== undefined
+          ? { mentionedUserIds: validMentions }
+          : {}),
       },
       include: { author: { select: AUTHOR_SELECT } },
     });
-    const mentionsById = await this.resolveMentions(extractMentionTokens(updated.content));
+    const mentionsById = await this.resolveMentions(
+      extractMentionTokens(updated.content),
+    );
     return this.toDto(
       updated,
       { canEdit: true, canDelete: true },

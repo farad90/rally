@@ -7,7 +7,9 @@ import { CommentLikesService } from './comment-likes.service';
 function makeService() {
   const prisma = {
     comment: {
-      findUnique: jest.fn().mockResolvedValue({ authorId: 'user-author', deletedAt: null }),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ authorId: 'user-author', deletedAt: null }),
     },
     commentLike: {
       count: jest.fn().mockResolvedValue(0),
@@ -21,14 +23,20 @@ function makeService() {
     notifyUsers: jest.fn().mockResolvedValue(undefined),
   } as unknown as EngagementNotifierService;
 
-  return { service: new CommentLikesService(prisma, notifier), prisma, notifier };
+  return {
+    service: new CommentLikesService(prisma, notifier),
+    prisma,
+    notifier,
+  };
 }
 
 describe('CommentLikesService.like', () => {
   it('creates a like and notifies the comment author', async () => {
     const { service, prisma, notifier } = makeService();
     (prisma.commentLike.count as jest.Mock).mockResolvedValue(1);
-    (prisma.commentLike.findUnique as jest.Mock).mockResolvedValue({ id: 'cl-1' });
+    (prisma.commentLike.findUnique as jest.Mock).mockResolvedValue({
+      id: 'cl-1',
+    });
 
     const result = await service.like('comment-1', 'user-liker');
 
@@ -52,7 +60,9 @@ describe('CommentLikesService.like', () => {
     });
     (prisma.commentLike.create as jest.Mock).mockRejectedValue(p2002);
     (prisma.commentLike.count as jest.Mock).mockResolvedValue(1);
-    (prisma.commentLike.findUnique as jest.Mock).mockResolvedValue({ id: 'cl-1' });
+    (prisma.commentLike.findUnique as jest.Mock).mockResolvedValue({
+      id: 'cl-1',
+    });
 
     const result = await service.like('comment-1', 'user-liker');
 
@@ -62,7 +72,10 @@ describe('CommentLikesService.like', () => {
 
   it('liking your own comment never self-notifies (delegated to notifyUsers own guard)', async () => {
     const { service, prisma, notifier } = makeService();
-    (prisma.comment.findUnique as jest.Mock).mockResolvedValue({ authorId: 'user-author', deletedAt: null });
+    (prisma.comment.findUnique as jest.Mock).mockResolvedValue({
+      authorId: 'user-author',
+      deletedAt: null,
+    });
 
     await service.like('comment-1', 'user-author');
 
@@ -78,7 +91,9 @@ describe('CommentLikesService.like', () => {
     const { service, prisma } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(null);
 
-    await expect(service.like('missing', 'user-liker')).rejects.toThrow(NotFoundException);
+    await expect(service.like('missing', 'user-liker')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });
 

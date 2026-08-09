@@ -523,7 +523,10 @@ export class CompetitionsService {
     activityId: string,
     viewerUserId: string | null,
   ): Promise<ActivityCardData> {
-    const card = await this.activity.getCardDataForViewer(activityId, viewerUserId);
+    const card = await this.activity.getCardDataForViewer(
+      activityId,
+      viewerUserId,
+    );
     if (card.type !== 'matchResult') {
       throw new NotFoundException('Match not found');
     }
@@ -545,7 +548,11 @@ export class CompetitionsService {
         ...((fixture.entryA?.memberUserIds as string[] | undefined) ?? []),
         ...((fixture.entryB?.memberUserIds as string[] | undefined) ?? []),
       ];
-      await this.assertParticipantsViewable(memberIds, viewerUserId, competitionId);
+      await this.assertParticipantsViewable(
+        memberIds,
+        viewerUserId,
+        competitionId,
+      );
       return card;
     }
 

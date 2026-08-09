@@ -17,7 +17,11 @@ describe('CommentReportsService.report', () => {
     const result = await service.report('comment-1', 'user-reporter', 'spam');
 
     expect(prisma.commentReport.create).toHaveBeenCalledWith({
-      data: { commentId: 'comment-1', reporterId: 'user-reporter', reason: 'spam' },
+      data: {
+        commentId: 'comment-1',
+        reporterId: 'user-reporter',
+        reason: 'spam',
+      },
       select: { id: true },
     });
     expect(result).toEqual({ id: 'report-1' });
@@ -29,7 +33,9 @@ describe('CommentReportsService.report', () => {
     await service.report('comment-1', 'user-reporter', undefined);
 
     expect(prisma.commentReport.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ reason: undefined }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ reason: undefined }),
+      }),
     );
   });
 
@@ -37,8 +43,8 @@ describe('CommentReportsService.report', () => {
     const { service, prisma } = makeService();
     (prisma.comment.findUnique as jest.Mock).mockResolvedValue(null);
 
-    await expect(service.report('missing', 'user-reporter', undefined)).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.report('missing', 'user-reporter', undefined),
+    ).rejects.toThrow(NotFoundException);
   });
 });

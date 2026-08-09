@@ -22,16 +22,22 @@ export class CommentLikesService {
     private readonly notifier: EngagementNotifierService,
   ) {}
 
-  private async assertCommentExists(commentId: string): Promise<{ authorId: string }> {
+  private async assertCommentExists(
+    commentId: string,
+  ): Promise<{ authorId: string }> {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
       select: { authorId: true, deletedAt: true },
     });
-    if (!comment || comment.deletedAt) throw new NotFoundException('Comment not found');
+    if (!comment || comment.deletedAt)
+      throw new NotFoundException('Comment not found');
     return comment;
   }
 
-  async summary(commentId: string, userId: string): Promise<CommentLikeSummary> {
+  async summary(
+    commentId: string,
+    userId: string,
+  ): Promise<CommentLikeSummary> {
     const [count, mine] = await Promise.all([
       this.prisma.commentLike.count({ where: { commentId } }),
       this.prisma.commentLike.findUnique({
@@ -48,17 +54,25 @@ export class CommentLikesService {
     try {
       await this.prisma.commentLike.create({ data: { commentId, userId } });
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
         created = false;
       } else {
         throw err;
       }
     }
     if (created) {
-      await this.notifier.notifyUsers([comment.authorId], userId, 'notif_comment_like_new', {
-        commentId,
-        actorId: userId,
-      });
+      await this.notifier.notifyUsers(
+        [comment.authorId],
+        userId,
+        'notif_comment_like_new',
+        {
+          commentId,
+          actorId: userId,
+        },
+      );
     }
     return this.summary(commentId, userId);
   }

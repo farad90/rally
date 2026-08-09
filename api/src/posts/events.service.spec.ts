@@ -174,15 +174,24 @@ describe('EventsService.getById', () => {
 
   it('404s on a missing event', async () => {
     const { service } = makeService({ event: null });
-    await expect(service.getById('missing', null)).rejects.toThrow('Event not found');
+    await expect(service.getById('missing', null)).rejects.toThrow(
+      'Event not found',
+    );
   });
 
   it('propagates a 403 from assertCommunityViewable for a private-community non-member', async () => {
     const { service, communities } = makeService({ event: FULL_EVENT });
-    (communities.assertCommunityViewable as jest.Mock).mockRejectedValue(new ForbiddenException());
+    (communities.assertCommunityViewable as jest.Mock).mockRejectedValue(
+      new ForbiddenException(),
+    );
 
-    await expect(service.getById(EVENT_ID, 'user-outsider')).rejects.toThrow(ForbiddenException);
-    expect(communities.assertCommunityViewable).toHaveBeenCalledWith(COMMUNITY_ID, 'user-outsider');
+    await expect(service.getById(EVENT_ID, 'user-outsider')).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(communities.assertCommunityViewable).toHaveBeenCalledWith(
+      COMMUNITY_ID,
+      'user-outsider',
+    );
   });
 
   it('returns the full detail shape, including real engagement counts via getCardDataForViewer', async () => {
@@ -199,7 +208,10 @@ describe('EventsService.getById', () => {
 
     const result = await service.getById(EVENT_ID, 'user-1');
 
-    expect(activity.getCardDataForViewer).toHaveBeenCalledWith('EVT-1', 'user-1');
+    expect(activity.getCardDataForViewer).toHaveBeenCalledWith(
+      'EVT-1',
+      'user-1',
+    );
     expect(result).toEqual({
       id: EVENT_ID,
       title: 'Sunset Padel Night',
@@ -272,12 +284,7 @@ describe('EventsService.list', () => {
       },
     } as unknown as PrismaService;
     return {
-      service: new EventsService(
-        prisma,
-        {} as never,
-        {} as never,
-        {} as never,
-      ),
+      service: new EventsService(prisma, {} as never, {} as never, {} as never),
       prisma,
     };
   }

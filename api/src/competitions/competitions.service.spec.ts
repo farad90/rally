@@ -17,12 +17,25 @@ import { CompetitionsService } from './competitions.service';
 // case either rejects before reaching that pipeline or only asserts on
 // whether the permission check itself fired, tolerating an unrelated
 // downstream failure from the deliberately-minimal mocks below.
-function makeService(sportExists = true, prismaOverrides: Record<string, unknown> = {}) {
+function makeService(
+  sportExists = true,
+  prismaOverrides: Record<string, unknown> = {},
+) {
   const prisma = {
     sportConfig: {
-      findUnique: jest.fn().mockResolvedValue(sportExists ? { id: 'tennis', entryShapes: {} } : null),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue(
+          sportExists ? { id: 'tennis', entryShapes: {} } : null,
+        ),
     },
-    competition: { create: jest.fn().mockRejectedValue(new Error('not mocked further — not needed for this test')) },
+    competition: {
+      create: jest
+        .fn()
+        .mockRejectedValue(
+          new Error('not mocked further — not needed for this test'),
+        ),
+    },
     ...prismaOverrides,
   } as unknown as PrismaService;
 
@@ -56,32 +69,50 @@ function makeService(sportExists = true, prismaOverrides: Record<string, unknown
   };
 }
 
-const baseDto = { sportId: 'tennis', name: 'Test Cup', formatType: 'ladder' } as never;
+const baseDto = {
+  sportId: 'tennis',
+  name: 'Test Cup',
+  formatType: 'ladder',
+} as never;
 
 describe('CompetitionsService.create — community permission gate', () => {
   it('rejects when the caller lacks manage_competitions in the target community, before touching the DB', async () => {
     const { service, communities, prisma } = makeService();
-    (communities.assertPermission as jest.Mock).mockRejectedValue(new ForbiddenException());
+    (communities.assertPermission as jest.Mock).mockRejectedValue(
+      new ForbiddenException(),
+    );
 
     await expect(
       service.create('user-1', { ...baseDto, communityId: 'community-1' }),
     ).rejects.toThrow(ForbiddenException);
-    expect(communities.assertPermission).toHaveBeenCalledWith('community-1', 'user-1', 'manage_competitions');
+    expect(communities.assertPermission).toHaveBeenCalledWith(
+      'community-1',
+      'user-1',
+      'manage_competitions',
+    );
     expect(prisma.competition.create).not.toHaveBeenCalled();
   });
 
   it('checks manage_competitions for a communityId-scoped competition', async () => {
     const { service, communities } = makeService();
 
-    await service.create('user-1', { ...baseDto, communityId: 'community-1' }).catch(() => {});
+    await service
+      .create('user-1', { ...baseDto, communityId: 'community-1' })
+      .catch(() => {});
 
-    expect(communities.assertPermission).toHaveBeenCalledWith('community-1', 'user-1', 'manage_competitions');
+    expect(communities.assertPermission).toHaveBeenCalledWith(
+      'community-1',
+      'user-1',
+      'manage_competitions',
+    );
   });
 
   it('never checks community permission for a standalone (no communityId) competition', async () => {
     const { service, communities } = makeService();
 
-    await service.create('user-1', { ...baseDto, communityId: undefined }).catch(() => {});
+    await service
+      .create('user-1', { ...baseDto, communityId: undefined })
+      .catch(() => {});
 
     expect(communities.assertPermission).not.toHaveBeenCalled();
   });
@@ -96,18 +127,50 @@ describe('CompetitionsService.getMatchDetail', () => {
     type: 'matchResult',
     matchRefType: 'fixture' as const,
     matchRef: 'fixture-1',
-    winner: { name: 'Ali', initials: 'A', tone: 'a1', avatarUrl: null, userId: 'user-winner' },
-    loser: { name: 'Sara', initials: 'S', tone: 'a2', avatarUrl: null, userId: 'user-loser' },
+    winner: {
+      name: 'Ali',
+      initials: 'A',
+      tone: 'a1',
+      avatarUrl: null,
+      userId: 'user-winner',
+    },
+    loser: {
+      name: 'Sara',
+      initials: 'S',
+      tone: 'a2',
+      avatarUrl: null,
+      userId: 'user-loser',
+    },
   };
   const AD_HOC_CARD = {
     type: 'matchResult',
     matchRefType: 'activity' as const,
     matchRef: 'EVT-1',
-    winner: { name: 'Ali', initials: 'A', tone: 'a1', avatarUrl: null, userId: 'user-winner' },
-    loser: { name: 'Sara', initials: 'S', tone: 'a2', avatarUrl: null, userId: 'user-loser' },
+    winner: {
+      name: 'Ali',
+      initials: 'A',
+      tone: 'a1',
+      avatarUrl: null,
+      userId: 'user-winner',
+    },
+    loser: {
+      name: 'Sara',
+      initials: 'S',
+      tone: 'a2',
+      avatarUrl: null,
+      userId: 'user-loser',
+    },
   };
-  const PUBLIC_COMPETITION = { createdByUserId: 'organizer-1', communityId: 'community-1', community: { visibility: 'public' } };
-  const PRIVATE_COMPETITION = { createdByUserId: 'organizer-1', communityId: 'community-1', community: { visibility: 'private' } };
+  const PUBLIC_COMPETITION = {
+    createdByUserId: 'organizer-1',
+    communityId: 'community-1',
+    community: { visibility: 'public' },
+  };
+  const PRIVATE_COMPETITION = {
+    createdByUserId: 'organizer-1',
+    communityId: 'community-1',
+    community: { visibility: 'private' },
+  };
   const BOTH_PUBLIC_USERS = [
     { id: 'user-winner', profileVisibility: 'public' },
     { id: 'user-loser', profileVisibility: 'public' },
@@ -115,9 +178,13 @@ describe('CompetitionsService.getMatchDetail', () => {
 
   it('404s when the Activity is not a matchResult', async () => {
     const { service, activity } = makeService();
-    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue({ type: 'poll' });
+    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue({
+      type: 'poll',
+    });
 
-    await expect(service.getMatchDetail('EVT-1', null)).rejects.toThrow('Match not found');
+    await expect(service.getMatchDetail('EVT-1', null)).rejects.toThrow(
+      'Match not found',
+    );
   });
 
   it('fixture-backed: rejects a non-member of a private-community competition (real assertViewable)', async () => {
@@ -129,14 +196,18 @@ describe('CompetitionsService.getMatchDetail', () => {
           entryB: { memberUserIds: ['user-loser'] },
         }),
       },
-      competition: { findUnique: jest.fn().mockResolvedValue(PRIVATE_COMPETITION) },
+      competition: {
+        findUnique: jest.fn().mockResolvedValue(PRIVATE_COMPETITION),
+      },
       membership: { findFirst: jest.fn().mockResolvedValue(null) },
     });
-    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(FIXTURE_CARD);
-
-    await expect(service.getMatchDetail('EVT-1', 'user-outsider')).rejects.toThrow(
-      'This competition belongs to a private community',
+    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(
+      FIXTURE_CARD,
     );
+
+    await expect(
+      service.getMatchDetail('EVT-1', 'user-outsider'),
+    ).rejects.toThrow('This competition belongs to a private community');
     expect(prisma.competition.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'competition-1' } }),
     );
@@ -151,7 +222,9 @@ describe('CompetitionsService.getMatchDetail', () => {
           entryB: { memberUserIds: ['user-loser'] },
         }),
       },
-      competition: { findUnique: jest.fn().mockResolvedValue(PUBLIC_COMPETITION) },
+      competition: {
+        findUnique: jest.fn().mockResolvedValue(PUBLIC_COMPETITION),
+      },
       user: {
         findMany: jest.fn().mockResolvedValue([
           { id: 'user-winner', profileVisibility: 'private' },
@@ -159,12 +232,20 @@ describe('CompetitionsService.getMatchDetail', () => {
         ]),
       },
     });
-    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(FIXTURE_CARD);
-    (profileVisibility.canViewParticipantResult as jest.Mock).mockResolvedValue(false);
+    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(
+      FIXTURE_CARD,
+    );
+    (profileVisibility.canViewParticipantResult as jest.Mock).mockResolvedValue(
+      false,
+    );
 
-    await expect(service.getMatchDetail('EVT-1', 'user-stranger')).rejects.toThrow('This match is private');
+    await expect(
+      service.getMatchDetail('EVT-1', 'user-stranger'),
+    ).rejects.toThrow('This match is private');
     expect(profileVisibility.canViewParticipantResult).toHaveBeenCalledWith(
-      'user-stranger', 'user-winner', 'competition-1',
+      'user-stranger',
+      'user-winner',
+      'competition-1',
     );
     expect(prisma.competition.findUnique).toHaveBeenCalled(); // assertViewable ran first
   });
@@ -178,10 +259,14 @@ describe('CompetitionsService.getMatchDetail', () => {
           entryB: { memberUserIds: ['user-loser'] },
         }),
       },
-      competition: { findUnique: jest.fn().mockResolvedValue(PUBLIC_COMPETITION) },
+      competition: {
+        findUnique: jest.fn().mockResolvedValue(PUBLIC_COMPETITION),
+      },
       user: { findMany: jest.fn().mockResolvedValue(BOTH_PUBLIC_USERS) },
     });
-    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(FIXTURE_CARD);
+    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(
+      FIXTURE_CARD,
+    );
 
     const result = await service.getMatchDetail('EVT-1', null);
     expect(result).toBe(FIXTURE_CARD);
@@ -197,11 +282,17 @@ describe('CompetitionsService.getMatchDetail', () => {
       },
     });
     (activity.getCardDataForViewer as jest.Mock).mockResolvedValue(AD_HOC_CARD);
-    (profileVisibility.canViewParticipantResult as jest.Mock).mockResolvedValue(false);
+    (profileVisibility.canViewParticipantResult as jest.Mock).mockResolvedValue(
+      false,
+    );
 
-    await expect(service.getMatchDetail('EVT-1', 'user-stranger')).rejects.toThrow('This match is private');
+    await expect(
+      service.getMatchDetail('EVT-1', 'user-stranger'),
+    ).rejects.toThrow('This match is private');
     expect(profileVisibility.canViewParticipantResult).toHaveBeenCalledWith(
-      'user-stranger', 'user-winner', null,
+      'user-stranger',
+      'user-winner',
+      null,
     );
   });
 

@@ -79,7 +79,13 @@ describe('LikesService.listLikers', () => {
   const row = (id: string, userId: string, createdAt: Date) => ({
     id,
     createdAt,
-    user: { id: userId, name: `User ${userId}`, initials: 'UX', tone: 'a1', avatarUrl: null },
+    user: {
+      id: userId,
+      name: `User ${userId}`,
+      initials: 'UX',
+      tone: 'a1',
+      avatarUrl: null,
+    },
   });
 
   it('returns a resolved page with no nextBefore when there is no more data', async () => {
@@ -95,8 +101,24 @@ describe('LikesService.listLikers', () => {
       expect.objectContaining({ where: { activityId: 'EVT-1' }, take: 31 }),
     );
     expect(page.items).toEqual([
-      { likeId: 'like-2', userId: 'u2', name: 'User u2', initials: 'UX', tone: 'a1', avatarUrl: null, likedAt: '2026-01-02T00:00:00.000Z' },
-      { likeId: 'like-1', userId: 'u1', name: 'User u1', initials: 'UX', tone: 'a1', avatarUrl: null, likedAt: '2026-01-01T00:00:00.000Z' },
+      {
+        likeId: 'like-2',
+        userId: 'u2',
+        name: 'User u2',
+        initials: 'UX',
+        tone: 'a1',
+        avatarUrl: null,
+        likedAt: '2026-01-02T00:00:00.000Z',
+      },
+      {
+        likeId: 'like-1',
+        userId: 'u1',
+        name: 'User u1',
+        initials: 'UX',
+        tone: 'a1',
+        avatarUrl: null,
+        likedAt: '2026-01-01T00:00:00.000Z',
+      },
     ]);
     expect(page.nextBefore).toBeNull();
   });
