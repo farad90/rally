@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -15,6 +16,7 @@ import { CommunitiesService } from './communities.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { VerifyTelegramMemberDto } from './dto/verify-telegram-member.dto';
+import { SetAdminPermissionsDto } from './dto/set-admin-permissions.dto';
 
 @Controller('communities')
 export class CommunitiesController {
@@ -94,6 +96,36 @@ export class CommunitiesController {
     @CurrentUser() user: RequestUser,
   ) {
     return this.communities.removeMember(id, userId, user.userId);
+  }
+
+  // Rally UX/Product PRD §6 — Founder-only. Sets (or edits) a Member's
+  // Admin permission grant; also covers promoting a plain Member to Admin
+  // in the first place (CommunitiesService.setAdminPermissions).
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id/members/:userId/permissions')
+  setAdminPermissions(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: SetAdminPermissionsDto,
+  ) {
+    return this.communities.setAdminPermissions(
+      id,
+      userId,
+      dto.permissions,
+      user.userId,
+    );
+  }
+
+  // Founder-only — demotes an Admin back to a plain Member.
+  @UseGuards(JwtAuthGuard)
+  @Delete(':id/members/:userId/admin')
+  removeAdmin(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.communities.removeAdmin(id, userId, user.userId);
   }
 
   @UseGuards(JwtAuthGuard)

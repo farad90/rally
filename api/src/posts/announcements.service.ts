@@ -24,7 +24,7 @@ export class AnnouncementsService {
     userId: string,
     input: { title?: string; body: string },
   ) {
-    await this.communities.assertManager(communityId, userId);
+    await this.communities.assertPermission(communityId, userId, 'manage_announcements');
     const created = await this.activity.create({
       type: 'announcement',
       payload: {

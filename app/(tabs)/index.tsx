@@ -4,10 +4,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { TopBar, useFonts2 } from '@/components/ui';
+import { Popover, TopBar, useFonts2 } from '@/components/ui';
 import { Feed } from '@/components/feed';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { unreadCount, useNotificationsStore } from '@/store/notifications';
+import { hasManagedPermission, useManagedCommunitiesQuery } from '@/queries/community';
+import { CommunityPermission } from '@/api/types';
 
 const CHIP_KEYS = ['chip_all', 'chip_ladders', 'chip_clubs', 'chip_conn', 'chip_tours'] as const;
 
@@ -50,44 +52,101 @@ function HomeFilterDropdown({ active, onChange }: { active: string; onChange: (k
 }
 
 /**
- * Player Connection & Game Discovery v1 §7 — the dual-CTA "what do you
- * want to do" entry point. Two equally-weighted actions, not a ranked
- * hierarchy (per §2's product philosophy) — "Compete" routes to the
- * existing Competitions tab (action-first, already role-gated internally)
- * rather than duplicating any role-gate logic here.
+ * Rally UX/Product PRD §5 — the `+` FAB opens a small, anchored popover
+ * (never a full-screen page/sheet) listing role-gated actions, replacing
+ * both the old full-screen `/create` route (deleted — this was its only
+ * caller) and Home's old permanent Find-a-Partner/Compete CTA row (now
+ * redundant — both actions live in this menu instead).
+ *
+ * Player set is always shown: Challenge, Find a Partner, Report a Match.
+ * The Organizer-only set (Competition/Event/Poll/Announcement/News) is now
+ * filtered per-action by `hasManagedPermission` (Phase 2 — Community
+ * Founder/Admin permissions) rather than a blanket "manages *something*"
+ * flag: each action only shows if the caller holds its specific
+ * `CommunityPermission` somewhere (a Founder always does, implicitly — see
+ * `getMyManagedCommunities`). This closes the permission-first gap this
+ * menu deliberately left coarse in Phase 1, before granular permission
+ * data existed — PRD §14.10's own standing rule ("never shown-disabled")
+ * now applies for real down to the individual action.
+ *
+ * `community` (start a brand-new one) is a deliberate, temporary exception
+ * to the PRD's exact option lists: there is currently no other entry point
+ * anywhere in the app to ever become an Organizer, so dropping it here
+ * would strand the app with zero path to create a Community.
  */
-function HomeActionRow() {
+type CreateAction = {
+  key: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
+  go: (r: ReturnType<typeof useRouter>) => void;
+  permission?: CommunityPermission;
+};
+
+const PLAYER_ACTIONS: CreateAction[] = [
+  { key: 'challenge', icon: 'zap', go: (r) => r.push({ pathname: '/challenge/pick-opponent', params: { mode: 'challenge' } }) },
+  { key: 'partner_request', icon: 'user-plus', go: (r) => r.push('/partner-request') },
+  { key: 'report_match', icon: 'edit-3', go: (r) => r.push({ pathname: '/challenge/pick-opponent', params: { mode: 'report' } }) },
+];
+
+const ORGANIZER_ACTIONS: CreateAction[] = [
+  { key: 'competition', icon: 'award', go: (r) => r.push('/competition/new'), permission: 'manage_competitions' },
+  { key: 'event', icon: 'calendar', go: (r) => r.push('/create-event'), permission: 'manage_events' },
+  { key: 'poll', icon: 'bar-chart-2', go: (r) => r.push('/create-poll'), permission: 'manage_polls' },
+  { key: 'announcement', icon: 'volume-2', go: (r) => r.push('/create-announcement'), permission: 'manage_announcements' },
+  { key: 'news', icon: 'globe', go: (r) => r.push('/create-news'), permission: 'manage_news' },
+];
+
+const COMMUNITY_ACTION: CreateAction = { key: 'community', icon: 'users', go: (r) => r.push('/community/new') };
+
+function CreateActionMenu() {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const { data: managed } = useManagedCommunitiesQuery();
+  const availableOrganizerActions = ORGANIZER_ACTIONS.filter(
+    (a) => !a.permission || hasManagedPermission(managed, a.permission),
+  );
+  const actions = [...PLAYER_ACTIONS, ...availableOrganizerActions, COMMUNITY_ACTION];
+
+  // The absolute corner-floating position lives on this outer wrapper, not
+  // the FAB Pressable itself — Popover's own anchor wrapper has no size of
+  // its own, so an absolutely-positioned child inside it would float
+  // relative to a zero-size box instead of the screen corner.
   return (
-    <View style={s.actionRow}>
-      <Pressable
-        style={({ pressed }) => [s.actionCard, pressed && { transform: [{ scale: 0.98 }] }]}
-        onPress={() => router.push('/partner-request')}
-        accessibilityRole="button"
-        accessibilityLabel={t('create_partner_request')}
+    <View style={s.fabWrap}>
+      <Popover
+        visible={open}
+        onClose={() => setOpen(false)}
+        anchor={
+          <Pressable
+            style={({ pressed }) => [s.fab, shadow.lift, pressed && { transform: [{ scale: 0.94 }] }]}
+            onPress={() => setOpen(true)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t('create_title')}
+          >
+            <Feather name="plus" size={24} color={color.white} />
+          </Pressable>
+        }
       >
-        <View style={s.actionIcon}><Feather name="users" size={18} color={color.court} /></View>
-        <Text style={[s.actionTitle, { fontFamily: f.bodyBold }]}>{t('create_partner_request')}</Text>
-        <Text numberOfLines={2} style={[s.actionSub, { fontFamily: f.body }]}>{t('create_partner_request_sub')}</Text>
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [s.actionCard, pressed && { transform: [{ scale: 0.98 }] }]}
-        onPress={() => router.push('/competitions')}
-        accessibilityRole="button"
-        accessibilityLabel={t('home_compete_title')}
-      >
-        <View style={s.actionIcon}><Feather name="award" size={18} color={color.court} /></View>
-        <Text style={[s.actionTitle, { fontFamily: f.bodyBold }]}>{t('home_compete_title')}</Text>
-        <Text numberOfLines={2} style={[s.actionSub, { fontFamily: f.body }]}>{t('home_compete_sub')}</Text>
-      </Pressable>
+        <View style={s.createMenu}>
+          {actions.map((a, i) => (
+            <Pressable
+              key={a.key}
+              style={[s.createMenuRow, i > 0 && s.createMenuDivider]}
+              onPress={() => { setOpen(false); a.go(router); }}
+            >
+              <View style={s.createMenuIcon}><Feather name={a.icon} size={15} color={color.court} /></View>
+              <Text style={[s.createMenuText, { fontFamily: f.bodyMed }]} numberOfLines={1}>{t(`create_${a.key}`)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Popover>
     </View>
   );
 }
 
 export default function Home() {
-  const { t } = useTranslation();
   const router = useRouter();
   const [active, setActive] = useState<string>('chip_all');
   const unread = useNotificationsStore((s) => unreadCount(s.items)) > 0;
@@ -96,42 +155,34 @@ export default function Home() {
       <TopBar onAvatar={() => router.push('/account')} onMessages={() => router.push('/messages')} unread={unread} />
       <Feed
         header={
-          <>
-            <HomeActionRow />
-            <View style={s.filterRow}>
-              <HomeFilterDropdown active={active} onChange={setActive} />
-            </View>
-          </>
+          <View style={s.filterRow}>
+            <HomeFilterDropdown active={active} onChange={setActive} />
+          </View>
         }
       />
-      <Pressable
-        style={({ pressed }) => [s.fab, shadow.lift, pressed && { transform: [{ scale: 0.94 }] }]}
-        onPress={() => router.push('/create')}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel={t('create_title')}
-      >
-        <Feather name="plus" size={24} color={color.white} />
-      </Pressable>
+      <CreateActionMenu />
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  fabWrap: { position: 'absolute', end: space.lg, bottom: space.lg },
   fab: {
-    position: 'absolute', end: space.lg, bottom: space.lg,
     width: 56, height: 56, borderRadius: 28, backgroundColor: color.court,
     alignItems: 'center', justifyContent: 'center',
   },
-  filterRow: { flexDirection: 'row', paddingHorizontal: space.md, paddingBottom: space.sm },
-  actionRow: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md },
-  actionCard: {
-    flex: 1, backgroundColor: color.card, borderWidth: 1, borderColor: color.line,
-    borderRadius: radius.module, padding: space.md, gap: 4,
+  createMenu: { minWidth: 230, maxWidth: 280 },
+  createMenuRow: {
+    flexDirection: 'row', alignItems: 'center', gap: space.sm,
+    paddingVertical: 12, paddingHorizontal: space.md,
   },
-  actionIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.courtSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
-  actionTitle: { fontSize: 14, color: color.ink },
-  actionSub: { fontSize: 11.5, color: color.ink2, lineHeight: 15 },
+  createMenuDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  createMenuIcon: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: color.courtSoft,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  createMenuText: { fontSize: 13.5, color: color.ink, flexShrink: 1 },
+  filterRow: { flexDirection: 'row', paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.sm },
   anchor: {
     flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 160,
     backgroundColor: color.card, borderWidth: 1, borderColor: color.line,

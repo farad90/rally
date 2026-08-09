@@ -1,6 +1,11 @@
 /**
  * Five-tab root shell: Home · Alerts · Ladders · Discover · Me.
- * Active tab = ink icon + chartreuse "ball dot" indicator above.
+ * Active tab = filled icon (vs. outline when inactive) + chartreuse
+ * "ball dot" indicator above — no top line/border (UX Reset Phase 1).
+ * Ionicons (already bundled in @expo/vector-icons, unused elsewhere in
+ * this app which is Feather-first) is used here specifically because it
+ * has real outline/filled pairs for all 5 tab concepts; Feather is
+ * outline-only and can't express this distinction.
  *
  * Instagram-style gesture navigation (2026-08-06) — overrides the earlier,
  * narrower §14.7/14.8 scope-down (see CLAUDE.md's dated section for that
@@ -46,7 +51,7 @@ import {
   MaterialTopTabBarProps,
 } from '@react-navigation/material-top-tabs';
 import { ParamListBase, TabNavigationState, LocaleDirContext } from '@react-navigation/native';
-import { Feather } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color } from '@/theme/tokens';
@@ -67,19 +72,23 @@ const TopTabs = withLayoutContext<
   MaterialTopTabNavigationEventMap
 >(Navigator);
 
-const TAB_META: Record<string, { icon: keyof typeof Feather.glyphMap; titleKey: string }> = {
-  index: { icon: 'home', titleKey: 'tab_home' },
-  alerts: { icon: 'bell', titleKey: 'tab_alerts' },
-  competitions: { icon: 'award', titleKey: 'tab_competitions' },
-  explore: { icon: 'compass', titleKey: 'tab_explore' },
-  me: { icon: 'user', titleKey: 'tab_me' },
+const TAB_META: Record<string, {
+  iconOutline: keyof typeof Ionicons.glyphMap; iconFilled: keyof typeof Ionicons.glyphMap; titleKey: string;
+}> = {
+  index: { iconOutline: 'home-outline', iconFilled: 'home', titleKey: 'tab_home' },
+  alerts: { iconOutline: 'notifications-outline', iconFilled: 'notifications', titleKey: 'tab_alerts' },
+  competitions: { iconOutline: 'trophy-outline', iconFilled: 'trophy', titleKey: 'tab_competitions' },
+  explore: { iconOutline: 'compass-outline', iconFilled: 'compass', titleKey: 'tab_explore' },
+  me: { iconOutline: 'person-outline', iconFilled: 'person', titleKey: 'tab_me' },
 };
 
-function TabIcon({ name, focused }: { name: keyof typeof Feather.glyphMap; focused: boolean }) {
+function TabIcon({ outline, filled, focused }: {
+  outline: keyof typeof Ionicons.glyphMap; filled: keyof typeof Ionicons.glyphMap; focused: boolean;
+}) {
   return (
     <View style={s.iconWrap}>
       <View style={[s.ballDot, { opacity: focused ? 1 : 0 }]} />
-      <Feather name={name} size={22} color={focused ? color.ink : color.ink3} />
+      <Ionicons name={focused ? filled : outline} size={22} color={focused ? color.ink : color.ink3} />
     </View>
   );
 }
@@ -100,7 +109,7 @@ function MeTabIcon({ focused }: { focused: boolean }) {
           ring={focused ? 'court' : undefined}
         />
       ) : (
-        <Feather name="user" size={22} color={focused ? color.ink : color.ink3} />
+        <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={focused ? color.ink : color.ink3} />
       )}
     </View>
   );
@@ -142,7 +151,7 @@ function RootTabBar({ state, descriptors, navigation }: MaterialTopTabBarProps) 
             {route.name === 'me' ? (
               <MeTabIcon focused={focused} />
             ) : (
-              <TabIcon name={meta.icon} focused={focused} />
+              <TabIcon outline={meta.iconOutline} filled={meta.iconFilled} focused={focused} />
             )}
             {badge !== undefined ? (
               <View style={s.badge}>

@@ -47,10 +47,12 @@ function makeService(
   } as unknown as PrismaService;
 
   const communities = {
-    assertManager: jest.fn().mockResolvedValue(undefined),
+    assertPermission: jest.fn().mockResolvedValue(undefined),
+    assertCommunityViewable: jest.fn().mockResolvedValue(undefined),
   } as unknown as CommunitiesService;
   const activity = {
     create: jest.fn().mockResolvedValue({ id: 'EVT-1' }),
+    getCardDataForViewer: jest.fn().mockResolvedValue(null),
   } as unknown as ActivityService;
   const cardPoster = {
     enqueueIfEligible: jest.fn().mockResolvedValue(undefined),
@@ -67,7 +69,7 @@ function makeService(
 describe('EventsService.create', () => {
   it('rejects a non-manager', async () => {
     const { service, communities } = makeService();
-    (communities.assertManager as jest.Mock).mockRejectedValue(
+    (communities.assertPermission as jest.Mock).mockRejectedValue(
       new ForbiddenException(),
     );
 
@@ -150,6 +152,93 @@ describe('EventsService.rsvp — capacity + membership gating', () => {
       create: { eventId: EVENT_ID, userId: 'user-1', status: 'notGoing' },
       update: { status: 'notGoing' },
     });
+  });
+});
+
+// Rally UX/Product PRD §8 (Phase 3) — the dedicated Event page's own
+// backend method.
+describe('EventsService.getById', () => {
+  const FULL_EVENT = {
+    id: EVENT_ID,
+    title: 'Sunset Padel Night',
+    description: 'Bring a partner.',
+    sportId: 'padel',
+    startAt: new Date('2027-01-01T17:00:00Z'),
+    venueId: 'v1',
+    court: 'Court 2',
+    capacity: 8,
+    communityId: COMMUNITY_ID,
+    community: { name: 'Metro Club' },
+    activityId: 'EVT-1',
+  };
+
+  it('404s on a missing event', async () => {
+    const { service } = makeService({ event: null });
+    await expect(service.getById('missing', null)).rejects.toThrow('Event not found');
+  });
+
+  it('propagates a 403 from assertCommunityViewable for a private-community non-member', async () => {
+    const { service, communities } = makeService({ event: FULL_EVENT });
+    (communities.assertCommunityViewable as jest.Mock).mockRejectedValue(new ForbiddenException());
+
+    await expect(service.getById(EVENT_ID, 'user-outsider')).rejects.toThrow(ForbiddenException);
+    expect(communities.assertCommunityViewable).toHaveBeenCalledWith(COMMUNITY_ID, 'user-outsider');
+  });
+
+  it('returns the full detail shape, including real engagement counts via getCardDataForViewer', async () => {
+    const { service, prisma, activity } = makeService({
+      event: FULL_EVENT,
+      goingCount: 3,
+      existingRsvp: { status: 'going' },
+    });
+    (activity.getCardDataForViewer as jest.Mock).mockResolvedValue({
+      likesCount: 4,
+      commentsCount: 2,
+      likedByMe: true,
+    });
+
+    const result = await service.getById(EVENT_ID, 'user-1');
+
+    expect(activity.getCardDataForViewer).toHaveBeenCalledWith('EVT-1', 'user-1');
+    expect(result).toEqual({
+      id: EVENT_ID,
+      title: 'Sunset Padel Night',
+      description: 'Bring a partner.',
+      sportId: 'padel',
+      startAt: FULL_EVENT.startAt,
+      venueId: 'v1',
+      court: 'Court 2',
+      capacity: 8,
+      communityId: COMMUNITY_ID,
+      communityName: 'Metro Club',
+      activityId: 'EVT-1',
+      goingCount: 3,
+      myRsvp: 'going',
+      likesCount: 4,
+      commentsCount: 2,
+      likedByMe: true,
+    });
+    expect(prisma.eventRsvp.findUnique).toHaveBeenCalledWith({
+      where: { eventId_userId: { eventId: EVENT_ID, userId: 'user-1' } },
+      select: { status: true },
+    });
+  });
+
+  it('skips the RSVP lookup and defaults engagement to zero for an anonymous/no-activity viewer', async () => {
+    const { service, prisma, activity } = makeService({
+      event: { ...FULL_EVENT, activityId: null },
+      goingCount: 0,
+      existingRsvp: null,
+    });
+
+    const result = await service.getById(EVENT_ID, null);
+
+    expect(prisma.eventRsvp.findUnique).not.toHaveBeenCalled();
+    expect(activity.getCardDataForViewer).not.toHaveBeenCalled();
+    expect(result.myRsvp).toBeNull();
+    expect(result.likesCount).toBe(0);
+    expect(result.commentsCount).toBe(0);
+    expect(result.likedByMe).toBe(false);
   });
 });
 

@@ -130,9 +130,15 @@ export class FollowsService {
     });
   }
 
+  // Rally UX/Product PRD Phase 4 — `followeeUser`/`followeeCommunity`
+  // included so the new Following screen can render names/avatars without
+  // a second round trip; purely additive on the wire, existing consumers
+  // (the Follow-button check, TourProvider's migration-signal check) only
+  // ever read `followeeUserId`/`migratedFromRelationshipId`, unaffected.
   async listFollowing(followerId: string) {
     return this.prisma.follow.findMany({
       where: { followerId, status: 'active' },
+      include: { followeeUser: true, followeeCommunity: true },
     });
   }
 

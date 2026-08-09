@@ -8,12 +8,17 @@ import { CommentLikesService } from './comment-likes.service';
 import { CommentReportsController } from './comment-reports.controller';
 import { CommentReportsService } from './comment-reports.service';
 import { EngagementNotifierService } from './engagement-notifier.service';
+import { CommunitiesModule } from '../communities/communities.module';
 
-// No `imports` array needed — PrismaModule, ActivityModule, and
-// NotificationsModule are all @Global() (see their own module files), the
-// same precedent every other feature module touching Activity/
-// notifications already relies on.
+// PrismaModule, ActivityModule, and NotificationsModule are all @Global()
+// (see their own module files), the same precedent every other feature
+// module touching Activity/notifications already relies on. Phase 2
+// (Community Founder/Admin permissions) adds CommunitiesModule —
+// CommentsService.isCommunityAdmin now defers to
+// CommunitiesService.hasPermission instead of its own duplicated inline
+// query. No cycle: CommunitiesModule imports nothing from engagement/.
 @Module({
+  imports: [CommunitiesModule],
   controllers: [
     CommentsController,
     LikesController,

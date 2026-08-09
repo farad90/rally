@@ -127,6 +127,12 @@ describe('Activity Engine & Notifications (e2e)', () => {
 
   it('an Activity with a communityRef is eligible only if that community has a linked Telegram group', async () => {
     const manager = await signUpPlayer('ActMgrNoTg');
+    // Rally UX/Product PRD Phase 2 (Community Founder/Admin permissions) —
+    // an Organizer can only found ONE Community; this test originally
+    // reused the same `manager` for both, which now correctly 409s on the
+    // second create(). A second real signup is the fix, not a workaround —
+    // the two communities genuinely need two different founders now.
+    const manager2 = await signUpPlayer('ActMgrWithTg');
     const communityNoTg = await request(server())
       .post('/communities')
       .set('Authorization', `Bearer ${manager.token}`)
@@ -134,7 +140,7 @@ describe('Activity Engine & Notifications (e2e)', () => {
       .expect(201);
     const communityWithTg = await request(server())
       .post('/communities')
-      .set('Authorization', `Bearer ${manager.token}`)
+      .set('Authorization', `Bearer ${manager2.token}`)
       .send({
         name: 'Telegram Club',
         sports: ['tennis'],

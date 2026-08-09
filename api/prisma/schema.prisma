@@ -14,9 +14,15 @@ datasource db {
   provider = "postgresql"
 }
 
-/* ------------------------------------------------------------------ */
-/* Enums                                                               */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Enums
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 enum AuthMethodType {
   email
@@ -123,9 +129,28 @@ enum MembershipStatus {
   removed
 }
 
+// Rally UX/Product PRD §6 — Founder (exactly one per Community, ultimate
+// control) and Admin (granular, Founder-assigned permissions — see
+// CommunityPermission/Membership.adminPermissions below) are NOT global
+// User roles; they're relationships/permissions scoped to one Membership
+// row, same as `manager` (this enum's old sole elevated value) always was.
 enum MembershipRole {
   member
-  manager
+  admin
+  founder
+}
+
+// The PRD's exact 7-item granular permission list a Founder can grant to
+// an Admin. A Founder's own authority is implicit (never redundantly
+// stored as "all 7") — see CommunitiesService.hasPermission.
+enum CommunityPermission {
+  manage_members
+  manage_competitions
+  manage_events
+  manage_polls
+  manage_announcements
+  manage_news
+  moderate_content
 }
 
 enum JoinedVia {
@@ -241,13 +266,30 @@ enum NotificationChannel {
   telegram
 }
 
-/* ------------------------------------------------------------------ */
-/* Identity & auth — Telegram doc §4/§4.1, AUTH-DONE.md                */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Identity & auth — Telegram doc §4/§4.1, AUTH-DONE.md
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model User {
   id             String         @id @default(uuid())
+  // `name` is the PRD's "Display Name" — human-readable, not unique. Kept
+  // as `name` rather than renamed to avoid a mass rename across every
+  // consumer for a purely cosmetic label change (initials/tone/session
+  // mapper/search/etc. all key off this column already).
   name           String
+  // Rally UX/Product PRD §9 — separate, globally-unique public identifier.
+  // Always stored lowercase (case-insensitive uniqueness enforced by
+  // normalizing before every write — see usernameFor/generateUniqueUsername,
+  // api/src/common/user-derived.ts — never a citext extension), 3-30 chars,
+  // [a-z0-9_] only. Auto-generated at signup, editable via PATCH /me.
+  // Relationships/mentions always key off `id`, never this column.
+  username       String         @unique
   // Derived from name/identifier at write time (mirrors the frontend's
   // initialsFor/toneFor helpers, src/store/auth.ts) so API responses match
   // SessionUser field-for-field without every reader recomputing them.
@@ -294,37 +336,37 @@ model User {
   isPlatformAdmin Boolean @default(false) @map("is_platform_admin")
 
   // AUTH-DONE.md's SessionUser additive fields — field-for-field contract.
-  onboarded          Boolean         @default(false)
-  profileVisibility  Visibility      @default(public)
-  coachVisibility    Visibility      @default(private)
-  challengePolicy    ChallengePolicy @default(anyone)
+  onboarded         Boolean         @default(false)
+  profileVisibility Visibility      @default(public)
+  coachVisibility   Visibility      @default(private)
+  challengePolicy   ChallengePolicy @default(anyone)
   // Record<NotificationCategory, boolean> — challenges|messages|competitions|community.
-  notifications      Json            @default("{\"challenges\":true,\"messages\":true,\"competitions\":true,\"community\":true}")
+  notifications     Json            @default("{\"challenges\":true,\"messages\":true,\"competitions\":true,\"community\":true}")
   // Array<{ sport: SportId; level: number }> — onboarding.
-  sports             Json            @default("[]")
-  city               String          @default("")
-  bio                String          @default("")
+  sports            Json            @default("[]")
+  city              String          @default("")
+  bio               String          @default("")
 
-  authMethods    AuthMethod[]
-  sessions       Session[]
-  roles          Role[]
-  playerProfile  PlayerProfile?
-  coachProfile   CoachProfile?
+  authMethods   AuthMethod[]
+  sessions      Session[]
+  roles         Role[]
+  playerProfile PlayerProfile?
+  coachProfile  CoachProfile?
 
-  relationshipsAsA  Relationship[] @relation("RelationshipPartyA")
-  relationshipsAsB  Relationship[] @relation("RelationshipPartyB")
+  relationshipsAsA       Relationship[] @relation("RelationshipPartyA")
+  relationshipsAsB       Relationship[] @relation("RelationshipPartyB")
   relationshipsRequested Relationship[] @relation("RelationshipRequestedBy")
 
-  follows          Follow[] @relation("Follower")
-  followedByUsers  Follow[] @relation("FolloweeUser")
+  follows         Follow[] @relation("Follower")
+  followedByUsers Follow[] @relation("FolloweeUser")
 
-  memberships       Membership[]
+  memberships         Membership[]
   createdCompetitions Competition[] @relation("CompetitionCreatedBy")
 
   reportedResults  Result[] @relation("ResultReportedBy")
   confirmedResults Result[] @relation("ResultConfirmedBy")
 
-  notificationEvents NotificationEvent[]
+  notificationEvents  NotificationEvent[]
   conversationMembers ConversationMember[]
   sentMessages        Message[]
   tourProgress        UserTourProgress[]
@@ -332,14 +374,16 @@ model User {
   likes               Like[]
   commentLikes        CommentLike[]
   commentReports      CommentReport[]
-  reviewsGiven        Review[] @relation("ReviewsGiven")
-  reviewsReceived      Review[] @relation("ReviewsReceived")
+  reviewsGiven        Review[]             @relation("ReviewsGiven")
+  reviewsReceived     Review[]             @relation("ReviewsReceived")
+  playerTraitsGiven    PlayerTraitSubmission[] @relation("PlayerTraitsGiven")
+  playerTraitsReceived PlayerTraitSubmission[] @relation("PlayerTraitsReceived")
 
-  eventsCreated Event[]     @relation("EventCreatedBy")
-  eventRsvps    EventRsvp[] @relation("EventRsvps")
-  pollsCreated  Poll[]      @relation("PollCreatedBy")
-  pollVotes     PollVote[]  @relation("PollVotes")
-  venuesCreated Venue[]     @relation("VenueCreatedBy")
+  eventsCreated          Event[]          @relation("EventCreatedBy")
+  eventRsvps             EventRsvp[]      @relation("EventRsvps")
+  pollsCreated           Poll[]           @relation("PollCreatedBy")
+  pollVotes              PollVote[]       @relation("PollVotes")
+  venuesCreated          Venue[]          @relation("VenueCreatedBy")
   partnerRequestsCreated PartnerRequest[] @relation("PartnerRequestCreatedBy")
 
   // Roadmap V2 A12/1.2
@@ -370,11 +414,11 @@ model AuthMethod {
 // `refreshToken` is realized here as `refreshTokenHash` for that reason
 // (documented in BACKEND-PROGRESS.md).
 model Session {
-  id               String   @id @default(uuid())
+  id               String    @id @default(uuid())
   userId           String
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokenHash String
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
   expiresAt        DateTime
   revokedAt        DateTime?
 
@@ -418,9 +462,15 @@ model AccountDeletionFeedback {
   @@map("account_deletion_feedback")
 }
 
-/* ------------------------------------------------------------------ */
-/* Roles & profiles — v2 §1, Coach doc §1-§2                           */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Roles & profiles — v2 §1, Coach doc §1-§2
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Role {
   id        String   @id @default(uuid())
@@ -464,20 +514,20 @@ enum CoachVerificationStatus {
 // Coach doc §2 "reserved" fields exist as columns but no endpoint surfaces
 // them yet — render nothing in v1.
 model CoachProfile {
-  id                          String  @id @default(uuid())
-  userId                      String  @unique
-  user                        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sportsCoached               Json    @default("[]") // { sport: SportId; level: number }[]
-  experienceYears             Int     @default(0)
-  languages                   Json    @default("[]") // LanguageCode[]
-  venues                      Json    @default("[]") // string[] UGC venue names
-  certifications              Json    @default("[]") // string[] uploaded doc refs
-  certificationOnFile         Boolean @default(false)
+  id                         String  @id @default(uuid())
+  userId                     String  @unique
+  user                       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sportsCoached              Json    @default("[]") // { sport: SportId; level: number }[]
+  experienceYears            Int     @default(0)
+  languages                  Json    @default("[]") // LanguageCode[]
+  venues                     Json    @default("[]") // string[] UGC venue names
+  certifications             Json    @default("[]") // string[] uploaded doc refs
+  certificationOnFile        Boolean @default(false)
   // Reserved — Coach doc §2. Never rendered in v1.
-  ratingReserved              Float?
-  reviewCountReserved         Int?
-  availabilityReserved        Json?
-  studentCountPublicReserved  Boolean @default(false)
+  ratingReserved             Float?
+  reviewCountReserved        Int?
+  availabilityReserved       Json?
+  studentCountPublicReserved Boolean @default(false)
 
   // Roadmap V2 C1 (Admin Web Panel v1, Phase C).
   verificationStatus CoachVerificationStatus @default(unverified)
@@ -488,12 +538,18 @@ model CoachProfile {
   @@map("coach_profiles")
 }
 
-/* ------------------------------------------------------------------ */
-/* Sport config — v2 §7. Sport differences live in DATA, never code.   */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Sport config — v2 §7. Sport differences live in DATA, never code.
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model SportConfig {
-  id             String  @id // 'tennis' | 'padel' | 'pickleball'
+  id             String @id // 'tennis' | 'padel' | 'pickleball'
   name           String
   scoringSchemas Json
   entryShapes    Json
@@ -505,9 +561,15 @@ model SportConfig {
   @@map("sport_configs")
 }
 
-/* ------------------------------------------------------------------ */
-/* Social graph — v2.3 §1                                              */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Social graph — v2.3 §1
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Relationship {
   id            String             @id @default(uuid())
@@ -534,16 +596,16 @@ model Relationship {
 }
 
 model Follow {
-  id                  String       @id @default(uuid())
-  followerId          String
-  follower            User         @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
-  followeeType        FolloweeType
-  followeeUserId      String?
-  followeeUser        User?        @relation("FolloweeUser", fields: [followeeUserId], references: [id], onDelete: Cascade)
-  followeeCommunityId String?
-  followeeCommunity   Community?   @relation(fields: [followeeCommunityId], references: [id], onDelete: Cascade)
-  status              FollowStatus
-  createdAt           DateTime     @default(now())
+  id                         String       @id @default(uuid())
+  followerId                 String
+  follower                   User         @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followeeType               FolloweeType
+  followeeUserId             String?
+  followeeUser               User?        @relation("FolloweeUser", fields: [followeeUserId], references: [id], onDelete: Cascade)
+  followeeCommunityId        String?
+  followeeCommunity          Community?   @relation(fields: [followeeCommunityId], references: [id], onDelete: Cascade)
+  status                     FollowStatus
+  createdAt                  DateTime     @default(now())
   // Phase 5 (Follow-Only Social Graph) — set only on the two mirrored Follow
   // rows the removal migration backfills from a formerly-active
   // `Relationship{type:'connection'}` row, referencing that row's original
@@ -566,9 +628,15 @@ model Follow {
   @@map("follows")
 }
 
-/* ------------------------------------------------------------------ */
-/* Community & Membership — Telegram doc §2                            */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Community & Membership — Telegram doc §2
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Community {
   id                    String              @id @default(uuid())
@@ -587,67 +655,87 @@ model Community {
   telegramEnabled       Boolean             @default(true)
   createdAt             DateTime            @default(now())
 
-  memberships  Membership[]
-  competitions Competition[]
-  activities   Activity[]
-  followedBy   Follow[]
+  memberships   Membership[]
+  competitions  Competition[]
+  activities    Activity[]
+  followedBy    Follow[]
   conversations Conversation[]
-  events       Event[]
-  polls        Poll[]
-  venues       Venue[]
+  events        Event[]
+  polls         Poll[]
+  venues        Venue[]
 
   @@map("communities")
 }
 
 model Membership {
-  id          String            @id @default(uuid())
-  communityId String
-  community   Community         @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  userId      String
-  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status      MembershipStatus
-  role        MembershipRole    @default(member)
-  joinedVia   JoinedVia?
-  requestedAt DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id               String                @id @default(uuid())
+  communityId      String
+  community        Community             @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status           MembershipStatus
+  role             MembershipRole        @default(member)
+  // Only meaningful when role = 'admin' — a Founder's authority is
+  // implicit and never stored here. Empty by default: a brand-new Admin
+  // starts with zero granted permissions until the Founder assigns some
+  // (PRD §6: "Do not automatically give every Admin all Founder
+  // permissions"). See CommunitiesService.setAdminPermissions.
+  adminPermissions CommunityPermission[] @default([])
+  joinedVia        JoinedVia?
+  requestedAt      DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
 
   @@unique([communityId, userId])
   @@map("memberships")
 }
 
-/* ------------------------------------------------------------------ */
-/* Competition Engine — v2 §2.1, v2.3, v2.4                            */
-/* Five primitives: Entry · Stage · Fixture · ProgressionRule ·        */
-/* StandingPolicy(→StandingEntry). formatRulesConfig holds LadderRules  */
-/* or the relevant tournament/league/box/team rules as JSON — a new    */
-/* format costs a JSON shape, not a migration.                         */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Competition Engine — v2 §2.1, v2.3, v2.4
+ */
+/**
+ * Five primitives: Entry · Stage · Fixture · ProgressionRule ·
+ */
+/**
+ * StandingPolicy(→StandingEntry). formatRulesConfig holds LadderRules
+ */
+/**
+ * or the relevant tournament/league/box/team rules as JSON — a new
+ */
+/**
+ * format costs a JSON shape, not a migration.
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Competition {
-  id                           String      @id @default(uuid())
-  communityId                  String?
-  community                    Community?  @relation(fields: [communityId], references: [id], onDelete: SetNull)
-  sportId                      String
-  sport                        SportConfig @relation(fields: [sportId], references: [id])
-  name                         String // UGC
-  formatType                   FormatType
-  divisionConfig               Json        @default("{}")
-  registrationConfig           Json        @default("{}")
-  schedulingConfig             Json        @default("{}")
-  rankingConfig                Json        @default("{}")
-  venuesConfig                 Json        @default("{}")
-  officialsConfig              Json        @default("{}")
-  statisticsConfig             Json        @default("{}")
-  scoringFormatConfig          Json        @default("{}")
-  formatRulesConfig            Json        @default("{}")
-  telegramIntegrationOverride  Json?
-  createdByUserId              String
-  createdBy                    User        @relation("CompetitionCreatedBy", fields: [createdByUserId], references: [id])
-  createdAt                    DateTime    @default(now())
-  updatedAt                    DateTime    @updatedAt
+  id                          String      @id @default(uuid())
+  communityId                 String?
+  community                   Community?  @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  sportId                     String
+  sport                       SportConfig @relation(fields: [sportId], references: [id])
+  name                        String // UGC
+  formatType                  FormatType
+  divisionConfig              Json        @default("{}")
+  registrationConfig          Json        @default("{}")
+  schedulingConfig            Json        @default("{}")
+  rankingConfig               Json        @default("{}")
+  venuesConfig                Json        @default("{}")
+  officialsConfig             Json        @default("{}")
+  statisticsConfig            Json        @default("{}")
+  scoringFormatConfig         Json        @default("{}")
+  formatRulesConfig           Json        @default("{}")
+  telegramIntegrationOverride Json?
+  createdByUserId             String
+  createdBy                   User        @relation("CompetitionCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt                   DateTime    @default(now())
+  updatedAt                   DateTime    @updatedAt
 
-  stages       Stage[]
-  activities   Activity[]
+  stages        Stage[]
+  activities    Activity[]
   conversations Conversation[]
 
   @@index([communityId])
@@ -656,12 +744,12 @@ model Competition {
 }
 
 model Stage {
-  id             String    @id @default(uuid())
-  competitionId  String
-  competition    Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
-  type           StageType
-  config         Json      @default("{}")
-  order          Int
+  id            String      @id @default(uuid())
+  competitionId String
+  competition   Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  type          StageType
+  config        Json        @default("{}")
+  order         Int
 
   entries              Entry[]
   fixtures             Fixture[]
@@ -676,11 +764,11 @@ model Stage {
 }
 
 model Entry {
-  id            String    @id @default(uuid())
+  id            String      @id @default(uuid())
   stageId       String
-  stage         Stage     @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  stage         Stage       @relation(fields: [stageId], references: [id], onDelete: Cascade)
   type          EntryType
-  memberUserIds Json      // string[] — points at player User ids
+  memberUserIds Json // string[] — points at player User ids
   seed          Int?
   // Additive vs. the literal Stage 7 field list — mirrors
   // src/types/engine.ts's Entry.name/rating so API responses can satisfy
@@ -693,38 +781,38 @@ model Entry {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  fixturesAsA     Fixture[]       @relation("FixtureEntryA")
-  fixturesAsB     Fixture[]       @relation("FixtureEntryB")
-  standingEntry   StandingEntry?
-  challengesAsChallenger Challenge[] @relation("ChallengerEntry")
-  challengesAsChallenged Challenge[] @relation("ChallengedEntry")
-  ladderLeaves    LadderLeave[]
+  fixturesAsA            Fixture[]      @relation("FixtureEntryA")
+  fixturesAsB            Fixture[]      @relation("FixtureEntryB")
+  standingEntry          StandingEntry?
+  challengesAsChallenger Challenge[]    @relation("ChallengerEntry")
+  challengesAsChallenged Challenge[]    @relation("ChallengedEntry")
+  ladderLeaves           LadderLeave[]
 
   @@index([stageId])
   @@map("entries")
 }
 
 model Fixture {
-  id               String        @id @default(uuid())
-  stageId          String
-  stage            Stage         @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  parentFixtureId  String?
-  parentFixture    Fixture?      @relation("FixtureChildren", fields: [parentFixtureId], references: [id])
-  childFixtures    Fixture[]     @relation("FixtureChildren")
-  entryAId         String?
-  entryA           Entry?        @relation("FixtureEntryA", fields: [entryAId], references: [id])
-  entryBId         String?
-  entryB           Entry?        @relation("FixtureEntryB", fields: [entryBId], references: [id])
-  scheduledAt      DateTime?
-  venueId          String?
-  court            String?
-  round            Int?
-  status           FixtureStatus @default(pending)
-  result           Result?
-  challenge        Challenge?
-  messages         Message[]
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id              String        @id @default(uuid())
+  stageId         String
+  stage           Stage         @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  parentFixtureId String?
+  parentFixture   Fixture?      @relation("FixtureChildren", fields: [parentFixtureId], references: [id])
+  childFixtures   Fixture[]     @relation("FixtureChildren")
+  entryAId        String?
+  entryA          Entry?        @relation("FixtureEntryA", fields: [entryAId], references: [id])
+  entryBId        String?
+  entryB          Entry?        @relation("FixtureEntryB", fields: [entryBId], references: [id])
+  scheduledAt     DateTime?
+  venueId         String?
+  court           String?
+  round           Int?
+  status          FixtureStatus @default(pending)
+  result          Result?
+  challenge       Challenge?
+  messages        Message[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([stageId])
   @@index([entryAId])
@@ -758,12 +846,12 @@ model Result {
 }
 
 model ProgressionRule {
-  id            String   @id @default(uuid())
+  id            String  @id @default(uuid())
   fromStageId   String
-  fromStage     Stage    @relation("ProgressionFromStage", fields: [fromStageId], references: [id], onDelete: Cascade)
+  fromStage     Stage   @relation("ProgressionFromStage", fields: [fromStageId], references: [id], onDelete: Cascade)
   fromCondition Json // e.g. { type: 'top-n-exit', n: 8 } | { type: 'winner-advances' } | { type: 'loser-drops' }
   toStageId     String?
-  toStage       Stage?   @relation("ProgressionToStage", fields: [toStageId], references: [id])
+  toStage       Stage?  @relation("ProgressionToStage", fields: [toStageId], references: [id])
   toAction      String
 
   @@index([fromStageId])
@@ -800,19 +888,19 @@ enum ChallengeStatus {
 }
 
 model Challenge {
-  id                 String          @id @default(uuid())
-  stageId            String
-  stage              Stage           @relation(fields: [stageId], references: [id], onDelete: Cascade)
-  challengerEntryId  String
-  challengerEntry    Entry           @relation("ChallengerEntry", fields: [challengerEntryId], references: [id])
-  challengedEntryId  String
-  challengedEntry    Entry           @relation("ChallengedEntry", fields: [challengedEntryId], references: [id])
-  status             ChallengeStatus @default(pending)
-  createdAt          DateTime        @default(now())
-  respondBy          DateTime // createdAt + challengeResponseWindowHours
-  respondedAt        DateTime?
-  fixtureId          String?         @unique
-  fixture            Fixture?        @relation(fields: [fixtureId], references: [id])
+  id                String          @id @default(uuid())
+  stageId           String
+  stage             Stage           @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  challengerEntryId String
+  challengerEntry   Entry           @relation("ChallengerEntry", fields: [challengerEntryId], references: [id])
+  challengedEntryId String
+  challengedEntry   Entry           @relation("ChallengedEntry", fields: [challengedEntryId], references: [id])
+  status            ChallengeStatus @default(pending)
+  createdAt         DateTime        @default(now())
+  respondBy         DateTime // createdAt + challengeResponseWindowHours
+  respondedAt       DateTime?
+  fixtureId         String?         @unique
+  fixture           Fixture?        @relation(fields: [fixtureId], references: [id])
 
   @@index([stageId])
   @@index([challengerEntryId])
@@ -837,9 +925,15 @@ model LadderLeave {
   @@map("ladder_leaves")
 }
 
-/* ------------------------------------------------------------------ */
-/* Activity Engine — Telegram doc §1, §6                               */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Activity Engine — Telegram doc §1, §6
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Activity {
   id            String       @id // permanent, format EVT-XXXX
@@ -871,66 +965,153 @@ model Activity {
   @@map("activities")
 }
 
-/* ------------------------------------------------------------------ */
-/* Event / Poll — B9 (Roadmap V2). Community-authored feed content with  */
-/* real state beyond a one-time Activity.payload write (RSVP/vote counts */
-/* change over time, need per-user tracking) — Announcement/News have no */
-/* such state and live entirely in Activity.payload instead, no model    */
-/* needed for those two. Each links back to the Activity that announces  */
-/* it via a nullable, unique activityId (set right after creation).      */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Event / Poll — B9 (Roadmap V2). Community-authored feed content with
+ */
+/**
+ * real state beyond a one-time Activity.payload write (RSVP/vote counts
+ */
+/**
+ * change over time, need per-user tracking) — Announcement/News have no
+ */
+/**
+ * such state and live entirely in Activity.payload instead, no model
+ */
+/**
+ * needed for those two. Each links back to the Activity that announces
+ */
+/**
+ * it via a nullable, unique activityId (set right after creation).
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
-/* ------------------------------------------------------------------ */
-/* Venue — Roadmap V2 follow-up. Was previously only a free-text        */
-/* Fixture.venueId/court string the frontend resolved against a local   */
-/* hardcoded 3-item mock list (no real directory ever existed, per the  */
-/* VenuesService doc comment above). This is a real, crowdsourced court */
-/* directory now — any member can add one, same low-friction spirit as  */
-/* the app's other UGC creation flows. Fixture.venueId/court stay plain */
-/* strings (no schema/migration change there) — Venue.id is what a real */
-/* venueId now actually references, a soft reference by convention only */
-/* (matching Comment/Like's own polymorphic-target precedent), not a DB */
-/* FK, since a Fixture can also carry an ad-hoc venue name with no      */
-/* directory row behind it at all.                                     */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Venue — Roadmap V2 follow-up. Was previously only a free-text
+ */
+/**
+ * Fixture.venueId/court string the frontend resolved against a local
+ */
+/**
+ * hardcoded 3-item mock list (no real directory ever existed, per the
+ */
+/**
+ * VenuesService doc comment above). This is a real, crowdsourced court
+ */
+/**
+ * directory now — any member can add one, same low-friction spirit as
+ */
+/**
+ * the app's other UGC creation flows. Fixture.venueId/court stay plain
+ */
+/**
+ * strings (no schema/migration change there) — Venue.id is what a real
+ */
+/**
+ * venueId now actually references, a soft reference by convention only
+ */
+/**
+ * (matching Comment/Like's own polymorphic-target precedent), not a DB
+ */
+/**
+ * FK, since a Fixture can also carry an ad-hoc venue name with no
+ */
+/**
+ * directory row behind it at all.
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 model Venue {
-  id              String      @id @default(uuid())
+  id              String     @id @default(uuid())
   name            String // UGC — never localized
   city            String?
   courts          Json // string[] court names, e.g. ["Court 1", "Court 2"]
   communityId     String?
-  community       Community?  @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  community       Community? @relation(fields: [communityId], references: [id], onDelete: SetNull)
   createdByUserId String
-  createdBy       User        @relation("VenueCreatedBy", fields: [createdByUserId], references: [id])
-  createdAt       DateTime    @default(now())
+  createdBy       User       @relation("VenueCreatedBy", fields: [createdByUserId], references: [id])
+  createdAt       DateTime   @default(now())
 
   @@index([communityId])
   @@map("venues")
 }
 
-/* ------------------------------------------------------------------ */
-/* PartnerRequest — Roadmap V2 follow-up. Was fully client-side/mock     */
-/* since v2.2's own design (`src/store/chat.ts`'s own doc comment: "no   */
-/* PartnerRequest model or endpoint on the backend at all... always      */
-/* documented as fully client-side/mock") — `simulateApplicant` even had */
-/* that literal name. Now real: applicant/accepted user ids as JSON      */
-/* arrays, matching Entry.memberUserIds's own established "JSON array,   */
-/* resolved with .includes() in application code, not a join table"      */
-/* precedent in this exact schema. `format` stays a plain validated      */
-/* string ('singles'|'doubles'|'mixedDoubles', frontend's MatchFormat) —  */
-/* no backend enum needed for a low-cardinality field with no other      */
-/* consumer, same reason Fixture.venueId/court stay plain strings.       */
-/*                                                                        */
-/* Player Connection & Game Discovery v1 (docs/rally-player-connection-  */
-/* discovery-v1.md) §9 extends this model: `purpose`, an optional `city` */
-/* fallback alongside the already-optional `venueId` (§9.1 — "already    */
-/* have a court? Yes -> venue, No -> city-only", reusing the same city-  */
-/* string precedent Roadmap V2 B8's Explore proximity filter already      */
-/* established, no geocoding vendor), participant withdraw/remove         */
-/* (§9.2), and an `expired` status for the new auto-expiry sweep (§9.4,   */
-/* PartnerRequestsExpiryProcessor) — distinct from `cancelled` (an        */
-/* explicit creator action) so the two are never conflated in the UI.    */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * PartnerRequest — Roadmap V2 follow-up. Was fully client-side/mock
+ */
+/**
+ * since v2.2's own design (`src/store/chat.ts`'s own doc comment: "no
+ */
+/**
+ * PartnerRequest model or endpoint on the backend at all... always
+ */
+/**
+ * documented as fully client-side/mock") — `simulateApplicant` even had
+ */
+/**
+ * that literal name. Now real: applicant/accepted user ids as JSON
+ */
+/**
+ * arrays, matching Entry.memberUserIds's own established "JSON array,
+ */
+/**
+ * resolved with .includes() in application code, not a join table"
+ */
+/**
+ * precedent in this exact schema. `format` stays a plain validated
+ */
+/**
+ * string ('singles'|'doubles'|'mixedDoubles', frontend's MatchFormat) —
+ */
+/**
+ * no backend enum needed for a low-cardinality field with no other
+ */
+/**
+ * consumer, same reason Fixture.venueId/court stay plain strings.
+ */
+/**
+ */
+/**
+ * Player Connection & Game Discovery v1 (docs/rally-player-connection-
+ */
+/**
+ * discovery-v1.md) §9 extends this model: `purpose`, an optional `city`
+ */
+/**
+ * fallback alongside the already-optional `venueId` (§9.1 — "already
+ */
+/**
+ * have a court? Yes -> venue, No -> city-only", reusing the same city-
+ */
+/**
+ * string precedent Roadmap V2 B8's Explore proximity filter already
+ */
+/**
+ * established, no geocoding vendor), participant withdraw/remove
+ */
+/**
+ * (§9.2), and an `expired` status for the new auto-expiry sweep (§9.4,
+ */
+/**
+ * PartnerRequestsExpiryProcessor) — distinct from `cancelled` (an
+ */
+/**
+ * explicit creator action) so the two are never conflated in the UI.
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 enum PartnerRequestStatus {
   open
   filled
@@ -977,11 +1158,11 @@ model PartnerRequest {
 }
 
 model Event {
-  id              String      @id @default(uuid())
+  id              String    @id @default(uuid())
   communityId     String
-  community       Community   @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  community       Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   createdByUserId String
-  createdBy       User        @relation("EventCreatedBy", fields: [createdByUserId], references: [id])
+  createdBy       User      @relation("EventCreatedBy", fields: [createdByUserId], references: [id])
   title           String
   sportId         String?
   startAt         DateTime
@@ -989,9 +1170,9 @@ model Event {
   court           String?
   capacity        Int?
   description     String?
-  activityId      String?     @unique
-  activity        Activity?   @relation(fields: [activityId], references: [id], onDelete: SetNull)
-  createdAt       DateTime    @default(now())
+  activityId      String?   @unique
+  activity        Activity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
 
   rsvps EventRsvp[]
 
@@ -1014,17 +1195,17 @@ model EventRsvp {
 }
 
 model Poll {
-  id              String     @id @default(uuid())
+  id              String    @id @default(uuid())
   communityId     String
-  community       Community  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  community       Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   createdByUserId String
-  createdBy       User       @relation("PollCreatedBy", fields: [createdByUserId], references: [id])
+  createdBy       User      @relation("PollCreatedBy", fields: [createdByUserId], references: [id])
   question        String
   options         Json // string[]
   endsAt          DateTime?
-  activityId      String?    @unique
-  activity        Activity?  @relation(fields: [activityId], references: [id], onDelete: SetNull)
-  createdAt       DateTime   @default(now())
+  activityId      String?   @unique
+  activity        Activity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
 
   votes PollVote[]
 
@@ -1045,20 +1226,48 @@ model PollVote {
   @@map("poll_votes")
 }
 
-/* ------------------------------------------------------------------ */
-/* Comment/Like — Phase 4 (Settings & Feature Additions). Target is      */
-/* POLYMORPHIC ON PURPOSE: Activity is the only real "card" today (the   */
-/* Activity Engine above is the single source of truth for every feed    */
-/* card), but a later phase (Phase 6, not built here) adds an            */
-/* `ExternalMatch` model for real-world pro-tournament cards that also   */
-/* need likes/comments. `activityId`/`externalMatchId` are both nullable */
-/* — exactly one is set per row, enforced in application code (see       */
-/* CommentsService/LikesService), never a DB CHECK constraint, matching  */
-/* this file's existing polymorphic precedent (`Follow.followeeType` +   */
-/* two nullable FKs, see its comment above). Phase 6 adds the            */
-/* `ExternalMatch` model and starts populating `externalMatchId` — it    */
-/* never needs to touch this shape again.                                */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Comment/Like — Phase 4 (Settings & Feature Additions). Target is
+ */
+/**
+ * POLYMORPHIC ON PURPOSE: Activity is the only real "card" today (the
+ */
+/**
+ * Activity Engine above is the single source of truth for every feed
+ */
+/**
+ * card), but a later phase (Phase 6, not built here) adds an
+ */
+/**
+ * `ExternalMatch` model for real-world pro-tournament cards that also
+ */
+/**
+ * need likes/comments. `activityId`/`externalMatchId` are both nullable
+ */
+/**
+ * — exactly one is set per row, enforced in application code (see
+ */
+/**
+ * CommentsService/LikesService), never a DB CHECK constraint, matching
+ */
+/**
+ * this file's existing polymorphic precedent (`Follow.followeeType` +
+ */
+/**
+ * two nullable FKs, see its comment above). Phase 6 adds the
+ */
+/**
+ * `ExternalMatch` model and starts populating `externalMatchId` — it
+ */
+/**
+ * never needs to touch this shape again.
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Comment {
   id              String    @id @default(cuid())
@@ -1097,8 +1306,8 @@ model Comment {
   // Fixture.result's JSON scoreJson.
   mentionedUserIds String[] @default([]) @map("mentioned_user_ids")
 
-  commentLikes  CommentLike[]
-  reports       CommentReport[]
+  commentLikes CommentLike[]
+  reports      CommentReport[]
 
   @@index([activityId])
   @@index([externalMatchId])
@@ -1167,19 +1376,45 @@ model Like {
   @@map("likes")
 }
 
-/* ------------------------------------------------------------------ */
-/* Trust & Reviews — Player Connection & Game Discovery v1 §11. New       */
-/* subsystem, didn't exist before. `matchRef` is a single polymorphic     */
-/* id (a real Fixture's id for a Fixture-backed confirmed result, or an   */
-/* Activity's id for a confirmed Friendly Match matchResult) with an      */
-/* explicit `matchRefType` discriminator rather than Comment/Like's own   */
-/* two-nullable-column shape — chosen because here exactly one ref always */
-/* exists per row (never "neither yet"), so a discriminator is simpler    */
-/* and avoids that shape's own documented NULL<>NULL uniqueness caveat.   */
-/* Eligibility (only two users who share a CONFIRMED completed match may  */
-/* review each other) is enforced entirely in ReviewsService against real */
-/* Fixture/Activity participation — never client-trusted, per §11.        */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Trust & Reviews — Player Connection & Game Discovery v1 §11. New
+ */
+/**
+ * subsystem, didn't exist before. `matchRef` is a single polymorphic
+ */
+/**
+ * id (a real Fixture's id for a Fixture-backed confirmed result, or an
+ */
+/**
+ * Activity's id for a confirmed Friendly Match matchResult) with an
+ */
+/**
+ * explicit `matchRefType` discriminator rather than Comment/Like's own
+ */
+/**
+ * two-nullable-column shape — chosen because here exactly one ref always
+ */
+/**
+ * exists per row (never "neither yet"), so a discriminator is simpler
+ */
+/**
+ * and avoids that shape's own documented NULL<>NULL uniqueness caveat.
+ */
+/**
+ * Eligibility (only two users who share a CONFIRMED completed match may
+ */
+/**
+ * review each other) is enforced entirely in ReviewsService against real
+ */
+/**
+ * Fixture/Activity participation — never client-trusted, per §11.
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 enum ReviewMatchRefType {
   fixture
   activity
@@ -1215,29 +1450,89 @@ model Review {
   @@map("reviews")
 }
 
+// Rally UX/Product PRD Phase 4 — Player Traits, a genuinely separate
+// reputation system from Review (§11 above), ships ALONGSIDE it per an
+// explicit product decision, not a replacement. Reuses Review's own
+// eligibility semantics (assertPlayedEachOther, api/src/reviews/
+// match-eligibility.ts) and (reviewer/reviewed/matchRef)-uniqueness
+// precedent, but is a variable-length tag SELECTION, not a fixed 1-5
+// scale — mirrors Membership.adminPermissions's array-column pattern
+// (Phase 2), not fixed-per-trait boolean columns.
+enum PlayerTraitTag {
+  competitive
+  fair_play
+  respectful
+  positive
+  strategic
+  consistent
+  fun_to_play_with
+  good_partner
+  communicative
+  supportive
+  reliable
+  challenging
+}
+
+model PlayerTraitSubmission {
+  id            String             @id @default(cuid())
+  raterUserId   String             @map("rater_user_id")
+  rater         User               @relation("PlayerTraitsGiven", fields: [raterUserId], references: [id], onDelete: Cascade)
+  ratedUserId   String             @map("rated_user_id")
+  rated         User               @relation("PlayerTraitsReceived", fields: [ratedUserId], references: [id], onDelete: Cascade)
+  matchRef      String             @map("match_ref")
+  matchRefType  ReviewMatchRefType @map("match_ref_type")
+  traits        PlayerTraitTag[]
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  // One submission per (rater, rated, match) tuple — same anti-abuse rule
+  // as Review's own uniqueness constraint.
+  @@unique([raterUserId, ratedUserId, matchRef])
+  @@index([ratedUserId])
+  @@index([raterUserId])
+  @@map("player_trait_submissions")
+}
+
 model NotificationEvent {
-  id          String                @id @default(uuid())
+  id          String    @id @default(uuid())
   userId      String
-  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   templateKey String
-  params      Json                  @default("{}")
+  params      Json      @default("{}")
   channels    Json // NotificationChannel[]
-  createdAt   DateTime              @default(now())
+  createdAt   DateTime  @default(now())
   readAt      DateTime?
 
   @@index([userId])
   @@map("notification_events")
 }
 
-/* ------------------------------------------------------------------ */
-/* Onboarding Tour + Help Menu — Phase 3 (Settings & Feature Additions) */
-/* One row per (user, tourKey) = "this tour has been shown/dismissed   */
-/* at least once". `tourKey` is a plain string, not a Prisma enum, on  */
-/* purpose — future phases (5/6/7) add new tours by adding an entry to */
-/* src/components/tour/tours.config.ts on the frontend only, never a   */
-/* migration. Separate from `User.onboarded` (the account setup        */
-/* wizard's completion flag, unrelated concept — see CLAUDE.md).       */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Onboarding Tour + Help Menu — Phase 3 (Settings & Feature Additions)
+ */
+/**
+ * One row per (user, tourKey) = "this tour has been shown/dismissed
+ */
+/**
+ * at least once". `tourKey` is a plain string, not a Prisma enum, on
+ */
+/**
+ * purpose — future phases (5/6/7) add new tours by adding an entry to
+ */
+/**
+ * src/components/tour/tours.config.ts on the frontend only, never a
+ */
+/**
+ * migration. Separate from `User.onboarded` (the account setup
+ */
+/**
+ * wizard's completion flag, unrelated concept — see CLAUDE.md).
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model UserTourProgress {
   id          String   @id @default(cuid())
@@ -1252,22 +1547,28 @@ model UserTourProgress {
   @@map("user_tour_progress")
 }
 
-/* ------------------------------------------------------------------ */
-/* Chat — Stage 4 frontend contract (src/store/chat.ts)                */
-/* ------------------------------------------------------------------ */
+/**
+ * ------------------------------------------------------------------
+ */
+/**
+ * Chat — Stage 4 frontend contract (src/store/chat.ts)
+ */
+/**
+ * ------------------------------------------------------------------
+ */
 
 model Conversation {
-  id              String            @id @default(uuid())
-  type            ConversationType
+  id             String           @id @default(uuid())
+  type           ConversationType
   // contextRef: { type, id, name } — optional, e.g. partner_request.
-  contextRefType  String?
-  contextRefId    String?
-  contextRefName  String?
-  communityId     String?
-  community       Community?        @relation(fields: [communityId], references: [id], onDelete: SetNull)
-  competitionId   String?
-  competition     Competition?      @relation(fields: [competitionId], references: [id], onDelete: SetNull)
-  createdAt       DateTime          @default(now())
+  contextRefType String?
+  contextRefId   String?
+  contextRefName String?
+  communityId    String?
+  community      Community?       @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  competitionId  String?
+  competition    Competition?     @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+  createdAt      DateTime         @default(now())
 
   members  ConversationMember[]
   messages Message[]

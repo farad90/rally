@@ -30,7 +30,7 @@ export default function SettingsNotifications() {
 
   return (
     <Screen>
-      <StepHeader title={t('settings_section_notifications')} onBack={() => router.back()} />
+      <StepHeader title={t('settings_section_notifications')} onBack={() => router.back()} safeTop />
 
       <View style={s.headerRow}>
         <View style={{ flex: 1 }} />

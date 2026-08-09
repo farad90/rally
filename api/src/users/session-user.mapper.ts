@@ -10,6 +10,7 @@ export function toSessionUser(user: User & { authMethods: AuthMethod[] }) {
   return {
     id: user.id,
     name: user.name,
+    username: user.username,
     initials: user.initials,
     tone: user.tone,
     locale: user.locale,

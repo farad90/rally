@@ -30,7 +30,7 @@ export class EventsService {
   ) {}
 
   async create(communityId: string, userId: string, input: CreateEventInput) {
-    await this.communities.assertManager(communityId, userId);
+    await this.communities.assertPermission(communityId, userId, 'manage_events');
     const event = await this.prisma.event.create({
       data: {
         communityId,
@@ -55,6 +55,63 @@ export class EventsService {
     });
     await this.cardPoster.enqueueIfEligible(created.id);
     return event;
+  }
+
+  /**
+   * Rally UX/Product PRD §8 — a dedicated Event page. Visibility mirrors
+   * `CompetitionsService.list`'s own rule (an Event always has a
+   * `communityId`, never standalone) via the new, shared
+   * `CommunitiesService.assertCommunityViewable` — private-community
+   * non-member gets a 403, the whole page inaccessible, not a redacted
+   * view. Returns the same flat shape `list()` already establishes plus
+   * the RSVP summary a detail page actually needs (going count, the
+   * viewer's own status).
+   */
+  async getById(id: string, viewerUserId: string | null) {
+    const event = await this.prisma.event.findUnique({
+      where: { id },
+      include: { community: { select: { name: true } } },
+    });
+    if (!event) throw new NotFoundException('Event not found');
+    await this.communities.assertCommunityViewable(event.communityId, viewerUserId);
+
+    // Real like/comment counts for the page's own engagement surface —
+    // reuses ActivityService.getCardDataForViewer (Phase 3, built for the
+    // Match page) rather than re-deriving this here; every eventPosted
+    // Activity carries the same engagementCounts every other card type
+    // does. No activityId (a data quirk, not expected in practice — every
+    // real create() path sets one) just means zero engagement to show.
+    const [goingCount, myRsvp, engagement] = await Promise.all([
+      this.prisma.eventRsvp.count({ where: { eventId: id, status: 'going' } }),
+      viewerUserId
+        ? this.prisma.eventRsvp.findUnique({
+            where: { eventId_userId: { eventId: id, userId: viewerUserId } },
+            select: { status: true },
+          })
+        : Promise.resolve(null),
+      event.activityId
+        ? this.activity.getCardDataForViewer(event.activityId, viewerUserId)
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      id: event.id,
+      title: event.title,
+      description: event.description,
+      sportId: event.sportId,
+      startAt: event.startAt,
+      venueId: event.venueId,
+      court: event.court,
+      capacity: event.capacity,
+      communityId: event.communityId,
+      communityName: event.community.name,
+      activityId: event.activityId,
+      goingCount,
+      myRsvp: myRsvp?.status ?? null,
+      likesCount: engagement?.likesCount ?? 0,
+      commentsCount: engagement?.commentsCount ?? 0,
+      likedByMe: engagement?.likedByMe ?? false,
+    };
   }
 
   /**

@@ -11,16 +11,32 @@
  * Read/unread is now `NotificationEvent.readAt`, not the old 24h-old
  * heuristic; tapping a non-actionable row (or resolving a challenge one)
  * marks it read via `POST /me/notifications/:id/read`.
+ *
+ * UX Reset Phase 2 (§24) — tapping a row now also navigates to the
+ * relevant object, via `resolveNotificationTarget` below. Params are
+ * whatever the backend's own `notify()` call site happened to pass —
+ * confirmed by reading every real emission site in `api/src/` before
+ * building this, not guessed. Deliberately NOT wired for the
+ * `notif_{like,comment,comment_mention,comment_reply,comment_like}_new`
+ * family — their natural target is a specific Activity's comment thread,
+ * and this app has no per-activity permalink screen for a real user yet
+ * (only the bot's headless `card-render/[activityId]` kiosk route renders
+ * a single card) — building one is real, separate follow-up work, not a
+ * routing tweak. Those keep today's mark-read-only behavior.
+ * `notif_challenge_received` is unaffected — already fully actionable
+ * inline (Accept/Decline), its row intentionally has no `onPress` at all.
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Btn, Card, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { fmtRel } from '@/i18n';
 import { useCompetitionsStore } from '@/store/competitions';
 import { useNotificationsStore } from '@/store/notifications';
+import { resolveContact, useChatStore } from '@/store/chat';
 
 interface AlertItem {
   id: string;
@@ -29,6 +45,66 @@ interface AlertItem {
   read: boolean;
   name: string | null;
   challengeId: string | null;
+  params: Record<string, unknown>;
+}
+
+const CHAT_ROUTED_KEYS = new Set([
+  'notif_friendly_match_proposed',
+  'notif_friendly_match_accepted',
+  'notif_friendly_match_declined',
+  'notif_friendly_match_expired',
+]);
+
+const COMPETITION_ROUTED_KEYS = new Set([
+  'notif_registration_joined',
+  'notif_registration_requested',
+  'notif_registration_approved',
+  'notif_registration_declined',
+  'notif_waitlist_promoted',
+  'notif_fixture_scheduled',
+  'notif_match_result_confirmed',
+  'notif_fixture_needs_review',
+  'notif_result_awaiting_confirmation',
+  'notif_result_disputed',
+  'notif_challenge_accepted',
+]);
+
+/** Pure-ish route resolver (the one async branch — training-request — is
+ *  the same resolveContact -> openOrCreateDm chain app/coach/[id].tsx's
+ *  own "Contact" button already uses, no new primitive). Returns without
+ *  navigating for any templateKey/param shape it doesn't recognize —
+ *  never throws, a tap on an unroutable row is just a no-op past markRead. */
+async function goToNotificationTarget(
+  item: AlertItem,
+  router: ReturnType<typeof useRouter>,
+) {
+  const p = item.params;
+  if (CHAT_ROUTED_KEYS.has(item.templateKey)) {
+    const conversationId = p.conversationId as string | undefined;
+    if (conversationId) router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+    return;
+  }
+  if (COMPETITION_ROUTED_KEYS.has(item.templateKey)) {
+    const competitionId = p.competitionId as string | undefined;
+    if (competitionId) router.push({ pathname: '/competition/[id]', params: { id: competitionId } });
+    return;
+  }
+  if (item.templateKey === 'notif_membership_approved') {
+    const communityId = p.communityId as string | undefined;
+    if (communityId) router.push({ pathname: '/community/[id]', params: { id: communityId } });
+    return;
+  }
+  if (item.templateKey === 'notif_training_request') {
+    const fromUserId = p.fromUserId as string | undefined;
+    if (!fromUserId) return;
+    try {
+      const contact = await resolveContact(fromUserId);
+      const conversationId = await useChatStore.getState().openOrCreateDm(contact);
+      router.push({ pathname: '/chat/[id]', params: { id: conversationId } });
+    } catch {
+      // network/validation errors are already toasted by the api client
+    }
+  }
 }
 
 function relFromEpoch(ms: number): string {
@@ -110,6 +186,7 @@ function Section({ title, items, busyId, onAccept, onDecline, onPress }: {
 export function AlertsScreen() {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const myChallenges = useCompetitionsStore((s) => s.myChallenges);
   const fetchMyChallenges = useCompetitionsStore((s) => s.fetchMyChallenges);
   const respondToChallenge = useCompetitionsStore((s) => s.respondToChallenge);
@@ -142,6 +219,7 @@ export function AlertsScreen() {
         read: n.readAt !== null,
         name: challenge?.opponentName ?? null,
         challengeId: challenge ? challengeId : null,
+        params: n.params,
       };
     })
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -160,8 +238,8 @@ export function AlertsScreen() {
   };
 
   const view = async (item: AlertItem) => {
-    if (item.read) return;
-    await markRead(item.id).catch(() => {});
+    if (!item.read) await markRead(item.id).catch(() => {});
+    await goToNotificationTarget(item, router);
   };
 
   if (items.length === 0) {

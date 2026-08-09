@@ -30,6 +30,7 @@ import { AdminModule } from './admin/admin.module';
 import { PartnerRequestsModule } from './partner-requests/partner-requests.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { PlayerTraitsModule } from './player-traits/player-traits.module';
 
 @Module({
   imports: [
@@ -87,6 +88,7 @@ import { ReviewsModule } from './reviews/reviews.module';
     PartnerRequestsModule,
     FeatureFlagsModule,
     ReviewsModule,
+    PlayerTraitsModule,
     HealthModule,
   ],
   controllers: [AppController],

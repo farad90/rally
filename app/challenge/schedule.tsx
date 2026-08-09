@@ -16,7 +16,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Btn, Chip, SheetHandle, TextField, useFonts2 } from '@/components/ui';
+import { Btn, Chip, Skeleton, StepHeader, TextField, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { fmtDate } from '@/i18n';
 import { fetchVenueAvailability, findOpponent, slotDate, useChatStore } from '@/store/chat';
@@ -98,12 +98,28 @@ export default function ScheduleMatch() {
     }
   };
 
-  if (!conversation || !opponent) return null;
+  if (!conversation || !opponent) {
+    return (
+      <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
+        <StepHeader onBack={() => router.back()} safeTop />
+        <Skeleton width="30%" height={12} style={{ marginBottom: space.sm }} />
+        <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: space.lg }}>
+          <Skeleton width={70} height={32} radius={16} />
+          <Skeleton width={70} height={32} radius={16} />
+          <Skeleton width={70} height={32} radius={16} />
+        </View>
+        <Skeleton width="30%" height={12} style={{ marginBottom: space.sm }} />
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Skeleton width={70} height={32} radius={16} />
+          <Skeleton width={70} height={32} radius={16} />
+        </View>
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>{t('schedule_title', { name: opponent.name })}</Text>
+      <StepHeader title={t('schedule_title', { name: opponent.name })} onBack={() => router.back()} safeTop />
 
       <Text style={[s.label, { fontFamily: f.bodyMed }]}>{t('pick_day')}</Text>
       <View style={s.chipWrap}>
@@ -174,8 +190,7 @@ export default function ScheduleMatch() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 18, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   label: { fontSize: 12.5, color: color.ink2, marginTop: space.md, marginBottom: space.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   conflictText: { fontSize: 12.5, color: color.loss, marginTop: space.md },

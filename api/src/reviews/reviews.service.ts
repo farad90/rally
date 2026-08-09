@@ -1,13 +1,12 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { Prisma, Review } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { assertPlayedEachOther } from './match-eligibility';
 
 export interface ReviewDto {
   id: string;
@@ -59,73 +58,6 @@ export class ReviewsService {
     };
   }
 
-  /**
-   * A real, CONFIRMED Fixture-backed result — any competition format.
-   * Reviewer and reviewed must have played on OPPOSITE sides (this
-   * subsystem is about post-match opponent reputation, not rating your own
-   * doubles/team partner).
-   */
-  private async assertEligibleForFixture(
-    reviewerUserId: string,
-    reviewedUserId: string,
-    fixtureId: string,
-  ): Promise<void> {
-    const fixture = await this.prisma.fixture.findUnique({
-      where: { id: fixtureId },
-      include: { entryA: true, entryB: true, result: true },
-    });
-    if (!fixture) throw new NotFoundException('Match not found');
-    if (!fixture.result?.confirmedByUserId) {
-      throw new ForbiddenException('This match has no confirmed result yet');
-    }
-    const aIds = (fixture.entryA?.memberUserIds as string[] | undefined) ?? [];
-    const bIds = (fixture.entryB?.memberUserIds as string[] | undefined) ?? [];
-    const playedEachOther =
-      (aIds.includes(reviewerUserId) && bIds.includes(reviewedUserId)) ||
-      (bIds.includes(reviewerUserId) && aIds.includes(reviewedUserId));
-    if (!playedEachOther) {
-      throw new ForbiddenException(
-        'You did not play against this user in this match',
-      );
-    }
-  }
-
-  /**
-   * A confirmed Friendly Match matchResult Activity (§8.2) — identified by
-   * carrying winnerUserId/loserUserId directly (a Fixture-backed
-   * matchResult carries winnerEntryId/loserEntryId instead, see
-   * ActivityService.buildCardData's own branch for the same distinction).
-   */
-  private async assertEligibleForActivity(
-    reviewerUserId: string,
-    reviewedUserId: string,
-    activityId: string,
-  ): Promise<void> {
-    const activity = await this.prisma.activity.findUnique({
-      where: { id: activityId },
-    });
-    if (!activity || activity.deletedAt || activity.type !== 'matchResult') {
-      throw new NotFoundException('Match not found');
-    }
-    const payload = activity.payload as Record<string, unknown>;
-    const winnerUserId = payload.winnerUserId as string | undefined;
-    const loserUserId = payload.loserUserId as string | undefined;
-    if (!winnerUserId || !loserUserId) {
-      throw new ForbiddenException(
-        'This match is not a confirmed Friendly Match result',
-      );
-    }
-    const participants = new Set([winnerUserId, loserUserId]);
-    if (
-      !participants.has(reviewerUserId) ||
-      !participants.has(reviewedUserId)
-    ) {
-      throw new ForbiddenException(
-        'You did not play against this user in this match',
-      );
-    }
-  }
-
   async create(
     reviewerUserId: string,
     dto: CreateReviewDto,
@@ -134,19 +66,16 @@ export class ReviewsService {
       throw new BadRequestException('Cannot review yourself');
     }
 
-    if (dto.matchRefType === 'fixture') {
-      await this.assertEligibleForFixture(
-        reviewerUserId,
-        dto.reviewedUserId,
-        dto.matchRef,
-      );
-    } else {
-      await this.assertEligibleForActivity(
-        reviewerUserId,
-        dto.reviewedUserId,
-        dto.matchRef,
-      );
-    }
+    // Rally UX/Product PRD Phase 4 — extracted into match-eligibility.ts so
+    // PlayerTraitsService can reuse byte-identical eligibility semantics;
+    // zero behavior change here (see reviews.service.spec.ts).
+    await assertPlayedEachOther(
+      this.prisma,
+      reviewerUserId,
+      dto.reviewedUserId,
+      dto.matchRef,
+      dto.matchRefType,
+    );
 
     try {
       const created = await this.prisma.review.create({

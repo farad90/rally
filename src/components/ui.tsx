@@ -5,14 +5,14 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Animated, Dimensions, Easing, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
+  Alert, Animated, Dimensions, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, ScrollView,
 } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { useRouter, useSegments } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Feather, FontAwesome } from '@expo/vector-icons';
-import { color, fontsFor, radius, shadow, space, type } from '@/theme/tokens';
+import { color, fontsFor, motion, radius, shadow, space, type } from '@/theme/tokens';
 import { currentLocale, LOCALES, LocaleId, setLocale, useIsRTL } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useToastStore } from '@/store/toast';
@@ -40,7 +40,7 @@ export function initialsFromName(name: string): string {
 }
 
 /* ---------- Screen shell ---------- */
-export function Screen({ children, scroll = true, onScroll, scrollEventThrottle }: {
+export function Screen({ children, scroll = true, onScroll, scrollEventThrottle, topInset = false }: {
   children: React.ReactNode; scroll?: boolean;
   // Item 10 — passthrough so a screen needing to detect "scrolled to the
   // bottom" (e.g. the signup Terms screen's scroll-gate) can hook into
@@ -54,8 +54,18 @@ export function Screen({ children, scroll = true, onScroll, scrollEventThrottle 
   // that entirely.
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   scrollEventThrottle?: number;
+  // UX Reset Phase 1 — every screen needs to clear the status bar/notch
+  // itself now that secondary screens are plain full-screen cards (no more
+  // `presentation: 'modal'` sheet gap doing it for free, see
+  // navigationOptions.ts). Default false: most callers already sit below a
+  // `StepHeader safeTop` that reserves this space, and turning it on there
+  // too would double-pad. Only the handful of screens with NO header at all
+  // — the 4 root tabs (Home's own TopBar handles itself) and a couple of
+  // terminal no-back screens — pass `topInset`.
+  topInset?: boolean;
 }) {
-  const body = <View style={styles.screenPad}>{children}</View>;
+  const insets = useSafeAreaInsets();
+  const body = <View style={[styles.screenPad, topInset && { paddingTop: insets.top + space.sm }]}>{children}</View>;
   return scroll ? (
     <ScrollView
       style={styles.screen}
@@ -74,6 +84,73 @@ export function Screen({ children, scroll = true, onScroll, scrollEventThrottle 
 export function ScreenTitle({ children }: { children: string }) {
   const f = useFonts2();
   return <Text style={[styles.screenTitle, { fontFamily: f.display }]}>{children}</Text>;
+}
+
+/**
+ * Rally UX/Product PRD §8 — "if a Match/Competition is private or the
+ * user lacks permission: do not expose private data, show an appropriate
+ * private/inaccessible state, never bypass authorization through UI
+ * navigation." The first real screen-level state for exactly that case —
+ * `app/competition/[id].tsx` never needed one (it just silently renders
+ * `null` on a fetch failure); this fills that gap and is shared by the
+ * new Match/Event detail pages rather than each building its own.
+ */
+export function InaccessibleState({ title, body }: { title: string; body?: string }) {
+  const f = useFonts2();
+  return (
+    <View style={st9.wrap}>
+      <View style={st9.iconWrap}>
+        <Feather name="lock" size={22} color={color.ink3} />
+      </View>
+      <Text style={[st9.title, { fontFamily: f.bodyBold }]}>{title}</Text>
+      {body ? <Text style={[st9.body, { fontFamily: f.body }]}>{body}</Text> : null}
+    </View>
+  );
+}
+
+const st9 = StyleSheet.create({
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, paddingTop: space.xxl },
+  iconWrap: {
+    width: 56, height: 56, borderRadius: 28, backgroundColor: color.card,
+    borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center', marginBottom: space.md,
+  },
+  title: { fontSize: 15, color: color.ink, textAlign: 'center' },
+  body: { fontSize: 13, color: color.ink2, textAlign: 'center', marginTop: space.xs, lineHeight: 18 },
+});
+
+/**
+ * UX Reset Phase 3 (§14) — a shared placeholder block for the "screen just
+ * navigated to, main data still loading" moment, replacing what used to
+ * be a blank `return null`. A looping opacity pulse (`motion.duration.pulse`)
+ * rather than a shimmer-gradient sweep — simpler, no extra native surface,
+ * and this codebase's own standing precedent (C7, `ImageCropModal`,
+ * `useDragDownGesture`) is to avoid gesture-handler/reanimated for exactly
+ * this class of animation. Compose 2-4 of these per screen into a loose
+ * silhouette of the real content — approximating, not pixel-matching, per
+ * spec §14's own bar ("the user should still understand what is
+ * happening").
+ */
+export function Skeleton({ width, height, radius: r = radius.tag, style }: {
+  width: number | `${number}%`; height: number; radius?: number; style?: object;
+}) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 0.5, duration: motion.duration.pulse, easing: motion.easing.inCubic, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: motion.duration.pulse, easing: motion.easing.out, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
+  return (
+    <Animated.View
+      style={[{ width, height, borderRadius: r, backgroundColor: color.line, opacity }, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
 }
 
 /* ---------- Top bar: avatar · wordmark · messages (v2 IA) ---------- */
@@ -248,12 +325,28 @@ export function Avatar({ initials, tone = 'a1', size = 40, ring, photoUrl }: {
   );
 }
 
-export function Card({ children, railColor }: { children: React.ReactNode; railColor?: string }) {
-  return (
-    <View style={[st2.card, shadow.card, railColor ? { borderStartWidth: 3, borderStartColor: railColor } : null]}>
-      {children}
-    </View>
-  );
+/**
+ * `onPress` (Phase 3, dedicated Match/Event pages) — optional, additive:
+ * when given, the whole card body becomes tappable (e.g. "open this
+ * match's/event's own detail page"), while sub-elements keeping their own
+ * specific `Pressable`s (an avatar → profile, a "Rate this match" action,
+ * RSVP buttons) still intercept their own taps first — the same nested-
+ * Pressable precedent already established elsewhere (e.g. `LikerRow`'s
+ * follow button inside its own row-level Pressable). Every existing
+ * caller omits it and keeps rendering a plain `View`, unchanged.
+ */
+export function Card({ children, railColor, onPress }: {
+  children: React.ReactNode; railColor?: string; onPress?: () => void;
+}) {
+  const style = [st2.card, shadow.card, railColor ? { borderStartWidth: 3, borderStartColor: railColor } : null];
+  if (onPress) {
+    return (
+      <Pressable style={style} onPress={onPress} accessibilityRole="button">
+        {children}
+      </Pressable>
+    );
+  }
+  return <View style={style}>{children}</View>;
 }
 
 export function RoleChip({ kind }: { kind: 'player' | 'org' | 'club' | 'coach' }) {
@@ -320,12 +413,17 @@ export function Btn({ label, kind = 'court', onPress }: {
  * Phase 4 (Comment/Like rules) — `liked`/`onToggleLike` and
  * `onToggleComments`/`commentsExpanded` make this a controlled component
  * when the caller has a real backend-backed activityId to drive it (see
- * src/components/feed.tsx's ActivityEngagement, the only such caller
- * today). Every other existing call site (the five still-mock card types:
- * ScheduledCard/EventCard/PollCard/AnnouncementCard/NewsCard — none of
- * them backed by a real Activity yet, see this file's own header comment)
- * omits those props and keeps the original local-only cosmetic toggle
- * exactly as it behaved before this phase — no behavior change for them.
+ * src/components/feed-cards.tsx's `ActivityEngagement`). Roadmap V2 B9
+ * wired real engagement into every card type this component backs —
+ * `ScheduledCard`/`EventCard`/`PollCard`/`AnnouncementCard`/`NewsCard`
+ * are no longer mock; `ActivityEngagement` is used at 9 real card-type
+ * call sites in `feed-cards.tsx` plus the dedicated `app/match/[id].tsx`
+ * and `app/event/[id].tsx` detail pages (Rally UX/Product PRD Phase 6
+ * audit, confirmed via direct read, 2026-08-10). The one remaining
+ * uncontrolled call site is `ConversationCard` (`feed-cards.tsx`) — a
+ * deliberate, documented boundary: it's driven by mock `src/store/chat.ts`
+ * state, not a real `Activity` row, so it has no `activityId` to drive
+ * this component with and keeps the original local-only cosmetic toggle.
  * Roadmap V2 execution — Product Bible Conflict #2 resolution: the
  * Dislike control (thumbs-down) was removed entirely (2026-08-02).
  * Bible Ch.13 §6 mandates a single "Appreciate" reaction and Article 17
@@ -356,8 +454,8 @@ export function ActionBar({
       setLocalLiked(!localLiked);
     }
     Animated.sequence([
-      Animated.timing(likeScale, { toValue: 1.3, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.spring(likeScale, { toValue: 1, friction: 4, useNativeDriver: true }),
+      Animated.timing(likeScale, { toValue: 1.3, duration: motion.duration.fast, easing: motion.easing.out, useNativeDriver: true }),
+      Animated.spring(likeScale, { toValue: 1, ...motion.spring.snappy, useNativeDriver: true }),
     ]).start();
   };
 
@@ -525,7 +623,7 @@ function useDragDownGesture(onDismiss: () => void) {
       },
       onPanResponderRelease: () => {
         const dismissed = dragDistance.current > 70;
-        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, friction: 6 }).start();
+        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, ...motion.spring.gentle }).start();
         if (dismissed) onDismiss();
       },
     }),
@@ -533,33 +631,16 @@ function useDragDownGesture(onDismiss: () => void) {
   return { translateY, panHandlers: panResponder.panHandlers };
 }
 
-// Route groups/screens deliberately excluded from StepHeader's drag-down —
-// the pre-auth signup/login flow (and its shared identifier/otp/telegram-
-// connect screens, reused post-auth from Settings -> Account -> Link, see
-// app/_layout.tsx's own header comment) and onboarding. Accidentally
-// dragging out of either mid-flow would strand the router-guard effect in
-// app/_layout.tsx (which immediately re-routes back into the active
-// group anyway) rather than doing anything useful — these aren't
-// "secondary screens reached from a root tab" in the sense this feature
-// targets. Every other StepHeader screen (Settings, competition/match
-// detail, community/new, challenge/schedule, the create-* forms, ...) is
-// eligible.
-const DRAG_BACK_EXCLUDED_SEGMENTS = new Set(['(auth)', '(onboarding)', 'identifier', 'otp', 'telegram-connect']);
-
 /** Back-chevron + title chrome for pushed (non-modal) flow screens.
  *  Chevron direction flips for RTL — back always points toward the
  *  reading-start edge (i18n doc §4: "icons that flip: back/forward").
  *  `safeTop`: add the device safe-area inset — for full-screen push
- *  screens with no native header (auth/onboarding/shared top-level
- *  screens). Leave false inside an already-modal-presented sheet
- *  (e.g. Settings sub-screens), where the sheet chrome already clears it.
+ *  screens with no native header.
  *
- *  Also the drag-down-to-back affordance for every screen that has a real
- *  `onBack` and isn't in the excluded set above — dragging the header row
- *  itself down calls `onBack` (whatever that screen defines it as: usually
- *  `router.back()`, but a multi-step wizard's own "previous step" logic
- *  is respected automatically since this calls the same callback the
- *  chevron button already calls, never a hardcoded `router.back()`). */
+ *  UX Reset Phase 1 — no longer wires a drag-down-to-back gesture. Every
+ *  secondary screen is a plain horizontal card push now (see
+ *  navigationOptions.ts); the `<` chevron tap plus the native/edge
+ *  swipe-LEFT gesture are the only back affordances. */
 export function StepHeader({ title, onBack, right, safeTop }: {
   title?: string; onBack?: () => void; right?: React.ReactNode; safeTop?: boolean;
 }) {
@@ -567,17 +648,8 @@ export function StepHeader({ title, onBack, right, safeTop }: {
   const f = useFonts2();
   const insets = useSafeAreaInsets();
   const rtl = useIsRTL();
-  const segments = useSegments();
-  const dragEligible = !!onBack && !DRAG_BACK_EXCLUDED_SEGMENTS.has(segments[0] ?? '');
-  const { translateY, panHandlers } = useDragDownGesture(onBack ?? (() => {}));
   return (
-    <Animated.View
-      {...(dragEligible ? panHandlers : null)}
-      style={[
-        st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm },
-        dragEligible && { transform: [{ translateY }] },
-      ]}
-    >
+    <View style={[st6.stepHeader, safeTop && { paddingTop: insets.top + space.sm }]}>
       {onBack ? (
         <Pressable
           onPress={onBack}
@@ -591,30 +663,25 @@ export function StepHeader({ title, onBack, right, safeTop }: {
       ) : <View style={st6.stepBack} />}
       {title ? <Text numberOfLines={1} style={[st6.stepTitle, { fontFamily: f.bodyBold }]}>{title}</Text> : null}
       <View style={st6.stepRight}>{right}</View>
-    </Animated.View>
+    </View>
   );
 }
 
 /**
- * Player Connection & Game Discovery v1 §14.8 — pull-to-back for the
- * modal/sheet-presented screens that have no `StepHeader`/back affordance
- * at all (every screen using the bare `<View style={s.handle} />` drag-
- * grip pattern — confirmed by grep before building this, 14 screens).
- * Drop-in replacement for that `<View>`: same visual (a small rounded
- * grip bar), but draggable. The gesture is scoped to the grip bar itself,
- * never the surrounding scrollable content — the doc's own "trigger only
- * at scrollY === 0" requirement is trivially satisfied this way (the grip
- * sits above any scrollable body, so it can never compete with a
- * ScrollView/FlatList for the same touch), and it matches how a native
- * bottom-sheet's own peek handle actually works. `router.back()` is the
- * correct universal dismiss for every one of these screens — they're all
- * registered as `presentation: 'modal'` routes in app/_layout.tsx, so
- * this mirrors the same action a native swipe-down-to-dismiss would take.
+ * UX Reset Phase 1 — every real routed screen was converted off this onto
+ * `StepHeader` (a `<` back button + swipe-left-back, no drag-down; see
+ * navigationOptions.ts). `SheetHandle` now exists ONLY for true in-page
+ * overlays that aren't routes at all — a plain `Modal` layered on top of
+ * the current screen (e.g. the Instagram-style comments bottom sheet,
+ * src/components/comments-modal.tsx) — where dismissing a popover isn't
+ * "back" navigation, so a drag-to-dismiss grip is still the right,
+ * standard mobile pattern. The gesture is scoped to the grip bar itself,
+ * never the surrounding scrollable content, so it can never compete with
+ * a ScrollView/FlatList for the same touch.
  *
- * `onDismiss` — optional override for a non-route presentation (e.g. the
- * Instagram-style comments bottom sheet, a plain `Modal` with no route of
- * its own to go "back" from). Defaults to `router.back()`, unchanged for
- * every one of the 14 existing modal-route screens already using this.
+ * `onDismiss` — required in practice now (every real caller is a non-route
+ * overlay); falls back to `router.back()` only for a stray/legacy caller
+ * that doesn't pass one.
  */
 export function SheetHandle({ onDismiss }: { onDismiss?: () => void } = {}) {
   const router = useRouter();
@@ -761,7 +828,10 @@ export function UserSearchPicker({ role, onPick }: {
             accessibilityLabel={u.name}
           >
             <Avatar initials={u.initials} tone={u.tone} photoUrl={u.avatarUrl} size={36} />
-            <Text style={[st6.searchName, { fontFamily: f.bodyMed }]}>{u.name}</Text>
+            <View>
+              <Text style={[st6.searchName, { fontFamily: f.bodyMed }]}>{u.name}</Text>
+              <Text style={[st6.searchUsername, { fontFamily: f.body }]}>{`@${u.username}`}</Text>
+            </View>
           </Pressable>
         ))
       )}
@@ -812,7 +882,7 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
   // Telegram-style checkbox feel — one animated element, not two).
   const checkScale = useRef(new Animated.Value(checked ? 1 : 0)).current;
   useEffect(() => {
-    Animated.spring(checkScale, { toValue: checked ? 1 : 0, friction: 5, useNativeDriver: true }).start();
+    Animated.spring(checkScale, { toValue: checked ? 1 : 0, ...motion.spring.soft, useNativeDriver: true }).start();
   }, [checked, checkScale]);
   return (
     <Pressable
@@ -877,7 +947,7 @@ export function Toggle({ value, onChange, disabled, label }: {
   const rtl = useIsRTL();
   const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => {
-    Animated.timing(anim, { toValue: value ? 1 : 0, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.timing(anim, { toValue: value ? 1 : 0, duration: motion.duration.base, easing: motion.easing.out, useNativeDriver: true }).start();
   }, [value, anim]);
   const translateX = anim.interpolate({
     inputRange: [0, 1],
@@ -942,6 +1012,7 @@ const st6 = StyleSheet.create({
     backgroundColor: color.card, borderRadius: radius.card, padding: space.md, marginTop: space.sm,
   },
   searchName: { fontSize: 14, color: color.ink },
+  searchUsername: { fontSize: 12, color: color.ink3, marginTop: 1 },
 
   otpRow: { gap: space.sm, justifyContent: 'center' },
   otpBox: {
@@ -999,10 +1070,10 @@ export function ToastHost() {
     if (message) {
       setRendered({ message, kind });
       anim.setValue(0);
-      Animated.timing(anim, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      Animated.timing(anim, { toValue: 1, duration: motion.duration.slowIn, easing: motion.easing.outCubic, useNativeDriver: true }).start();
       return;
     }
-    Animated.timing(anim, { toValue: 0, duration: 160, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(anim, { toValue: 0, duration: motion.duration.slowOut, easing: motion.easing.inCubic, useNativeDriver: true }).start();
     // Animated's own completion callback is the normal unmount path, but
     // it's not guaranteed to fire — e.g. a second toast interrupting this
     // exit animation before it finishes calls back with `finished: false`

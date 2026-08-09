@@ -34,7 +34,7 @@ export default function SettingsLanguage() {
 
   return (
     <Screen>
-      <StepHeader title={t('settings_section_language')} onBack={() => router.back()} />
+      <StepHeader title={t('settings_section_language')} onBack={() => router.back()} safeTop />
 
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('language')}</Text>
       <View style={s.langWrap}>

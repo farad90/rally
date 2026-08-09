@@ -8,7 +8,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { ConversationRow } from '@/components/chat';
-import { SheetHandle, useFonts2 } from '@/components/ui';
+import { StepHeader, useFonts2 } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 import { findPerson, latestMessage, useChatStore } from '@/store/chat';
 
@@ -32,8 +32,7 @@ export default function Messages() {
 
   return (
     <View style={s.sheet}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>{t('messages_title')}</Text>
+      <StepHeader title={t('messages_title')} onBack={() => router.back()} safeTop />
       {sorted.length === 0 ? (
         <Text style={[s.empty, { fontFamily: f.body }]}>{t('messages_empty')}</Text>
       ) : (
@@ -74,7 +73,6 @@ export default function Messages() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 19, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   empty: { fontSize: 13.5, color: color.ink2, textAlign: 'center', marginTop: space.xl },
 });

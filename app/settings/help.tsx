@@ -40,7 +40,7 @@ export default function SettingsHelp() {
 
   return (
     <Screen>
-      <StepHeader title={t('settings_section_help')} onBack={() => router.back()} />
+      <StepHeader title={t('settings_section_help')} onBack={() => router.back()} safeTop />
       <Card>
         <ListRow label={t('help_faq')} icon="help-circle" onPress={() => Alert.alert(t('help_faq'), t('coming_soon'))} />
         <ListRow label={t('help_contact')} icon="mail" onPress={() => Alert.alert(t('help_contact'), t('coming_soon'))} />

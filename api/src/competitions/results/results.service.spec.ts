@@ -167,13 +167,13 @@ describe('ResultsService.scheduleFixture (v2.4 §1 organizer-scheduled fixtures)
       'user-a',
       'competitions',
       'notif_fixture_scheduled',
-      { fixtureId: FIXTURE_ID },
+      { fixtureId: FIXTURE_ID, competitionId: 'comp-1' },
     );
     expect(notifications.notify).toHaveBeenCalledWith(
       'user-b',
       'competitions',
       'notif_fixture_scheduled',
-      { fixtureId: FIXTURE_ID },
+      { fixtureId: FIXTURE_ID, competitionId: 'comp-1' },
     );
     expect(deadlines.scheduleResultReportingDeadline).toHaveBeenCalledWith(
       FIXTURE_ID,

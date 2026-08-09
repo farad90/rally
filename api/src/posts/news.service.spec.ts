@@ -6,7 +6,7 @@ import { NewsService } from './news.service';
 
 function makeService() {
   const communities = {
-    assertAnyManager: jest.fn().mockResolvedValue(undefined),
+    assertAnyPermission: jest.fn().mockResolvedValue(undefined),
   } as unknown as CommunitiesService;
   const activity = {
     create: jest.fn().mockResolvedValue({ id: 'EVT-1' }),
@@ -26,7 +26,7 @@ function makeService() {
 describe('NewsService.create', () => {
   it('rejects a caller who is not an active manager of ANY community', async () => {
     const { service, communities } = makeService();
-    (communities.assertAnyManager as jest.Mock).mockRejectedValue(
+    (communities.assertAnyPermission as jest.Mock).mockRejectedValue(
       new ForbiddenException(),
     );
 

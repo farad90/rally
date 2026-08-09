@@ -22,7 +22,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Screen, StepHeader, useFonts2 } from '@/components/ui';
+import { Screen, Skeleton, StepHeader, useFonts2 } from '@/components/ui';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LadderView } from '@/components/ladder';
 import {
@@ -1038,6 +1038,11 @@ export default function CompetitionDetail() {
     return (
       <Screen>
         <StepHeader onBack={() => router.back()} safeTop />
+        <Skeleton width="70%" height={19} style={{ marginBottom: space.sm }} />
+        <Skeleton width="40%" height={13} style={{ marginBottom: space.lg }} />
+        <Skeleton width="100%" height={120} style={{ marginBottom: space.md }} />
+        <Skeleton width="100%" height={60} style={{ marginBottom: space.sm }} />
+        <Skeleton width="100%" height={60} />
       </Screen>
     );
   }

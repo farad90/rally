@@ -182,7 +182,7 @@ export class DeadlinesProcessor extends WorkerHost {
         organizerUserId,
         'competitions',
         'notif_fixture_needs_review',
-        { fixtureId },
+        { fixtureId, competitionId: fixture.stage.competitionId },
       );
       return;
     }
@@ -195,7 +195,7 @@ export class DeadlinesProcessor extends WorkerHost {
         organizerUserId,
         'competitions',
         'notif_fixture_needs_review',
-        { fixtureId },
+        { fixtureId, competitionId: fixture.stage.competitionId },
       );
       return;
     }
@@ -246,7 +246,7 @@ export class DeadlinesProcessor extends WorkerHost {
         memberUserId,
         'competitions',
         'notif_match_result_confirmed',
-        { fixtureId, winnerEntryId },
+        { fixtureId, winnerEntryId, competitionId: fixture.stage.competitionId },
       );
     }
   }

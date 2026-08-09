@@ -13,6 +13,8 @@ import { ResultsService } from './results/results.service';
 import { CharterService } from './charter/charter.service';
 import { RegistrationModule } from './registration/registration.module';
 import { SocialModule } from '../social/social.module';
+import { CommunitiesModule } from '../communities/communities.module';
+import { MatchesController } from './matches.controller';
 
 @Module({
   imports: [
@@ -25,11 +27,18 @@ import { SocialModule } from '../social/social.module';
     // needs ProfileVisibilityService.canViewParticipantResult. No cycle:
     // SocialModule imports nothing from competitions/.
     SocialModule,
+    // Phase 2 (Community Founder/Admin permissions) — CompetitionsService
+    // needs CommunitiesService.assertPermission('manage_competitions') for
+    // the real authorization check `create()` was previously missing
+    // entirely. No cycle: CommunitiesModule imports nothing from
+    // competitions/, same shape as the SocialModule import above.
+    CommunitiesModule,
   ],
   controllers: [
     CompetitionsController,
     ResultsController,
     FixtureSchedulingController,
+    MatchesController,
   ],
   providers: [CompetitionsService, ResultsService, CharterService],
   exports: [ResultsService],

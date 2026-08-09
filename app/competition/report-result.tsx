@@ -12,7 +12,7 @@ import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SheetHandle, useFonts2 } from '@/components/ui';
+import { Skeleton, StepHeader, useFonts2 } from '@/components/ui';
 import { ScoreEntryForm, scoringHintFor } from '@/components/score-entry';
 import { color, space } from '@/theme/tokens';
 import { useAuthStore } from '@/store/auth';
@@ -52,7 +52,17 @@ export default function ReportResult() {
     };
   }, [competition, fixtureId, viewerUserId, isOrganizerOverride, t]);
 
-  if (!context) return null;
+  if (!context) {
+    return (
+      <View style={s.sheet}>
+        <StepHeader onBack={() => router.back()} safeTop />
+        <Skeleton width="70%" height={17} style={{ marginBottom: space.lg }} />
+        <Skeleton width="100%" height={48} style={{ marginBottom: space.sm }} />
+        <Skeleton width="100%" height={48} style={{ marginBottom: space.sm }} />
+        <Skeleton width="100%" height={44} />
+      </View>
+    );
+  }
 
   const onSubmit = async (sets: { you: number; opp: number }[]) => {
     try {
@@ -69,12 +79,13 @@ export default function ReportResult() {
 
   return (
     <View style={s.sheet}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>
-        {isOrganizerOverride
+      <StepHeader
+        title={isOrganizerOverride
           ? t('override_result_title', { a: context.youLabel, b: context.oppLabel })
           : t('report_score_title', { name: context.oppLabel })}
-      </Text>
+        onBack={() => router.back()}
+        safeTop
+      />
       <ScoreEntryForm
         youLabel={context.youLabel}
         oppLabel={context.oppLabel}
@@ -88,6 +99,5 @@ export default function ReportResult() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 17, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
 });

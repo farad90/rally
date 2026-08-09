@@ -16,6 +16,9 @@ export interface CreateActivityInput {
 
 export interface ActivityCardParticipant {
   name: string; // UGC — never localized
+  // Only set when this participant resolves to a single real User — mirrors
+  // `userId?` below (undefined for a pair/team Entry, no one username).
+  username?: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -257,12 +260,13 @@ export class ActivityService {
       memberUserIds.length === 1
         ? await this.prisma.user.findUnique({
             where: { id: memberUserIds[0] },
-            select: { name: true, initials: true, tone: true, avatarUrl: true },
+            select: { name: true, username: true, initials: true, tone: true, avatarUrl: true },
           })
         : null;
     const name = entry.name ?? user?.name ?? 'Unknown';
     return {
       name,
+      username: user?.username,
       initials: user?.initials ?? name.slice(0, 2).toUpperCase(),
       tone: user?.tone ?? 'a1',
       avatarUrl: user?.avatarUrl ?? null,
@@ -285,13 +289,14 @@ export class ActivityService {
   ): Promise<ActivityCardParticipant> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true, initials: true, tone: true, avatarUrl: true },
+      select: { name: true, username: true, initials: true, tone: true, avatarUrl: true },
     });
     if (!user) {
       throw new NotFoundException(`User ${userId} no longer exists`);
     }
     return {
       name: user.name,
+      username: user.username,
       initials: user.initials,
       tone: user.tone,
       avatarUrl: user.avatarUrl,
@@ -327,6 +332,29 @@ export class ActivityService {
     // Unauthenticated route (see this method's own doc comment below) — no
     // viewer, so likedByMe is always false here.
     return this.buildCardData(activity);
+  }
+
+  /**
+   * Phase 3 (dedicated Match page) — the authenticated counterpart to
+   * `getCardData` above: same render-ready shape, but with a real
+   * `likedByMe` for the calling viewer (`getCardData` is deliberately
+   * unauthenticated for the headless card-render pipeline and always
+   * reports `likedByMe: false`). Callers needing privacy enforcement on
+   * top of this (e.g. `CompetitionsService.getMatchDetail`) do that
+   * separately — this method only resolves the card data itself.
+   */
+  async getCardDataForViewer(
+    activityId: string,
+    viewerUserId: string | null,
+  ): Promise<ActivityCardData> {
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      include: { competition: true, community: true },
+    });
+    if (!activity || activity.deletedAt) {
+      throw new NotFoundException('Activity not found');
+    }
+    return this.buildCardData(activity, viewerUserId ?? undefined);
   }
 
   /**

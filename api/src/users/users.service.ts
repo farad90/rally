@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -39,6 +40,7 @@ export class UsersService {
       data.name = dto.name;
       data.initials = initialsFor(dto.name);
     }
+    if (dto.username !== undefined) data.username = dto.username;
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.avatarSource !== undefined) data.avatarSource = dto.avatarSource;
     if (dto.coverPhotoUrl !== undefined) data.coverPhotoUrl = dto.coverPhotoUrl;
@@ -66,12 +68,29 @@ export class UsersService {
         ...dto.notifications,
       };
     }
+    if (dto.bio !== undefined) data.bio = dto.bio;
+    if (dto.city !== undefined) data.city = dto.city;
+    if (dto.sports !== undefined)
+      data.sports = dto.sports as unknown as Prisma.InputJsonValue;
 
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data,
-      include: { authMethods: true },
-    });
+    let updated;
+    try {
+      updated = await this.prisma.user.update({
+        where: { id: userId },
+        data,
+        include: { authMethods: true },
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          `Username '${dto.username}' is already taken`,
+        );
+      }
+      throw err;
+    }
     return toSessionUser(updated);
   }
 
@@ -150,13 +169,23 @@ export class UsersService {
     const rows = await this.prisma.user.findMany({
       where: {
         ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
-        ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
+        // PRD §10 — mention/opponent search matches by Display Name OR
+        // @username, same as the Mention Picker's own requirement.
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' as const } },
+                { username: { contains: q, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
         ...(role ? { roles: { some: { type: role } } } : {}),
         ...(city ? { city } : {}),
       },
       select: {
         id: true,
         name: true,
+        username: true,
         initials: true,
         tone: true,
         avatarUrl: true,

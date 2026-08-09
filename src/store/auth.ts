@@ -82,6 +82,21 @@ interface AuthState {
   }) => Promise<void>;
 
   updateName: (name: string) => Promise<void>;
+  /** Rally UX/Product PRD §9 — unlike updateName/setSocialLinks (routed
+   *  through patchMe, which silently swallows failures), this surfaces a
+   *  duplicate-username 409 to the caller so Settings can show an inline
+   *  error instead of just reverting. Genuine network/validation errors
+   *  still propagate as a thrown ApiError, same as unlinkAuthMethod. */
+  setUsername: (username: string) => Promise<'ok' | 'taken'>;
+  /** Rally UX/Product PRD Phase 4 — Edit Profile's bundled Save action.
+   *  Unlike patchMe's other consumers (instant-toggle Settings rows that
+   *  silently swallow a failed round trip), this is a real form submit —
+   *  errors propagate as a thrown ApiError so the screen can show a real
+   *  failure state, same as setUsername/unlinkAuthMethod. */
+  updateProfileFields: (fields: {
+    name?: string; bio?: string; city?: string;
+    sports?: Array<{ sport: SportId; level: number }>;
+  }) => Promise<void>;
   updateAvatar: (source: SessionUser['avatarSource'], url: string | null) => Promise<void>;
   /** Real upload (Phase 1) — replaces the old mock avatarSource toggle for
    *  the "pick a photo" path; `updateAvatar` above still covers reverting
@@ -284,6 +299,22 @@ export const useAuthStore = create<AuthState>()(
         await apiFetch<{ ok: boolean }>(`/auth/methods/${type}`, { method: 'DELETE' });
         set({ user: { ...user, authMethods: user.authMethods.filter((m) => m.type !== type) } });
         return true;
+      },
+
+      setUsername: async (username) => {
+        try {
+          const updated = await apiFetch<SessionUserDto>('/me', { method: 'PATCH', body: { username } });
+          set({ user: updated });
+          return 'ok';
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) return 'taken';
+          throw err;
+        }
+      },
+
+      updateProfileFields: async (fields) => {
+        const updated = await apiFetch<SessionUserDto>('/me', { method: 'PATCH', body: fields });
+        set({ user: updated });
       },
 
       completeOnboarding: async (data) => {

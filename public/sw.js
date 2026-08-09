@@ -10,7 +10,22 @@
 // Everything cross-origin (the real API, object storage, etc.) is never
 // touched here — those are always live, dynamic data and must never be
 // served stale from a cache.
-const CACHE_NAME = 'rally-shell-v1';
+//
+// A real bug found live (2026-08-07): CACHE_NAME never changed across
+// deploys, so the `activate` handler's own stale-cache eviction (which
+// only deletes caches whose key != CACHE_NAME) never actually fired.
+// That's harmless for content-hashed URLs (_expo/static/*, a new build
+// gets a new filename = a fresh cache entry regardless), but genuinely
+// stale for STABLE, non-hashed URLs this same cache-first rule also
+// covers — manifest.json, /icons/*, /favicon.png, /apple-touch-icon.png.
+// Once one of those was ever cached, a later deploy that changes it
+// (e.g. this file's own bugfix, which shipped alongside a broken
+// dist-web/.gitignore that 404'd every font/icon for one deploy window)
+// would never be picked up without a manual cache clear. Bump this
+// string on any deploy meant to invalidate previously-cached static
+// assets — it doesn't need to track every deploy, just ones where a
+// stale copy of something in rule 1 would actually matter.
+const CACHE_NAME = 'rally-shell-v2';
 const SHELL_URL = '/';
 
 self.addEventListener('install', (event) => {

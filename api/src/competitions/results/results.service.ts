@@ -146,7 +146,7 @@ export class ResultsService {
         memberUserId,
         'competitions',
         'notif_fixture_scheduled',
-        { fixtureId },
+        { fixtureId, competitionId: fixture.stage.competitionId },
       );
     }
 
@@ -217,7 +217,7 @@ export class ResultsService {
         memberUserId,
         'competitions',
         'notif_result_awaiting_confirmation',
-        { fixtureId },
+        { fixtureId, competitionId: fixture.stage.competitionId },
       );
     }
 
@@ -303,7 +303,7 @@ export class ResultsService {
         memberUserId,
         'competitions',
         'notif_match_result_confirmed',
-        { fixtureId, winnerEntryId },
+        { fixtureId, winnerEntryId, competitionId: stage.competitionId },
       );
     }
 
@@ -342,7 +342,7 @@ export class ResultsService {
       fixture.stage.competition.createdByUserId,
       'competitions',
       'notif_result_disputed',
-      { fixtureId },
+      { fixtureId, competitionId: fixture.stage.competitionId },
     );
     return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
   }

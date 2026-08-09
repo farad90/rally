@@ -20,7 +20,7 @@ export default function DeleteAccountWarning() {
 
   return (
     <Screen>
-      <StepHeader title={t('delete_account_title')} onBack={() => router.back()} />
+      <StepHeader title={t('delete_account_title')} onBack={() => router.back()} safeTop />
 
       <View style={s.iconWrap}>
         <Feather name="alert-triangle" size={28} color={color.loss} />

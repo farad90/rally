@@ -30,6 +30,7 @@ export interface WireAuthMethod {
 export interface SessionUserDto {
   id: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   locale: string;
@@ -378,7 +379,22 @@ export interface MyChallengeSummary {
 export type CommunityVisibility = 'public' | 'private';
 export type JoinPolicy = 'open' | 'request_approval' | 'invite_only';
 export type MembershipStatus = 'requested' | 'active' | 'left' | 'removed';
-export type MembershipRole = 'member' | 'manager';
+// Rally UX/Product PRD §6 (Phase 2) — Founder (exactly one per Community,
+// ultimate control) and Admin (granular, Founder-assigned permissions)
+// replace the old flat 'manager'. Neither is a global User role — both
+// are scoped to one Membership row.
+export type MembershipRole = 'member' | 'admin' | 'founder';
+// The PRD's exact 7-item granular permission list a Founder can grant an
+// Admin. A Founder's own authority is implicit — never represented as a
+// stored "all 7" on their own Membership row.
+export type CommunityPermission =
+  | 'manage_members'
+  | 'manage_competitions'
+  | 'manage_events'
+  | 'manage_polls'
+  | 'manage_announcements'
+  | 'manage_news'
+  | 'moderate_content';
 
 export interface Community {
   id: string;
@@ -391,16 +407,27 @@ export interface Community {
   createdAt: string;
 }
 
+// GET /me/communities-managed's own extended shape — what the caller can
+// actually do in each community they Found/Admin, not just that they
+// manage *something* (closes the + menu's old blanket-gate coarseness).
+export interface ManagedCommunity extends Community {
+  myRole: 'founder' | 'admin';
+  myPermissions: CommunityPermission[];
+}
+
 export interface Membership {
   id: string;
   communityId: string;
   userId: string;
   status: MembershipStatus;
   role: MembershipRole;
+  // Only meaningful when role = 'admin' — a Founder's authority is
+  // implicit and never stored here.
+  adminPermissions: CommunityPermission[];
   joinedVia: 'request' | 'telegram_bridge' | null;
   requestedAt: string;
   updatedAt: string;
-  user?: { id: string; name: string; initials: string; tone: string; avatarUrl: string | null };
+  user?: { id: string; name: string; username: string; initials: string; tone: string; avatarUrl: string | null };
 }
 
 /* ------------------------------------------------------------------ */
@@ -434,7 +461,13 @@ export interface Follow {
   followeeCommunityId: string | null;
   status: FollowStatus;
   createdAt: string;
-  follower?: { id: string; name: string; initials: string; tone: string; avatarUrl: string | null };
+  follower?: { id: string; name: string; username: string; initials: string; tone: string; avatarUrl: string | null };
+  // Rally UX/Product PRD Phase 4 — populated by FollowsService.listFollowing
+  // (the target-viewing branch); the caller-only default branch of
+  // listFollowing also now includes this, but every pre-existing consumer
+  // (Follow-button state, TourProvider's migration check) only ever reads
+  // `followeeUserId`/`migratedFromRelationshipId`, unaffected.
+  followeeUser?: { id: string; name: string; username: string; initials: string; tone: string; avatarUrl: string | null };
   // Phase 5 (Follow-Only Social Graph) — set only on the two Follow rows
   // that migration backfilled from a formerly-active Connection
   // Relationship; null for every organic Follow. Also the real signal
@@ -450,6 +483,7 @@ export type ProfileTier = 'none' | 'follow' | 'public';
 export interface ProfileBasics {
   id: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -464,6 +498,35 @@ export interface VisibleProfile extends ProfileBasics {
   bio?: string;
   city?: string;
   achievements?: unknown[];
+}
+
+// Rally UX/Product PRD Phase 4 — GET /users/:id/matches. `items` reuse the
+// exact same ActivityCardData shape the feed/Match page already render
+// (winner/loser/sets/matchRefType/matchRef) — no separate row DTO.
+export interface MatchHistoryPage {
+  items: ActivityCardData[];
+  nextBefore: string | null;
+}
+
+// GET /users/:id/active-competitions. `rank` is only ever set for a
+// `stageType: 'ladder'` entry — every other stage type gets a translated
+// stage-type label client-side instead (a documented simplification, see
+// MeAggregatesService.getActiveCompetitions's own doc comment).
+export interface ActiveCompetitionEntry {
+  entryId: string;
+  competitionId: string;
+  competitionName: string;
+  sportId: string;
+  stageType: 'ladder' | 'bracket' | 'pool' | 'swiss';
+  rank: number | null;
+}
+
+// GET /users/:id/communities. ANY active role, unlike ManagedCommunity
+// (community.ts, Founder/Admin only).
+export interface ProfileCommunityEntry {
+  communityId: string;
+  name: string;
+  role: MembershipRole;
 }
 
 /* ------------------------------------------------------------------ */
@@ -496,6 +559,7 @@ export interface VenueAvailability {
 export interface UserSearchResult {
   id: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -520,6 +584,7 @@ export interface MyCoachProfile {
 export interface CoachDirectoryEntry {
   id: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -539,6 +604,9 @@ export interface CoachDirectoryEntry {
 /* ------------------------------------------------------------------ */
 export interface ActivityCardParticipant {
   name: string;
+  // Only set when this participant resolves to a single real User (a pair/
+  // team Entry has no one username to show) — mirrors `userId?` below.
+  username?: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -624,6 +692,7 @@ export interface ActivityFeedPage {
 export interface MentionRef {
   userId: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -633,6 +702,7 @@ export interface CommentDto {
   id: string;
   authorId: string;
   authorName: string;
+  authorUsername: string;
   authorInitials: string;
   authorTone: string;
   authorAvatarUrl: string | null;
@@ -672,6 +742,7 @@ export interface LikerDto {
   likeId: string;
   userId: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -710,6 +781,25 @@ export interface ReviewAggregateDto {
   averagePunctuality: number | null;
   averageOverall: number | null;
   wouldPlayAgainPercent: number | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Player Traits (Rally UX/Product PRD Phase 4) — a genuinely separate   */
+/* reputation system, ships ALONGSIDE Review above, not a replacement.   */
+/* POST /player-traits, GET /users/:userId/player-traits/aggregate.      */
+/* Mirrors api/src/player-traits/player-traits.service.ts field-for-     */
+/* field, including MIN_SUBMISSIONS_FOR_DISPLAY's own threshold-hiding   */
+/* behavior (traits below the threshold are simply absent from the       */
+/* array, never a zero-count entry).                                     */
+/* ------------------------------------------------------------------ */
+export type PlayerTraitTag =
+  | 'competitive' | 'fair_play' | 'respectful' | 'positive'
+  | 'strategic' | 'consistent' | 'fun_to_play_with' | 'good_partner'
+  | 'communicative' | 'supportive' | 'reliable' | 'challenging';
+
+export interface PlayerTraitAggregateDto {
+  totalSubmissions: number;
+  traits: Array<{ tag: PlayerTraitTag; count: number }>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -800,6 +890,19 @@ export interface DiscoverEvent {
   communityName: string;
 }
 
+// Rally UX/Product PRD §8 (Phase 3) — GET /events/:id, the dedicated
+// Event page's own data. api/src/posts/events.service.ts's getById,
+// field-for-field.
+export interface EventDetail extends DiscoverEvent {
+  description: string | null;
+  activityId: string | null;
+  goingCount: number;
+  myRsvp: 'going' | 'notGoing' | null;
+  likesCount: number;
+  commentsCount: number;
+  likedByMe: boolean;
+}
+
 /* ------------------------------------------------------------------ */
 /* Partner Finder (Roadmap V2 follow-up) — GET/POST /partner-requests.  */
 /* Replaces src/store/chat.ts's fully local/simulated implementation.   */
@@ -807,6 +910,7 @@ export interface DiscoverEvent {
 export interface PartnerRequestParticipant {
   id: string;
   name: string; // UGC — never localized
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;

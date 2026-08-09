@@ -12,7 +12,9 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
-import { Community, CommunityVisibility, JoinPolicy, Membership, SportId } from '@/api/types';
+import {
+  Community, CommunityPermission, CommunityVisibility, JoinPolicy, ManagedCommunity, Membership, SportId,
+} from '@/api/types';
 
 export function useCommunityQuery(id: string | undefined) {
   return useQuery({
@@ -39,7 +41,52 @@ export function useCommunityMembersQuery(id: string | undefined) {
 export function useManagedCommunitiesQuery() {
   return useQuery({
     queryKey: ['communities', 'managed'],
-    queryFn: () => apiFetch<Community[]>('/me/communities-managed'),
+    queryFn: () => apiFetch<ManagedCommunity[]>('/me/communities-managed'),
+  });
+}
+
+/**
+ * Rally UX/Product PRD §6 (Phase 2) — union check across every community
+ * the caller Founds/Admins: does at least one of them grant `permission`?
+ * Used to filter the `+` menu's Organizer-only actions per-action instead
+ * of the old blanket "manages *something*" gate (Founder always passes,
+ * since `getMyManagedCommunities` already expands that server-side into
+ * the full permission set — see me-aggregates.service.ts).
+ */
+export function hasManagedPermission(
+  managed: ManagedCommunity[] | undefined,
+  permission: CommunityPermission,
+): boolean {
+  return (managed ?? []).some((c) => c.myPermissions.includes(permission));
+}
+
+/** Founder-only — promotes a Member to Admin (or edits an existing
+ *  Admin's grants). See CommunitiesService.setAdminPermissions. */
+export function useSetAdminPermissionsMutation(communityId: string | undefined) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { userId: string; permissions: CommunityPermission[] }) =>
+      apiFetch<Membership>(`/communities/${communityId}/members/${input.userId}/permissions`, {
+        method: 'PATCH',
+        body: { permissions: input.permissions },
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['community', communityId, 'members'] });
+      void client.invalidateQueries({ queryKey: ['communities', 'managed'] });
+    },
+  });
+}
+
+/** Founder-only — demotes an Admin back to a plain Member. */
+export function useRemoveAdminMutation(communityId: string | undefined) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      apiFetch<Membership>(`/communities/${communityId}/members/${userId}/admin`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['community', communityId, 'members'] });
+      void client.invalidateQueries({ queryKey: ['communities', 'managed'] });
+    },
   });
 }
 

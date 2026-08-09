@@ -332,7 +332,7 @@ export class ChallengesService {
         memberUserId,
         'challenges',
         'notif_challenge_accepted',
-        { challengeId, fixtureId: fixture.id },
+        { challengeId, fixtureId: fixture.id, competitionId: stage.competitionId },
       );
     }
 

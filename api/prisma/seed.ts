@@ -4,7 +4,7 @@ import 'dotenv/config';
 import * as bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { initialsFor, toneFor } from '../src/common/user-derived';
+import { generateUniqueUsername, initialsFor, toneFor } from '../src/common/user-derived';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -116,9 +116,11 @@ async function seedDevTestAccount() {
       data: { passwordHash },
     });
   } else {
+    const username = await generateUniqueUsername(prisma, 'Rally Test Account');
     await prisma.user.create({
       data: {
         name: 'Rally Test Account',
+        username,
         initials: initialsFor('Rally Test Account'),
         tone: toneFor(DEV_TEST_EMAIL),
         avatarSource: 'initials',
@@ -179,6 +181,7 @@ async function seedRoleTestAccounts() {
           await prisma.user.create({
             data: {
               name: account.name,
+              username: await generateUniqueUsername(prisma, account.name),
               initials: initialsFor(account.name),
               tone: toneFor(account.email),
               avatarSource: 'initials',

@@ -24,7 +24,7 @@ export default function DeleteAccountDone() {
   const scheduledAt = user?.deletionScheduledAt ? new Date(user.deletionScheduledAt) : null;
 
   return (
-    <Screen>
+    <Screen topInset>
       <View style={s.iconWrap}>
         <Feather name="clock" size={28} color={color.ink} />
       </View>

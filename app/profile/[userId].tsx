@@ -2,9 +2,9 @@
  * Other-user profile — Stage 7.5 deliverable 5b. The open follow-up
  * carried forward from FRONTEND-DONE.md → AUTH-DONE.md: "no route exists
  * yet for any profile but your own (Me) and a coach's." Modeled on
- * app/coach/[id].tsx's sheet layout (handle bar, avatar/name header, no
- * Screen/StepHeader chrome) since that's this app's only existing
- * precedent for "view someone else."
+ * app/coach/[id].tsx's sheet layout (title-less StepHeader, avatar/name
+ * header below it) since that's this app's only existing precedent for
+ * "view someone else."
  *
  * Renders the tiers `GET /users/:id/profile` returns (v2.3 §1.3,
  * single-tier as of Phase 5 — see CLAUDE.md's Phase 5 section) — `none`
@@ -20,10 +20,9 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
-import { Avatar, Btn, SheetHandle, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, Card, Skeleton, StepHeader, useFonts2 } from '@/components/ui';
+import { ActiveLaddersAndCompetitionsSection, MatchHistorySection, PlayerTraitsSection, ProfileCountsRow, ReviewRatingRow } from '@/components/profile';
 import { color, radius, space } from '@/theme/tokens';
-import { fmtNum } from '@/i18n';
 import { useAuthStore } from '@/store/auth';
 import { useChatStore } from '@/store/chat';
 import {
@@ -32,7 +31,6 @@ import {
   useProfileQuery,
   useUnfollowMutation,
 } from '@/queries/social';
-import { useReviewAggregateQuery } from '@/queries/reviews';
 
 export default function OtherUserProfile() {
   const { t } = useTranslation();
@@ -42,13 +40,28 @@ export default function OtherUserProfile() {
   const myId = useAuthStore((s) => s.user?.id);
   const { data: profile } = useProfileQuery(userId);
   const { data: following = [] } = useFollowingQuery();
-  const { data: aggregate } = useReviewAggregateQuery(userId);
   const followMutation = useFollowMutation();
   const unfollowMutation = useUnfollowMutation();
   const openOrCreateDm = useChatStore((s) => s.openOrCreateDm);
   const [busy, setBusy] = useState<'follow' | 'message' | null>(null);
 
-  if (!profile) return null;
+  if (!profile) {
+    return (
+      <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
+        <StepHeader onBack={() => router.back()} safeTop />
+        <View style={s.header}>
+          <Skeleton width={72} height={72} radius={36} />
+          <View style={{ flex: 1, gap: space.xs }}>
+            <Skeleton width="60%" height={18} />
+            <Skeleton width="40%" height={13} />
+          </View>
+        </View>
+        <Skeleton width="50%" height={14} style={{ marginBottom: space.md }} />
+        <Skeleton width="100%" height={44} style={{ marginBottom: space.md }} />
+        <Skeleton width="100%" height={80} />
+      </ScrollView>
+    );
+  }
 
   const onMessage = async () => {
     setBusy('message');
@@ -84,37 +97,14 @@ export default function OtherUserProfile() {
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <SheetHandle />
+      <StepHeader onBack={() => router.back()} safeTop />
 
       <View style={s.header}>
         <Avatar initials={profile.initials} tone={profile.tone} photoUrl={profile.avatarUrl} size={72} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={[s.name, { fontFamily: f.display }]}>{profile.name}</Text>
-          {showFull && profile.city ? <Text style={[s.city, { fontFamily: f.body }]}>{profile.city}</Text> : null}
+          <Text style={[s.username, { fontFamily: f.body }]}>{`@${profile.username}`}</Text>
         </View>
-      </View>
-
-      {/* Player Connection & Game Discovery v1 §11 — public regardless of
-          profile tier, per ReviewsController's own doc comment. */}
-      <View style={s.ratingRow}>
-        <Feather name="star" size={13} color={color.star} />
-        {aggregate && aggregate.reviewCount > 0 ? (
-          <>
-            <Text style={[s.ratingNum, { fontFamily: f.bodyBold }]}>
-              {fmtNum(aggregate.averageOverall ?? 0, { maximumFractionDigits: 1 })}
-            </Text>
-            <Text style={[s.ratingMeta, { fontFamily: f.body }]}>
-              · {t('reviews_count_label', { n: fmtNum(aggregate.reviewCount) })}
-            </Text>
-            {aggregate.wouldPlayAgainPercent != null ? (
-              <Text style={[s.ratingMeta, { fontFamily: f.body }]}>
-                · {t('would_play_again_pct', { pct: fmtNum(aggregate.wouldPlayAgainPercent) })}
-              </Text>
-            ) : null}
-          </>
-        ) : (
-          <Text style={[s.ratingMeta, { fontFamily: f.body }]}>{t('no_reviews_yet')}</Text>
-        )}
       </View>
 
       {myId !== userId ? (
@@ -141,6 +131,11 @@ export default function OtherUserProfile() {
         </View>
       ) : null}
 
+      <ProfileCountsRow userId={userId} />
+
+      {showFull && profile.city ? <Text style={[s.city, { fontFamily: f.body }]}>{profile.city}</Text> : null}
+      {showFull && profile.bio ? <Text style={[s.bio, { fontFamily: f.body }]}>{profile.bio}</Text> : null}
+
       {profile.sports.length > 0 ? (
         <View style={s.sportsRow}>
           {profile.sports.map((sp) => (
@@ -151,49 +146,36 @@ export default function OtherUserProfile() {
         </View>
       ) : null}
 
-      {profile.communities.length > 0 ? (
+      {!showFull ? <Text style={[s.privateHint, { fontFamily: f.body }]}>{t('profile_private_hint')}</Text> : null}
+
+      <View style={{ marginTop: space.md }}>
+        <MatchHistorySection userId={userId} />
+      </View>
+      <ActiveLaddersAndCompetitionsSection userId={userId} />
+      <PlayerTraitsSection userId={userId} />
+      <Card><ReviewRatingRow userId={userId} /></Card>
+
+      {showFull && profile.achievements && profile.achievements.length > 0 ? (
         <>
-          <Text style={[s.sectionLabel, { fontFamily: f.bodyBold }]}>{t('profile_communities_label')}</Text>
-          {profile.communities.map((c) => (
-            <View key={c.id} style={s.metaItem}>
-              <Feather name="users" size={13} color={color.ink2} />
-              <Text style={[s.metaText, { fontFamily: f.body }]}>{c.name}</Text>
-            </View>
-          ))}
+          <Text style={[s.sectionLabel, { fontFamily: f.bodyBold }]}>{t('profile_achievements_label')}</Text>
+          <Text style={[s.metaText, { fontFamily: f.body }]}>{profile.achievements.length}</Text>
         </>
       ) : null}
-
-      {showFull ? (
-        <>
-          {profile.bio ? <Text style={[s.bio, { fontFamily: f.body }]}>{profile.bio}</Text> : null}
-          {profile.achievements && profile.achievements.length > 0 ? (
-            <>
-              <Text style={[s.sectionLabel, { fontFamily: f.bodyBold }]}>{t('profile_achievements_label')}</Text>
-              <Text style={[s.metaText, { fontFamily: f.body }]}>{profile.achievements.length}</Text>
-            </>
-          ) : null}
-        </>
-      ) : (
-        <Text style={[s.privateHint, { fontFamily: f.body }]}>{t('profile_private_hint')}</Text>
-      )}
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md },
   name: { fontSize: 19, color: color.ink },
+  username: { fontSize: 13, color: color.ink3, marginTop: 2 },
   city: { fontSize: 13, color: color.ink2, marginTop: 2 },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: space.md },
-  ratingNum: { fontSize: 13.5, color: color.ink },
-  ratingMeta: { fontSize: 12.5, color: color.ink2 },
   actionsRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.md },
   sportsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
   sportChip: { backgroundColor: color.courtSoft, borderRadius: radius.chip, paddingVertical: 6, paddingHorizontal: 12 },
   sportChipText: { fontSize: 12.5, color: color.court },
   sectionLabel: { fontSize: 12, color: color.ink2, marginTop: space.md, marginBottom: space.sm },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: space.xs },
   metaText: { fontSize: 12.5, color: color.ink2 },
   bio: { fontSize: 13.5, color: color.ink, lineHeight: 20, marginTop: space.sm },
   privateHint: { fontSize: 12.5, color: color.ink3, marginTop: space.lg, textAlign: 'center' },

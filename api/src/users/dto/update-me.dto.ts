@@ -1,14 +1,17 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsIn,
   IsOptional,
   IsPhoneNumber,
   IsString,
   Matches,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { AvatarSource, ChallengePolicy, Visibility } from '@prisma/client';
+import { SportLevelDto } from './onboarding.dto';
 
 /** Strips a leading '@' a user may have typed — stored handle is bare. */
 const stripAt = ({ value }: { value: unknown }) =>
@@ -30,6 +33,17 @@ export class UpdateMeDto {
   @IsOptional()
   @IsString()
   name?: string;
+
+  // Rally UX/Product PRD §9 — always normalized lowercase before validation
+  // (case-insensitive uniqueness is enforced by only ever storing/comparing
+  // the lowercase form, see api/prisma/schema.prisma's User.username and
+  // UsersService.updateMe's P2002 -> ConflictException handling).
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.toLowerCase() : value,
+  )
+  @Matches(/^[a-z0-9_]{3,30}$/)
+  username?: string;
 
   @IsOptional()
   @IsString()
@@ -80,4 +94,24 @@ export class UpdateMeDto {
   @IsOptional()
   @IsString()
   locale?: string;
+
+  // Rally UX/Product PRD Phase 4 — Edit Profile. These three already exist
+  // as User columns (set once at onboarding, OnboardingDto) — this is only
+  // what makes them editable afterward via the same PATCH /me resource,
+  // reusing OnboardingDto's own SportLevelDto shape rather than
+  // redeclaring it.
+  @IsOptional()
+  @IsString()
+  @MaxLength(280)
+  bio?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SportLevelDto)
+  sports?: SportLevelDto[];
 }

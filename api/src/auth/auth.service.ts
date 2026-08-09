@@ -15,6 +15,7 @@ import { SessionService, TokenPair } from './session.service';
 import { TelegramAuthService } from './telegram-auth.service';
 import { EmailProvider } from './email.provider';
 import {
+  generateUniqueUsername,
   getCalendarForLocale,
   initialsFor,
   toneFor,
@@ -184,9 +185,11 @@ export class AuthService {
       await this.assertIdentifierFree('telegram', identity.telegramId);
 
       const avatarUrl = this.telegram.resolveAvatarUrl(identity);
+      const username = await generateUniqueUsername(this.prisma, identity.name);
       const user = await this.prisma.user.create({
         data: {
           name: identity.name,
+          username,
           initials: initialsFor(identity.name),
           tone: toneFor(identity.telegramId),
           avatarSource: avatarUrl ? 'telegram' : 'initials',
@@ -217,9 +220,11 @@ export class AuthService {
       await this.assertIdentifierFree('email', dto.email);
 
       const passwordHash = await bcrypt.hash(dto.password, 10);
+      const username = await generateUniqueUsername(this.prisma, dto.name);
       const user = await this.prisma.user.create({
         data: {
           name: dto.name,
+          username,
           initials: initialsFor(dto.name),
           tone: toneFor(dto.email),
           avatarSource: 'initials',
@@ -248,9 +253,11 @@ export class AuthService {
     await this.assertIdentifierFree('mobile', dto.mobile);
 
     const mobilePasswordHash = await bcrypt.hash(dto.password, 10);
+    const mobileUsername = await generateUniqueUsername(this.prisma, dto.name);
     const user = await this.prisma.user.create({
       data: {
         name: dto.name,
+        username: mobileUsername,
         initials: initialsFor(dto.name),
         tone: toneFor(dto.mobile),
         avatarSource: 'initials',

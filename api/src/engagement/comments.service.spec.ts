@@ -73,11 +73,21 @@ function makeService(
     notifyUsers: jest.fn().mockResolvedValue(undefined),
   } as unknown as EngagementNotifierService;
 
+  // Phase 2 (Community Founder/Admin permissions) — isCommunityAdmin now
+  // delegates to CommunitiesService.hasPermission instead of its own
+  // inline Prisma query; `overrides.isAdmin` drives this mock the same
+  // way it used to drive the (now-unused-by-isCommunityAdmin, kept for
+  // any other test that reads it directly) prisma.membership mock above.
+  const communities = {
+    hasPermission: jest.fn().mockResolvedValue(overrides.isAdmin ?? false),
+  };
+
   return {
-    service: new CommentsService(prisma, activity, notifier),
+    service: new CommentsService(prisma, activity, notifier, communities as never),
     prisma,
     activity,
     notifier,
+    communities,
   };
 }
 

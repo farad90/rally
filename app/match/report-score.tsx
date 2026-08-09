@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SheetHandle, useFonts2 } from '@/components/ui';
+import { Skeleton, StepHeader, useFonts2 } from '@/components/ui';
 import { ScoreEntryForm } from '@/components/score-entry';
 import { color, space } from '@/theme/tokens';
 import { Contact, resolveContact, useChatStore } from '@/store/chat';
@@ -37,7 +37,17 @@ export default function ReportScore() {
     return () => { cancelled = true; };
   }, [resolvedOpponentId]);
 
-  if (!opponent) return null;
+  if (!opponent) {
+    return (
+      <View style={s.sheet}>
+        <StepHeader onBack={() => router.back()} safeTop />
+        <Skeleton width="70%" height={17} style={{ marginBottom: space.lg }} />
+        <Skeleton width="100%" height={48} style={{ marginBottom: space.sm }} />
+        <Skeleton width="100%" height={48} style={{ marginBottom: space.sm }} />
+        <Skeleton width="100%" height={44} />
+      </View>
+    );
+  }
 
   const onSubmit = async (parsed: { you: number; opp: number }[]) => {
     try {
@@ -55,8 +65,7 @@ export default function ReportScore() {
 
   return (
     <View style={s.sheet}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>{t('report_score_title', { name: opponent.name })}</Text>
+      <StepHeader title={t('report_score_title', { name: opponent.name })} onBack={() => router.back()} safeTop />
       <ScoreEntryForm
         youLabel={t('you_tag')}
         oppLabel={opponent.name}
@@ -68,6 +77,5 @@ export default function ReportScore() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 17, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
 });

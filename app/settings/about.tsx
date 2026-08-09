@@ -13,7 +13,7 @@ export default function SettingsAbout() {
 
   return (
     <Screen>
-      <StepHeader title={t('settings_section_about')} onBack={() => router.back()} />
+      <StepHeader title={t('settings_section_about')} onBack={() => router.back()} safeTop />
       <Card>
         <ListRow label={t('about_version')} value={version} />
         <ListRow label={t('about_terms')} icon="file-text" onPress={() => Alert.alert(t('about_terms'), t('coming_soon'))} />

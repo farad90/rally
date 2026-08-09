@@ -16,7 +16,7 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather, FontAwesome } from '@expo/vector-icons';
-import { Avatar, Btn, Card, Chip, SegmentedControl, TextField, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, Card, Chip, LtrRow, SegmentedControl, TextField, useFonts2 } from '@/components/ui';
 import { NumberRow, MultiSelectRow, ToggleRow } from '@/components/competition-forms';
 import { SPORT_CONFIGS } from '@/components/explore';
 import { color, radius, shadow, space } from '@/theme/tokens';
@@ -25,7 +25,11 @@ import { useAuthStore } from '@/store/auth';
 import { useCoachStore } from '@/store/coach';
 import { useMyStatsQuery } from '@/queries/stats';
 import { useReviewAggregateQuery } from '@/queries/reviews';
-import { MyStatsAchievements } from '@/api/types';
+import { useFollowersOfQuery, useFollowingOfQuery } from '@/queries/social';
+import { useProfileMatchesQuery } from '@/queries/matches';
+import { useActiveCompetitionsQuery, useProfileCommunitiesQuery } from '@/queries/profileAggregates';
+import { usePlayerTraitAggregateQuery } from '@/queries/playerTraits';
+import { ActivityCardData, MyStatsAchievements } from '@/api/types';
 import { LanguageCode, SportId } from '@/types/engine';
 
 interface SportLevel { sport: SportId; level: number; }
@@ -39,21 +43,6 @@ const ACHIEVEMENTS: Achievement[] = [
   { id: 'social', icon: 'users', labelKey: 'ach_social' },
   { id: 'fairplay', icon: 'heart', labelKey: 'ach_fairplay' },
 ];
-
-/** Days with logged/scheduled activity, as an offset from the week's Monday. */
-const WEEK_ACTIVITY = new Set([1, 3, 5]);
-
-function getWeekDates(): Date[] {
-  const today = new Date();
-  const day = (today.getDay() + 6) % 7; // 0 = Monday
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - day);
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return d;
-  });
-}
 
 /* ------------------------------------------------------------------ */
 /* Cover with court-line pattern                                       */
@@ -130,7 +119,81 @@ function SocialButtons({ links }: { links: SocialLinks }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Hero                                                                 */
+/* Followers/Following/Communities counts — Rally UX/Product PRD Phase 4, */
+/* Instagram-style tappable numbers. Shared between both profiles.        */
+/* ------------------------------------------------------------------ */
+export function ProfileCountsRow({ userId }: { userId: string | undefined }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const { data: followers = [] } = useFollowersOfQuery(userId);
+  const { data: following = [] } = useFollowingOfQuery(userId);
+  const { data: communities = [] } = useProfileCommunitiesQuery(userId);
+  const followingPeopleCount = following.filter((flw) => flw.followeeType === 'user').length;
+
+  const goTo = (pathname: '/profile/followers' | '/profile/following' | '/profile/communities') =>
+    router.push({ pathname, params: { userId: userId ?? '' } });
+
+  return (
+    <View style={st.countsRow}>
+      <Pressable onPress={() => goTo('/profile/followers')} style={st.countCell} accessibilityRole="button">
+        <Text style={st.countNum}>{fmtNum(followers.length)}</Text>
+        <Text style={[st.countLabel, { fontFamily: f.body }]}>{t('followers_title')}</Text>
+      </Pressable>
+      <Pressable onPress={() => goTo('/profile/following')} style={st.countCell} accessibilityRole="button">
+        <Text style={st.countNum}>{fmtNum(followingPeopleCount)}</Text>
+        <Text style={[st.countLabel, { fontFamily: f.body }]}>{t('following_title')}</Text>
+      </Pressable>
+      <Pressable onPress={() => goTo('/profile/communities')} style={st.countCell} accessibilityRole="button">
+        <Text style={st.countNum}>{fmtNum(communities.length)}</Text>
+        <Text style={[st.countLabel, { fontFamily: f.body }]}>{t('profile_communities_label')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Review aggregate row — Player Connection & Game Discovery v1 §11.      */
+/* Extracted out of ProfileHero (Phase 4's own reorg moved it near        */
+/* Player Traits at the bottom of the page) and out of Other Profile's    */
+/* own previously-duplicated inline copy — one shared component now.      */
+/* Public regardless of profile tier, per ReviewsController's own doc     */
+/* comment, so this always renders (an empty state, not hidden).         */
+/* ------------------------------------------------------------------ */
+export function ReviewRatingRow({ userId }: { userId: string | undefined }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const { data: aggregate } = useReviewAggregateQuery(userId);
+  return (
+    <View style={st.ratingRow}>
+      <Feather name="star" size={13} color={color.star} />
+      {aggregate && aggregate.reviewCount > 0 ? (
+        <>
+          <Text style={[st.ratingNum, { fontFamily: f.bodyBold }]}>
+            {fmtNum(aggregate.averageOverall ?? 0, { maximumFractionDigits: 1 })}
+          </Text>
+          <Text style={[st.ratingMeta, { fontFamily: f.body }]}>
+            · {t('reviews_count_label', { n: fmtNum(aggregate.reviewCount) })}
+          </Text>
+          {aggregate.wouldPlayAgainPercent != null ? (
+            <Text style={[st.ratingMeta, { fontFamily: f.body }]}>
+              · {t('would_play_again_pct', { pct: fmtNum(aggregate.wouldPlayAgainPercent) })}
+            </Text>
+          ) : null}
+        </>
+      ) : (
+        <Text style={[st.ratingMeta, { fontFamily: f.body }]}>{t('no_reviews_yet')}</Text>
+      )}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero — Rally UX/Product PRD Phase 4 reorder: Cover -> Avatar ->        */
+/* Display Name -> @username -> Edit Profile/Settings actions ->          */
+/* Followers/Following/Communities counts -> Bio -> Sports & Level chips. */
+/* Review aggregate moved out (see ReviewRatingRow, rendered near         */
+/* Player Traits at the bottom of ProfileScreen instead).                 */
 /* ------------------------------------------------------------------ */
 function ProfileHero() {
   const { t } = useTranslation();
@@ -138,16 +201,10 @@ function ProfileHero() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const sports: SportLevel[] = user?.sports ?? [];
-  const { data: aggregate } = useReviewAggregateQuery(user?.id);
 
   return (
     <Card>
       <Cover photoUrl={user?.coverPhotoUrl} />
-      <View style={st.settingsRow}>
-        <Pressable onPress={() => router.push('/settings')} hitSlop={8}>
-          <Text style={[st.settingsLink, { fontFamily: f.bodyMed }]}>{t('settings_title')}</Text>
-        </Pressable>
-      </View>
       <View style={st.identity}>
         <View style={st.avatarFrame}>
           <Avatar initials={user?.initials ?? '?'} tone={user?.tone ?? 'a1'} size={84} photoUrl={user?.avatarUrl} />
@@ -161,35 +218,24 @@ function ProfileHero() {
             telegramUsername: user?.telegramUsername,
           }} />
         </View>
+        {user?.username ? <Text style={[st.username, { fontFamily: f.body }]}>{`@${user.username}`}</Text> : null}
+
+        <View style={st.settingsRow}>
+          <Pressable onPress={() => router.push('/profile/edit')} hitSlop={8}>
+            <Text style={[st.settingsLink, { fontFamily: f.bodyMed }]}>{t('edit_profile_title')}</Text>
+          </Pressable>
+          <Pressable onPress={() => router.push('/settings')} hitSlop={8}>
+            <Text style={[st.settingsLink, { fontFamily: f.bodyMed }]}>{t('settings_title')}</Text>
+          </Pressable>
+        </View>
+
+        <ProfileCountsRow userId={user?.id} />
+
         {user?.city ? <Text style={[st.ageCity, { fontFamily: f.body }]}>{user.city}</Text> : null}
         {user?.bio ? <Text style={[st.bio, { fontFamily: f.body }]}>{user.bio}</Text> : null}
 
         <View style={st.sportsRow}>
           {sports.map((s) => <SportChip key={s.sport} item={s} />)}
-        </View>
-
-        {/* Player Connection & Game Discovery v1 §11 — profile aggregate.
-            Public per ReviewsController's own doc comment, so this always
-            renders (an empty state, not hidden, when there's nothing yet). */}
-        <View style={st.ratingRow}>
-          <Feather name="star" size={13} color={color.star} />
-          {aggregate && aggregate.reviewCount > 0 ? (
-            <>
-              <Text style={[st.ratingNum, { fontFamily: f.bodyBold }]}>
-                {fmtNum(aggregate.averageOverall ?? 0, { maximumFractionDigits: 1 })}
-              </Text>
-              <Text style={[st.ratingMeta, { fontFamily: f.body }]}>
-                · {t('reviews_count_label', { n: fmtNum(aggregate.reviewCount) })}
-              </Text>
-              {aggregate.wouldPlayAgainPercent != null ? (
-                <Text style={[st.ratingMeta, { fontFamily: f.body }]}>
-                  · {t('would_play_again_pct', { pct: fmtNum(aggregate.wouldPlayAgainPercent) })}
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <Text style={[st.ratingMeta, { fontFamily: f.body }]}>{t('no_reviews_yet')}</Text>
-          )}
         </View>
       </View>
     </Card>
@@ -197,29 +243,179 @@ function ProfileHero() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4-stat grid                                                         */
+/* Match History — Rally UX/Product PRD Phase 4. Replaces the old static  */
+/* 4-stat grid with a tappable summary that expands into a real, paginated */
+/* match list, each row linking to Phase 3's dedicated Match page.        */
+/* Reusable across both profiles: My Profile passes a `summary` (its exact */
+/* counts, from the caller-only GET /me/stats); Other Profile has no      */
+/* per-arbitrary-user stats endpoint, so it omits `summary` and gets a    */
+/* plain expand/collapse toggle instead of numeric cells — a stated,      */
+/* honest scoping choice, not a fabricated number.                        */
 /* ------------------------------------------------------------------ */
-function StatGrid() {
+function MatchHistoryRow({ item, profileUserId, onPress }: { item: ActivityCardData; profileUserId: string; onPress: () => void }) {
+  const f = useFonts2();
+  const won = item.winner?.userId === profileUserId;
+  const opponent = won ? item.loser : item.winner;
+  const scoreText = (item.sets ?? []).map((set) => `${set.a}-${set.b}`).join(', ');
+  return (
+    <Pressable onPress={onPress} style={st.matchRow} accessibilityRole="button">
+      <View style={[st.matchBadge, { backgroundColor: won ? color.win : color.loss }]}>
+        <Text style={st.matchBadgeText}>{won ? 'W' : 'L'}</Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={[st.matchOpponent, { fontFamily: f.bodyMed }]}>{opponent?.name ?? ''}</Text>
+        <Text numberOfLines={1} style={[st.matchMeta, { fontFamily: f.body }]}>
+          {item.competitionName ? `${item.competitionName} · ` : ''}{fmtDate(new Date(item.createdAt), { month: 'short', day: 'numeric' })}
+        </Text>
+      </View>
+      {scoreText ? <LtrRow><Text style={st.matchScore}>{scoreText}</Text></LtrRow> : null}
+    </Pressable>
+  );
+}
+
+export interface MatchHistorySummary { matches: number; wins: number; losses: number; }
+
+export function MatchHistorySection({ userId, summary }: { userId: string | undefined; summary?: MatchHistorySummary }) {
   const { t } = useTranslation();
   const f = useFonts2();
-  const { data: stats } = useMyStatsQuery();
-  const cells: Array<{ key: string; value: number | null; color: string }> = [
-    { key: 'stat_matches', value: stats?.matches ?? 0, color: color.ink },
-    { key: 'stat_wins', value: stats?.wins ?? 0, color: color.win },
-    { key: 'stat_losses', value: stats?.losses ?? 0, color: color.loss },
-    { key: 'stat_rank', value: stats?.rank ?? null, color: color.court },
-  ];
+  const router = useRouter();
+  const [expanded, setExpanded] = useState(false);
+  const { data: page } = useProfileMatchesQuery(expanded ? userId : undefined);
+  const winRate = summary && summary.matches > 0 ? Math.round((summary.wins / summary.matches) * 100) : null;
+
+  const goToMatch = (id: string) => router.push({ pathname: '/match/[id]', params: { id } });
+
   return (
     <Card>
-      <View style={st.statGrid}>
-        {cells.map((c, i) => (
-          <View key={c.key} style={[st.statCell, i > 0 && st.statCellDivider]}>
-            <Text style={[st.statNum, { color: c.color }]}>{c.value == null ? '—' : fmtNum(c.value)}</Text>
-            <Text style={[st.statLabel, { fontFamily: f.bodyMed }]}>{t(c.key)}</Text>
+      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold, marginTop: 0, marginHorizontal: space.md }]}>{t('match_history_title')}</Text>
+      {summary ? (
+        <Pressable onPress={() => setExpanded((v) => !v)} style={st.statGrid} accessibilityRole="button">
+          <View style={st.statCell}>
+            <Text style={[st.statNum, { color: color.ink }]}>{fmtNum(summary.matches)}</Text>
+            <Text style={[st.statLabel, { fontFamily: f.bodyMed }]}>{t('stat_matches')}</Text>
           </View>
-        ))}
-      </View>
+          <View style={[st.statCell, st.statCellDivider]}>
+            <Text style={[st.statNum, { color: color.win }]}>{fmtNum(summary.wins)}</Text>
+            <Text style={[st.statLabel, { fontFamily: f.bodyMed }]}>{t('stat_wins')}</Text>
+          </View>
+          <View style={[st.statCell, st.statCellDivider]}>
+            <Text style={[st.statNum, { color: color.loss }]}>{fmtNum(summary.losses)}</Text>
+            <Text style={[st.statLabel, { fontFamily: f.bodyMed }]}>{t('stat_losses')}</Text>
+          </View>
+          <View style={[st.statCell, st.statCellDivider]}>
+            <Text style={[st.statNum, { color: color.court }]}>{winRate == null ? '—' : `${fmtNum(winRate)}%`}</Text>
+            <Text style={[st.statLabel, { fontFamily: f.bodyMed }]}>{t('stat_win_rate')}</Text>
+          </View>
+        </Pressable>
+      ) : (
+        <Pressable onPress={() => setExpanded((v) => !v)} style={st.matchToggleRow} accessibilityRole="button">
+          <Text style={[st.matchToggleText, { fontFamily: f.bodyMed }]}>{expanded ? t('hide_match_history_btn') : t('view_match_history_btn')}</Text>
+          <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={color.ink2} />
+        </Pressable>
+      )}
+      {expanded ? (
+        <View style={st.matchList}>
+          {page?.items.length ? (
+            page.items.map((item) => (
+              <MatchHistoryRow key={item.id} item={item} profileUserId={userId!} onPress={() => goToMatch(item.id)} />
+            ))
+          ) : (
+            <Text style={[st.emptyMatches, { fontFamily: f.body }]}>{t('no_matches_yet')}</Text>
+          )}
+        </View>
+      ) : null}
     </Card>
+  );
+}
+
+function MyMatchHistorySection() {
+  const user = useAuthStore((s) => s.user);
+  const { data: stats } = useMyStatsQuery();
+  return (
+    <MatchHistorySection
+      userId={user?.id}
+      summary={stats ? { matches: stats.matches, wins: stats.wins, losses: stats.losses } : undefined}
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Active Ladders + Active Competitions — Rally UX/Product PRD Phase 4.   */
+/* One backend fetch, bucketed client-side by stageType === 'ladder'.     */
+/* ------------------------------------------------------------------ */
+export function ActiveLaddersAndCompetitionsSection({ userId }: { userId: string | undefined }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const router = useRouter();
+  const { data } = useActiveCompetitionsQuery(userId);
+  if (!data || data.length === 0) return null;
+
+  const ladders = data.filter((e) => e.stageType === 'ladder');
+  const others = data.filter((e) => e.stageType !== 'ladder');
+  const goTo = (competitionId: string) => router.push({ pathname: '/competition/[id]', params: { id: competitionId } });
+
+  return (
+    <>
+      {ladders.length > 0 ? (
+        <>
+          <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('active_ladders_title')}</Text>
+          <Card>
+            {ladders.map((e, i) => (
+              <Pressable key={e.entryId} onPress={() => goTo(e.competitionId)} style={[st.competitionRow, i > 0 && st.competitionRowDivider]} accessibilityRole="button">
+                <Text numberOfLines={1} style={[st.competitionName, { fontFamily: f.bodyMed }]}>{e.competitionName}</Text>
+                <Text style={st.competitionRank}>{e.rank != null ? `#${fmtNum(e.rank)}` : '—'}</Text>
+              </Pressable>
+            ))}
+          </Card>
+        </>
+      ) : null}
+      {others.length > 0 ? (
+        <>
+          <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('active_competitions_title')}</Text>
+          <Card>
+            {others.map((e, i) => (
+              <Pressable key={e.entryId} onPress={() => goTo(e.competitionId)} style={[st.competitionRow, i > 0 && st.competitionRowDivider]} accessibilityRole="button">
+                <Text numberOfLines={1} style={[st.competitionName, { fontFamily: f.bodyMed }]}>{e.competitionName}</Text>
+                <Text style={[st.competitionMeta, { fontFamily: f.body }]}>{t(`stage_type_${e.stageType}`)}</Text>
+              </Pressable>
+            ))}
+          </Card>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Player Traits — Rally UX/Product PRD Phase 4 §5. A genuinely separate  */
+/* reputation system from the star-rating Review above (ships ALONGSIDE   */
+/* it, per the confirmed product decision) — explicitly NOT labeled       */
+/* "Reviews". Renders an honest empty state below the display threshold   */
+/* rather than an empty section, and never exposes rater identity (the    */
+/* aggregate endpoint itself never returns one).                          */
+/* ------------------------------------------------------------------ */
+export function PlayerTraitsSection({ userId }: { userId: string | undefined }) {
+  const { t } = useTranslation();
+  const f = useFonts2();
+  const { data } = usePlayerTraitAggregateQuery(userId);
+  if (!data) return null;
+  return (
+    <>
+      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('player_traits_title')}</Text>
+      <Card>
+        {data.traits.length > 0 ? (
+          <View style={st.traitChipsWrap}>
+            {data.traits.map((tr) => (
+              <View key={tr.tag} style={st.traitChip}>
+                <Text style={[st.traitChipText, { fontFamily: f.bodyMed }]}>{t(`player_trait_${tr.tag}`)}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={[st.emptyMatches, { fontFamily: f.body }]}>{t('player_traits_empty')}</Text>
+        )}
+      </Card>
+    </>
   );
 }
 
@@ -243,37 +439,6 @@ function AchievementsRail() {
           </View>
         ))}
       </ScrollView>
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Week strip                                                          */
-/* ------------------------------------------------------------------ */
-function WeekStrip() {
-  const { t } = useTranslation();
-  const f = useFonts2();
-  const days = getWeekDates();
-  const today = new Date();
-  return (
-    <>
-      <Text style={[st.sectionTitle, { fontFamily: f.bodyBold }]}>{t('week_title')}</Text>
-      <Card>
-        <View style={st.weekRow}>
-          {days.map((d, i) => {
-            const isToday = d.toDateString() === today.toDateString();
-            return (
-              <View key={i} style={st.weekCell}>
-                <Text style={[st.weekDow, { fontFamily: f.bodyMed }]}>{fmtDate(d, { weekday: 'narrow' })}</Text>
-                <View style={[st.weekDayNum, isToday && st.weekDayNumOn]}>
-                  <Text style={[st.weekDayNumText, isToday && st.weekDayNumTextOn]}>{fmtDate(d, { day: 'numeric' })}</Text>
-                </View>
-                <View style={[st.weekDot, WEEK_ACTIVITY.has(i) && st.weekDotOn]} />
-              </View>
-            );
-          })}
-        </View>
-      </Card>
     </>
   );
 }
@@ -419,23 +584,35 @@ function CoachFacetSection() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Screen                                                               */
+/* Screen — Rally UX/Product PRD Phase 4 §6 final order: Hero (cover ->   */
+/* avatar -> name -> @username -> edit/settings -> counts -> bio ->       */
+/* sports) -> interactive Match Statistics -> Active Ladders -> Active    */
+/* Competitions -> Player Traits -> Review aggregate (kept, reputation-   */
+/* adjacent to Player Traits) -> AchievementsRail -> CoachFacetSection.   */
+/* WeekStrip removed outright — the mock "Activity" strip PRD §11 bans.   */
 /* ------------------------------------------------------------------ */
 export function ProfileScreen() {
+  const user = useAuthStore((s) => s.user);
   return (
     <View>
       <ProfileHero />
-      <CoachFacetSection />
-      <StatGrid />
+      <MyMatchHistorySection />
+      <ActiveLaddersAndCompetitionsSection userId={user?.id} />
+      <PlayerTraitsSection userId={user?.id} />
+      <Card><ReviewRatingRow userId={user?.id} /></Card>
       <AchievementsRail />
-      <WeekStrip />
+      <CoachFacetSection />
     </View>
   );
 }
 
 /* ------------------------------------------------------------------ */
 const st = StyleSheet.create({
-  settingsRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: space.md, paddingTop: space.sm },
+  settingsRow: { flexDirection: 'row', justifyContent: 'flex-start', gap: space.md, marginTop: space.sm },
+  countsRow: { flexDirection: 'row', gap: space.lg, marginTop: space.md },
+  countCell: { alignItems: 'flex-start' },
+  countNum: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 15, color: color.ink },
+  countLabel: { fontSize: 11.5, color: color.ink2, marginTop: 1 },
   settingsLink: { fontSize: 13, color: color.court },
   cover: {
     height: 130, backgroundColor: color.court, overflow: 'hidden',
@@ -458,6 +635,7 @@ const st = StyleSheet.create({
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginTop: space.sm },
   name: { fontSize: 20, color: color.ink, flexShrink: 1 },
+  username: { fontSize: 13.5, color: color.ink3 },
   ageCity: { fontSize: 13, color: color.ink2, marginTop: 3 },
   bio: { fontSize: 13.5, color: color.ink, lineHeight: 20, marginTop: space.sm },
 
@@ -499,15 +677,35 @@ const st = StyleSheet.create({
   },
   achLabel: { fontSize: 11.5, color: color.ink, lineHeight: 15 },
 
-  weekRow: { flexDirection: 'row', padding: space.md, justifyContent: 'space-between' },
-  weekCell: { alignItems: 'center', gap: 6 },
-  weekDow: { fontSize: 11, color: color.ink3, textTransform: 'uppercase' },
-  weekDayNum: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  weekDayNumOn: { backgroundColor: color.ink },
-  weekDayNumText: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12, color: color.ink },
-  weekDayNumTextOn: { color: color.white },
-  weekDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: 'transparent' },
-  weekDotOn: { backgroundColor: color.ball, borderWidth: 1, borderColor: color.court },
+  matchToggleRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: space.md,
+  },
+  matchToggleText: { fontSize: 13.5, color: color.court },
+  matchList: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
+  matchRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6 },
+  matchBadge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  matchBadgeText: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12, color: color.white },
+  matchOpponent: { fontSize: 13.5, color: color.ink },
+  matchMeta: { fontSize: 11.5, color: color.ink3, marginTop: 1 },
+  matchScore: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 12.5, color: color.ink2 },
+  emptyMatches: { fontSize: 12.5, color: color.ink3, textAlign: 'center', paddingVertical: space.md },
+
+  competitionRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: space.md, paddingVertical: 12,
+  },
+  competitionRowDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  competitionName: { flex: 1, fontSize: 13.5, color: color.ink, marginEnd: space.sm },
+  competitionRank: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 13, color: color.court },
+  competitionMeta: { fontSize: 12, color: color.ink2 },
+
+  traitChipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, padding: space.md },
+  traitChip: {
+    backgroundColor: color.courtSoft, borderRadius: radius.chip,
+    paddingVertical: 7, paddingHorizontal: 12,
+  },
+  traitChipText: { fontSize: 12.5, color: color.court },
 
   coachBecomeDesc: { fontSize: 13, color: color.ink2, lineHeight: 19, marginBottom: space.md },
   coachFieldLabel: { fontSize: 13, color: color.ink, marginTop: space.sm, marginBottom: 6 },

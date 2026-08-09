@@ -47,7 +47,7 @@ function makeService(
   } as unknown as PrismaService;
 
   const communities = {
-    assertManager: jest.fn().mockResolvedValue(undefined),
+    assertPermission: jest.fn().mockResolvedValue(undefined),
   } as unknown as CommunitiesService;
   const activity = {
     create: jest.fn().mockResolvedValue({ id: 'EVT-1' }),
@@ -67,7 +67,7 @@ function makeService(
 describe('PollsService.create', () => {
   it('rejects a non-manager', async () => {
     const { service, communities } = makeService();
-    (communities.assertManager as jest.Mock).mockRejectedValue(
+    (communities.assertPermission as jest.Mock).mockRejectedValue(
       new ForbiddenException(),
     );
 

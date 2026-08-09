@@ -20,6 +20,7 @@ function makeUser(overrides: Partial<SessionUserDto> = {}): SessionUserDto {
   return {
     id: 'u1',
     name: 'Test Player',
+    username: 'test_player',
     initials: 'TP',
     tone: 'a1',
     locale: 'en',

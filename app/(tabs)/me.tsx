@@ -10,7 +10,7 @@ import { ProfileScreen } from '@/components/profile';
 
 export default function Me() {
   return (
-    <Screen>
+    <Screen topInset>
       <ProfileScreen />
     </Screen>
   );

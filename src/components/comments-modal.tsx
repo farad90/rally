@@ -102,7 +102,10 @@ function MentionPickerModal({ visible, onPick, onClose }: {
           {results.map((u) => (
             <Pressable key={u.id} style={ct.mentionResultRow} onPress={() => onPick(u)}>
               <Avatar initials={u.initials} tone={u.tone} photoUrl={u.avatarUrl} size={32} />
-              <Text style={[ct.mentionResultName, { fontFamily: f.bodyMed }]}>{u.name}</Text>
+              <View>
+                <Text style={[ct.mentionResultName, { fontFamily: f.bodyMed }]}>{u.name}</Text>
+                <Text style={[ct.mentionResultUsername, { fontFamily: f.body }]}>{`@${u.username}`}</Text>
+              </View>
             </Pressable>
           ))}
         </Pressable>
@@ -155,6 +158,7 @@ function CommentItem({
               <Pressable onPress={goToAuthor}>
                 <Text style={[ct.authorName, { fontFamily: f.bodyBold }]}>{comment.authorName}</Text>
               </Pressable>
+              <Text style={[ct.meta, { fontFamily: f.body }]}>{`@${comment.authorUsername}`}</Text>
               <Text style={[ct.meta, { fontFamily: f.body }]}>{relFromIso(comment.createdAt)}</Text>
               {comment.editedAt ? <Text style={[ct.meta, { fontFamily: f.body }]}>· {t('comment_edited_tag')}</Text> : null}
             </View>
@@ -573,4 +577,5 @@ const ct = StyleSheet.create({
   mentionTitle: { fontSize: 15, color: color.ink, marginBottom: space.sm },
   mentionResultRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   mentionResultName: { fontSize: 13.5, color: color.ink },
+  mentionResultUsername: { fontSize: 11.5, color: color.ink3, marginTop: 1 },
 });

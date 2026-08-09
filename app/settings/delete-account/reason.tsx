@@ -26,7 +26,7 @@ export default function DeleteAccountReason() {
 
   return (
     <Screen>
-      <StepHeader title={t('delete_account_reason_title')} onBack={() => router.back()} />
+      <StepHeader title={t('delete_account_reason_title')} onBack={() => router.back()} safeTop />
 
       <Card>
         {DELETION_REASON_CODES.map((code, i) => {

@@ -24,6 +24,7 @@ export interface MyCoachProfileDto {
 export interface CoachDirectoryEntryDto {
   id: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -213,6 +214,7 @@ export class CoachService {
     user: {
       id: string;
       name: string;
+      username: string;
       initials: string;
       tone: string;
       avatarUrl: string | null;
@@ -231,6 +233,7 @@ export class CoachService {
     return {
       id: user.id,
       name: user.name,
+      username: user.username,
       initials: user.initials,
       tone: user.tone,
       avatarUrl: user.avatarUrl,

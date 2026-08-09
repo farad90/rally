@@ -46,6 +46,21 @@ export class ProfileVisibilityService {
     return 'none';
   }
 
+  /**
+   * Rally UX/Product PRD Phase 4 — a public wrapper around the private
+   * `computeTier`, reused by every new profile-aggregate endpoint (Match
+   * History, Active Ladders/Competitions, Communities, Followers/
+   * Following) so each one gates itself the exact same way
+   * `getVisibleProfile` already gates bio/achievements/recentActivity —
+   * one tier computation, not five reimplementations of it.
+   */
+  async getTier(
+    viewerUserId: string | null,
+    targetUserId: string,
+  ): Promise<VisibilityTier> {
+    return this.computeTier(viewerUserId, targetUserId);
+  }
+
   async getVisibleProfile(viewerUserId: string | null, targetUserId: string) {
     const tier = await this.computeTier(viewerUserId, targetUserId);
     const target = await this.prisma.user.findUniqueOrThrow({
@@ -62,6 +77,7 @@ export class ProfileVisibilityService {
     const basics = {
       id: target.id,
       name: target.name,
+      username: target.username,
       initials: target.initials,
       tone: target.tone,
       avatarUrl: target.avatarUrl,
@@ -107,10 +123,20 @@ export class ProfileVisibilityService {
    * fixture) — see CompetitionsService.redactFixtureResultsForPrivacy,
    * the one real call site as of Phase 5.
    */
+  /**
+   * `competitionId: string | null` — Phase 3 (dedicated Match page)
+   * extension: an ad-hoc/Friendly Match result has no Competition at all
+   * to fall back to a shared-membership check against. `null` skips
+   * straight past that branch to `false`, exactly mirroring the existing
+   * "standalone competition, no shared community to fall back on" case
+   * just below (a communityId-less Competition already produces the
+   * identical outcome) — not a new rule, just an early exit for a second
+   * real case that behaves the same way.
+   */
   async canViewParticipantResult(
     viewerUserId: string | null,
     participantUserId: string,
-    competitionId: string,
+    competitionId: string | null,
   ): Promise<boolean> {
     if (viewerUserId === participantUserId) return true;
 
@@ -132,6 +158,8 @@ export class ProfileVisibilityService {
       },
     });
     if (approvedFollow) return true;
+
+    if (!competitionId) return false; // no Competition at all (ad-hoc match) — no shared community to fall back on
 
     const competition = await this.prisma.competition.findUnique({
       where: { id: competitionId },

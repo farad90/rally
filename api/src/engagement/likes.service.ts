@@ -15,6 +15,7 @@ export interface LikerDto {
   likeId: string;
   userId: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -113,7 +114,7 @@ export class LikesService {
       take: opts.limit + 1,
       include: {
         user: {
-          select: { id: true, name: true, initials: true, tone: true, avatarUrl: true },
+          select: { id: true, name: true, username: true, initials: true, tone: true, avatarUrl: true },
         },
       },
     });
@@ -124,6 +125,7 @@ export class LikesService {
         likeId: r.id,
         userId: r.user.id,
         name: r.user.name,
+        username: r.user.username,
         initials: r.user.initials,
         tone: r.user.tone,
         avatarUrl: r.user.avatarUrl,

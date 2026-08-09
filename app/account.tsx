@@ -8,7 +8,8 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { SheetHandle, StagePlaceholder, useFonts2 } from '@/components/ui';
+import { useRouter } from 'expo-router';
+import { StagePlaceholder, StepHeader, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 
 type Role = 'player' | 'org' | 'club';
@@ -17,14 +18,14 @@ const ROLES: Role[] = ['player', 'org', 'club'];
 export default function Account() {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const [roleIdx, setRoleIdx] = useState(0);
 
   const roleLabel = (r: Role) => (r === 'player' ? t('role_player') : r === 'org' ? t('role_org') : t('role_club'));
 
   return (
     <View style={s.sheet}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>{t('account_title')}</Text>
+      <StepHeader title={t('account_title')} onBack={() => router.back()} safeTop />
 
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('switch_role_label')}</Text>
       <View style={s.roleRow}>
@@ -52,8 +53,7 @@ export default function Account() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 19, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   section: { fontSize: 13, color: color.ink2, marginTop: space.md, marginBottom: 10 },
   roleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   rolePill: {

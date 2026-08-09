@@ -20,6 +20,8 @@ import { TelegramCharterPosterService } from '../notifications/telegram-charter-
 import { BoxRolloverService } from './box-rollover/box-rollover.service';
 import { BoxLeagueRules } from './format-rules/box-league-rules';
 import { ProfileVisibilityService } from '../social/profile-visibility.service';
+import { CommunitiesService } from '../communities/communities.service';
+import { ActivityCardData } from '../activity/activity.service';
 
 @Injectable()
 export class CompetitionsService {
@@ -30,6 +32,7 @@ export class CompetitionsService {
     private readonly charterPoster: TelegramCharterPosterService,
     private readonly boxRollover: BoxRolloverService,
     private readonly profileVisibility: ProfileVisibilityService,
+    private readonly communities: CommunitiesService,
   ) {}
 
   async create(userId: string, dto: CreateCompetitionDto) {
@@ -37,6 +40,24 @@ export class CompetitionsService {
       where: { id: dto.sportId },
     });
     if (!sport) throw new NotFoundException(`Unknown sportId '${dto.sportId}'`);
+
+    // Phase 2 (Community Founder/Admin permissions) — a real, previously-
+    // missing authorization check. Every other content-creation service
+    // in this codebase already gates on a community permission before
+    // this phase; competition creation never did (confirmed via grep
+    // across the whole competitions/ directory before writing this),
+    // meaning any authenticated user could create a competition under any
+    // community by just supplying its id. A competition with no
+    // `communityId` (a standalone competition) needs no community
+    // permission — unchanged, covers both `create()`'s own direct path
+    // and `createCustom()` below, which shares this same `dto.communityId`.
+    if (dto.communityId) {
+      await this.communities.assertPermission(
+        dto.communityId,
+        userId,
+        'manage_competitions',
+      );
+    }
 
     if (dto.formatType === 'custom') {
       return this.createCustom(userId, dto, sport.id as SportId);
@@ -479,5 +500,90 @@ export class CompetitionsService {
     throw new ForbiddenException(
       'This competition belongs to a private community',
     );
+  }
+
+  /**
+   * Phase 3 (dedicated Match page) — resolves one `matchResult` Activity
+   * (Fixture-backed OR an ad-hoc Friendly Match, same distinction
+   * `ActivityService.buildCardData` already makes) into render-ready card
+   * data, gated by privacy. Lives here rather than on `ActivityService`
+   * (which is `@Global()` and already injected *into* this service) so it
+   * can reuse `assertViewable`/`ProfileVisibilityService` directly without
+   * creating a reverse module-dependency cycle.
+   *
+   * Deliberately stricter than `redactFixtureResultsForPrivacy` (used by
+   * `getById` for a competition's full fixture LIST, which nulls just the
+   * `result` field per blocked fixture so the list itself stays intact):
+   * this is a single dedicated page for ONE match, so a blocked viewer
+   * gets the whole page's own private/inaccessible state (a thrown
+   * `ForbiddenException`), never a partially-redacted card — PRD §8's
+   * "do not expose private data... never bypass authorization."
+   */
+  async getMatchDetail(
+    activityId: string,
+    viewerUserId: string | null,
+  ): Promise<ActivityCardData> {
+    const card = await this.activity.getCardDataForViewer(activityId, viewerUserId);
+    if (card.type !== 'matchResult') {
+      throw new NotFoundException('Match not found');
+    }
+
+    if (card.matchRefType === 'fixture') {
+      const fixture = await this.prisma.fixture.findUnique({
+        where: { id: card.matchRef },
+        select: {
+          stage: { select: { competitionId: true } },
+          entryA: { select: { memberUserIds: true } },
+          entryB: { select: { memberUserIds: true } },
+        },
+      });
+      if (!fixture) throw new NotFoundException('Match not found');
+      const competitionId = fixture.stage.competitionId;
+      await this.assertViewable(competitionId, viewerUserId);
+
+      const memberIds = [
+        ...((fixture.entryA?.memberUserIds as string[] | undefined) ?? []),
+        ...((fixture.entryB?.memberUserIds as string[] | undefined) ?? []),
+      ];
+      await this.assertParticipantsViewable(memberIds, viewerUserId, competitionId);
+      return card;
+    }
+
+    // Ad-hoc Friendly Match — no Competition/community at all.
+    // `winner.userId`/`loser.userId` are always set for this path (see
+    // ActivityCardParticipant's own doc comment — resolveUserParticipant
+    // always populates it, unlike a pair/team Entry's resolveParticipant).
+    const memberIds = [card.winner?.userId, card.loser?.userId].filter(
+      (v): v is string => Boolean(v),
+    );
+    await this.assertParticipantsViewable(memberIds, viewerUserId, null);
+    return card;
+  }
+
+  /** Throws if `viewerUserId` can't see ANY private participant's result
+   *  among `memberIds` — see `ProfileVisibilityService.canViewParticipantResult`. */
+  private async assertParticipantsViewable(
+    memberIds: string[],
+    viewerUserId: string | null,
+    competitionId: string | null,
+  ) {
+    if (!memberIds.length) return;
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: memberIds } },
+      select: { id: true, profileVisibility: true },
+    });
+    const privateIds = users
+      .filter((u) => u.profileVisibility === 'private')
+      .map((u) => u.id);
+    for (const uid of privateIds) {
+      const allowed = await this.profileVisibility.canViewParticipantResult(
+        viewerUserId,
+        uid,
+        competitionId,
+      );
+      if (!allowed) {
+        throw new ForbiddenException('This match is private');
+      }
+    }
   }
 }

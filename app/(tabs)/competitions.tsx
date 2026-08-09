@@ -4,7 +4,7 @@ import { CompetitionsScreen } from '@/components/competition';
 
 export default function Competitions() {
   return (
-    <Screen>
+    <Screen topInset>
       <CompetitionsScreen />
     </Screen>
   );

@@ -8,7 +8,9 @@ import { apiFetch } from '@/api/client';
 import {
   useCommunityQuery, useCommunityMembersQuery, useManagedCommunitiesQuery,
   useCommunitySearchQuery, useJoinCommunityMutation, useLeaveCommunityMutation,
+  hasManagedPermission, useSetAdminPermissionsMutation, useRemoveAdminMutation,
 } from '@/queries/community';
+import { ManagedCommunity } from '@/api/types';
 
 // B6 (Roadmap V2) — first store migrated from hand-rolled zustand to React
 // Query. These tests exercise the real query/mutation logic (request shape,
@@ -133,5 +135,64 @@ describe('useJoinCommunityMutation / useLeaveCommunityMutation', () => {
 
     expect(apiFetch).toHaveBeenCalledWith('/communities/c1/membership', { method: 'DELETE' });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['community', 'c1', 'members'] });
+  });
+});
+
+// Phase 2 (Community Founder/Admin permissions).
+describe('hasManagedPermission', () => {
+  const founder: ManagedCommunity = {
+    id: 'c1', name: 'Mountain Fox', sports: [], visibility: 'public', joinPolicy: 'open',
+    telegramGroupId: null, telegramGroupLanguage: null, createdAt: '2026-01-01',
+    myRole: 'founder', myPermissions: ['manage_events'],
+  };
+  const admin: ManagedCommunity = {
+    ...founder, id: 'c2', name: 'Tehran Tennis', myRole: 'admin', myPermissions: ['manage_polls'],
+  };
+
+  it('is true if ANY managed community grants the permission', () => {
+    expect(hasManagedPermission([founder, admin], 'manage_events')).toBe(true);
+    expect(hasManagedPermission([founder, admin], 'manage_polls')).toBe(true);
+  });
+
+  it('is false if no managed community grants the permission', () => {
+    expect(hasManagedPermission([founder, admin], 'manage_news')).toBe(false);
+  });
+
+  it('is false for undefined/empty managed lists', () => {
+    expect(hasManagedPermission(undefined, 'manage_events')).toBe(false);
+    expect(hasManagedPermission([], 'manage_events')).toBe(false);
+  });
+});
+
+describe('useSetAdminPermissionsMutation / useRemoveAdminMutation', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('PATCHes /communities/:id/members/:userId/permissions and invalidates members + managed', async () => {
+    (apiFetch as jest.Mock).mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'admin' });
+    const client = makeTestClient();
+    const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
+
+    const { result } = await renderHook(() => useSetAdminPermissionsMutation('c1'), { wrapper: wrapperFor(client) });
+    await result.current.mutateAsync({ userId: 'u1', permissions: ['manage_events', 'manage_polls'] });
+
+    expect(apiFetch).toHaveBeenCalledWith('/communities/c1/members/u1/permissions', {
+      method: 'PATCH',
+      body: { permissions: ['manage_events', 'manage_polls'] },
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['community', 'c1', 'members'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['communities', 'managed'] });
+  });
+
+  it('DELETEs /communities/:id/members/:userId/admin and invalidates members + managed', async () => {
+    (apiFetch as jest.Mock).mockResolvedValueOnce({ id: 'm1', userId: 'u1', role: 'member' });
+    const client = makeTestClient();
+    const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
+
+    const { result } = await renderHook(() => useRemoveAdminMutation('c1'), { wrapper: wrapperFor(client) });
+    await result.current.mutateAsync('u1');
+
+    expect(apiFetch).toHaveBeenCalledWith('/communities/c1/members/u1/admin', { method: 'DELETE' });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['community', 'c1', 'members'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['communities', 'managed'] });
   });
 });

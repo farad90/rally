@@ -4,7 +4,7 @@ import { ExploreScreen } from '@/components/explore';
 
 export default function Explore() {
   return (
-    <Screen>
+    <Screen topInset>
       <ExploreScreen />
     </Screen>
   );

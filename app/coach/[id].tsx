@@ -25,7 +25,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Avatar, Btn, RoleChip, SheetHandle, useFonts2 } from '@/components/ui';
+import { Avatar, Btn, RoleChip, Skeleton, StepHeader, useFonts2 } from '@/components/ui';
 import { SPORT_CONFIGS } from '@/components/explore';
 import { color, radius, space } from '@/theme/tokens';
 import { fmtNum, LOCALES } from '@/i18n';
@@ -54,9 +54,23 @@ export default function CoachDetail() {
     fetchCoachDetail(id).then(setCoach).catch(() => setCoach(null)).finally(() => setLoaded(true));
   }, [id]);
 
-  if (!loaded) return null;
+  if (!loaded) return (
+    <View style={s.sheet}>
+      <StepHeader onBack={() => router.back()} safeTop />
+      <View style={s.header}>
+        <Skeleton width={72} height={72} radius={36} />
+        <View style={{ flex: 1, gap: space.xs }}>
+          <Skeleton width="60%" height={18} />
+          <Skeleton width="40%" height={13} />
+        </View>
+      </View>
+      <Skeleton width="100%" height={60} style={{ marginBottom: space.md }} />
+      <Skeleton width="100%" height={44} />
+    </View>
+  );
   if (!coach) return (
     <View style={s.sheet}>
+      <StepHeader onBack={() => router.back()} safeTop />
       <Text style={[s.name, { fontFamily: f.body }]}>{t('coach_not_found')}</Text>
     </View>
   );
@@ -87,7 +101,7 @@ export default function CoachDetail() {
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <SheetHandle />
+      <StepHeader onBack={() => router.back()} safeTop />
 
       <View style={s.header}>
         <Avatar initials={coach.initials} tone={coach.tone} size={72} photoUrl={coach.avatarUrl} />
@@ -145,7 +159,7 @@ export default function CoachDetail() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.md },
   name: { fontSize: 19, color: color.ink },
   city: { fontSize: 13, color: color.ink2, marginTop: 2 },

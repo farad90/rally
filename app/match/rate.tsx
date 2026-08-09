@@ -14,16 +14,18 @@
  * uniqueness in this app (e.g. Like's own idempotent-on-conflict handling).
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Btn, SheetHandle, useFonts2 } from '@/components/ui';
+import { Btn, Chip, StepHeader, useFonts2 } from '@/components/ui';
 import { ToggleRow } from '@/components/competition-forms';
 import { color, space } from '@/theme/tokens';
 import { ApiError } from '@/api/errors';
 import { useToastStore } from '@/store/toast';
 import { useCreateReviewMutation } from '@/queries/reviews';
+import { useSubmitPlayerTraitsMutation } from '@/queries/playerTraits';
+import { PlayerTraitTag } from '@/api/types';
 
 type Category = 'sportsmanship' | 'communication' | 'punctuality' | 'overall';
 const CATEGORIES: Array<{ key: Category; labelKey: string }> = [
@@ -31,6 +33,14 @@ const CATEGORIES: Array<{ key: Category; labelKey: string }> = [
   { key: 'communication', labelKey: 'rate_category_communication' },
   { key: 'punctuality', labelKey: 'rate_category_punctuality' },
   { key: 'overall', labelKey: 'rate_category_overall' },
+];
+
+// Rally UX/Product PRD Phase 4 — the PRD's exact 12-item Player Traits
+// list, snake_case matching the backend enum's own values.
+const TRAIT_TAGS: PlayerTraitTag[] = [
+  'competitive', 'fair_play', 'respectful', 'positive',
+  'strategic', 'consistent', 'fun_to_play_with', 'good_partner',
+  'communicative', 'supportive', 'reliable', 'challenging',
 ];
 
 function StarRow({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
@@ -61,11 +71,14 @@ export default function RateMatch() {
     reviewedUserId: string; matchRef: string; matchRefType: 'fixture' | 'activity'; name?: string;
   }>();
   const createReview = useCreateReviewMutation();
+  const submitTraits = useSubmitPlayerTraitsMutation();
 
   const [ratings, setRatings] = useState<Record<Category, number>>({
     sportsmanship: 0, communication: 0, punctuality: 0, overall: 0,
   });
   const [wouldPlayAgain, setWouldPlayAgain] = useState(true);
+  const [selectedTraits, setSelectedTraits] = useState<PlayerTraitTag[]>([]);
+  const [traitsSubmitted, setTraitsSubmitted] = useState(false);
 
   const allRated = CATEGORIES.every((c) => ratings[c.key] > 0);
 
@@ -92,12 +105,32 @@ export default function RateMatch() {
     }
   };
 
+  const toggleTrait = (tag: PlayerTraitTag) => {
+    setSelectedTraits((prev) => (prev.includes(tag) ? prev.filter((t2) => t2 !== tag) : [...prev, tag]));
+  };
+
+  // Rally UX/Product PRD Phase 4 — a real, independent second submit
+  // action on this same screen (a player can rate, tag traits, both, or
+  // neither in the same visit) — never merged into the star-rating submit.
+  const onSubmitTraits = async () => {
+    if (selectedTraits.length === 0 || !reviewedUserId || !matchRef || !matchRefType) return;
+    try {
+      await submitTraits.mutateAsync({ ratedUserId: reviewedUserId, matchRef, matchRefType, traits: selectedTraits });
+      useToastStore.getState().show('player_traits_submitted_toast', 'info');
+      setTraitsSubmitted(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        useToastStore.getState().show('player_traits_already_submitted', 'error');
+      } else if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+        useToastStore.getState().show('player_traits_not_eligible', 'error');
+      }
+      // network errors are already toasted by the api client
+    }
+  };
+
   return (
-    <View style={s.sheet}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>
-        {t('match_rate_title', { name: name ?? '' })}
-      </Text>
+    <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
+      <StepHeader title={t('match_rate_title', { name: name ?? '' })} onBack={() => router.back()} safeTop />
 
       {CATEGORIES.map((c) => (
         <View key={c.key} style={s.categoryRow}>
@@ -117,17 +150,37 @@ export default function RateMatch() {
           onPress={allRated && !createReview.isPending ? onSubmit : undefined}
         />
       </View>
-    </View>
+
+      <Text style={[s.sectionTitle, { fontFamily: f.bodyBold }]}>{t('player_traits_section_title')}</Text>
+      <View style={s.traitWrap}>
+        {TRAIT_TAGS.map((tag) => (
+          <Chip
+            key={tag}
+            label={t(`player_trait_${tag}`)}
+            active={selectedTraits.includes(tag)}
+            onPress={() => toggleTrait(tag)}
+          />
+        ))}
+      </View>
+      <View style={{ marginTop: space.md }}>
+        <Btn
+          label={submitTraits.isPending ? '…' : traitsSubmitted ? t('player_traits_submitted_btn') : t('player_traits_submit_btn')}
+          kind="ghost"
+          onPress={selectedTraits.length > 0 && !submitTraits.isPending && !traitsSubmitted ? onSubmitTraits : undefined}
+        />
+      </View>
+    </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 18, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   categoryRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.line,
   },
   categoryLabel: { fontSize: 14, color: color.ink },
   starRow: { flexDirection: 'row', gap: 6 },
+  sectionTitle: { fontSize: 13, color: color.ink2, marginTop: space.lg, marginBottom: space.sm },
+  traitWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

@@ -26,7 +26,7 @@ export class NewsService {
   ) {}
 
   async create(userId: string, input: CreateNewsInput) {
-    await this.communities.assertAnyManager(userId);
+    await this.communities.assertAnyPermission(userId, 'manage_news');
     const created = await this.activity.create({
       type: 'worldNews',
       payload: {

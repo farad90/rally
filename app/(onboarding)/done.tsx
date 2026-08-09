@@ -38,7 +38,7 @@ export default function OnboardingDone() {
   };
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} topInset>
       <View style={s.body}>
         <View style={s.iconWrap}>
           <Feather name="check-circle" size={48} color={color.court} />

@@ -9,7 +9,9 @@ import {
 } from 'class-validator';
 import { AvatarSource } from '@prisma/client';
 
-class SportLevelDto {
+// Exported so UpdateMeDto (Rally UX/Product PRD Phase 4 — Edit Profile) can
+// reuse the identical shape rather than redeclaring it.
+export class SportLevelDto {
   @IsIn(['tennis', 'padel', 'pickleball'])
   sport!: 'tennis' | 'padel' | 'pickleball';
 

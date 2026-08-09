@@ -66,7 +66,7 @@ export default function DeleteAccountAction() {
 
   return (
     <Screen>
-      <StepHeader title={t('delete_account_action_title')} onBack={() => router.back()} />
+      <StepHeader title={t('delete_account_action_title')} onBack={() => router.back()} safeTop />
 
       <View style={s.optionsWrap}>
         {options.map((opt) => {

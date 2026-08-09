@@ -35,7 +35,7 @@ export default function SettingsPrivacy() {
 
   return (
     <Screen>
-      <StepHeader title={t('settings_section_privacy')} onBack={() => router.back()} />
+      <StepHeader title={t('settings_section_privacy')} onBack={() => router.back()} safeTop />
 
       <Text style={[s.section, { fontFamily: f.bodyBold }]}>{t('privacy_visibility_title')}</Text>
       <Card>

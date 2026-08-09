@@ -84,6 +84,7 @@ export class PartnerRequestsService implements OnModuleInit {
             select: {
               id: true,
               name: true,
+              username: true,
               initials: true,
               tone: true,
               avatarUrl: true,
@@ -94,6 +95,7 @@ export class PartnerRequestsService implements OnModuleInit {
       byId.get(id) ?? {
         id,
         name: 'Unknown',
+        username: 'unknown',
         initials: '??',
         tone: 'a1',
         avatarUrl: null,

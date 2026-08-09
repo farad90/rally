@@ -4,7 +4,7 @@ import { AlertsScreen } from '@/components/alerts';
 
 export default function Alerts() {
   return (
-    <Screen>
+    <Screen topInset>
       <AlertsScreen />
     </Screen>
   );

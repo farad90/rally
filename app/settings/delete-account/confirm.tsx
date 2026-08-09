@@ -49,7 +49,7 @@ export default function DeleteAccountConfirm() {
 
   return (
     <Screen>
-      <StepHeader title={t('delete_account_confirm_title')} onBack={() => router.back()} />
+      <StepHeader title={t('delete_account_confirm_title')} onBack={() => router.back()} safeTop />
 
       <Text style={[s.body, { fontFamily: f.body }]}>
         {t('delete_account_confirm_instruction', { name: user?.name ?? '' })}

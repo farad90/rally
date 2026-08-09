@@ -7,6 +7,7 @@ import { Comment } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActivityService } from '../activity/activity.service';
 import { EngagementNotifierService } from './engagement-notifier.service';
+import { CommunitiesService } from '../communities/communities.service';
 
 const DEFAULT_COMMENTS_LIMIT = 20;
 const MAX_COMMENTS_LIMIT = 50;
@@ -20,6 +21,7 @@ const MAX_COMMENTS_LIMIT = 50;
 export interface MentionRef {
   userId: string;
   name: string;
+  username: string;
   initials: string;
   tone: string;
   avatarUrl: string | null;
@@ -38,6 +40,7 @@ export interface CommentDto {
   id: string;
   authorId: string;
   authorName: string;
+  authorUsername: string;
   authorInitials: string;
   authorTone: string;
   authorAvatarUrl: string | null;
@@ -69,6 +72,7 @@ type CommentWithAuthor = Comment & {
   author: {
     id: string;
     name: string;
+    username: string;
     initials: string;
     tone: string;
     avatarUrl: string | null;
@@ -78,6 +82,7 @@ type CommentWithAuthor = Comment & {
 const AUTHOR_SELECT = {
   id: true,
   name: true,
+  username: true,
   initials: true,
   tone: true,
   avatarUrl: true,
@@ -108,6 +113,7 @@ export class CommentsService {
     private readonly prisma: PrismaService,
     private readonly activity: ActivityService,
     private readonly notifier: EngagementNotifierService,
+    private readonly communities: CommunitiesService,
   ) {}
 
   private async assertActivityExists(activityId: string): Promise<void> {
@@ -128,23 +134,21 @@ export class CommentsService {
   }
 
   /**
-   * "Community admin" — an active `manager` Membership on the Activity's
-   * own community, the exact role-gate check already used elsewhere for
-   * organizer/manager actions (see communities.service.ts,
-   * users/me-aggregates.service.ts's getMyManagedCommunities). An
-   * Activity with no communityId (a personal/friendly card) has no
-   * community admin at all.
+   * "Community admin" for content-moderation purposes — Phase 2 (Community
+   * Founder/Admin permissions) moved the actual check into
+   * `CommunitiesService.hasPermission` (the single source of truth every
+   * permission check in this codebase now defers to, never reimplemented
+   * inline) rather than this file's own duplicated inline query. Holds if
+   * the caller is this community's Founder, or an Admin with the
+   * `moderate_content` permission. An Activity with no communityId (a
+   * personal/friendly card) has no community admin at all.
    */
   private async isCommunityAdmin(
     communityId: string | null,
     userId: string,
   ): Promise<boolean> {
     if (!communityId) return false;
-    const membership = await this.prisma.membership.findFirst({
-      where: { communityId, userId, status: 'active', role: 'manager' },
-      select: { id: true },
-    });
-    return membership != null;
+    return this.communities.hasPermission(communityId, userId, 'moderate_content');
   }
 
   /** Resolves the current display data for a batch of mentioned userIds
@@ -174,6 +178,7 @@ export class CommentsService {
       id: comment.id,
       authorId: comment.authorId,
       authorName: comment.author.name,
+      authorUsername: comment.author.username,
       authorInitials: comment.author.initials,
       authorTone: comment.author.tone,
       authorAvatarUrl: comment.author.avatarUrl,

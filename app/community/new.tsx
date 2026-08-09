@@ -15,6 +15,7 @@ import { MultiSelectRow, SelectRow } from '@/components/competition-forms';
 import { SPORT_CONFIGS } from '@/components/explore';
 import { useCreateCommunityMutation } from '@/queries/community';
 import { CommunityVisibility, JoinPolicy, SportId } from '@/api/types';
+import { ApiError } from '@/api/errors';
 import { color, space } from '@/theme/tokens';
 
 export default function NewCommunity() {
@@ -69,7 +70,17 @@ export default function NewCommunity() {
           { value: 'invite_only', label: t('join_policy_invite_only') },
         ]}
       />
-      {create.isError ? <Text style={[s.errorText, { fontFamily: f.body }]}>{t('toast_network_error')}</Text> : null}
+      {create.isError ? (
+        <Text style={[s.errorText, { fontFamily: f.body }]}>
+          {/* PRD §6 — "An Organizer can only found one Community." Surfaces
+              CommunitiesService.create's 409 with its real message instead
+              of the generic network-error fallback used for everything
+              else. */}
+          {create.error instanceof ApiError && create.error.status === 409
+            ? t('community_already_founder_error')
+            : t('toast_network_error')}
+        </Text>
+      ) : null}
       <Btn
         label={create.isPending ? '…' : t('community_create_btn')}
         kind={valid && !create.isPending ? 'court' : 'ghost'}

@@ -3,6 +3,7 @@
  * Mirrors rally-ux-ui-system.md §4. New tokens get APPENDED here;
  * never create per-domain token files.
  */
+import { Easing } from 'react-native';
 
 export const color = {
   ink: '#141A1F',
@@ -93,4 +94,43 @@ export const type = {
   meta: 12,
   micro: 10.5,
   tab: 10,
+} as const;
+
+/**
+ * UX Reset Phase 2 (§12) — a shared motion system. Pure consolidation of
+ * the values already hand-picked at each of the 7 `Animated.timing`/
+ * `Animated.spring` call sites in `src/components/ui.tsx` (the only file
+ * that ever calls either) — every numeric value here is copied verbatim
+ * from its original inline call site, none retuned. Named by role, not
+ * by raw number, so a future call site reuses the same feel on purpose
+ * rather than picking a fresh literal.
+ */
+export const motion = {
+  duration: {
+    /** Like-button pop (scale up before the spring settles back). */
+    fast: 90,
+    /** Toggle knob slide. */
+    base: 180,
+    /** Toast enter. */
+    slowIn: 220,
+    /** Toast exit. */
+    slowOut: 160,
+    /** UX Reset Phase 3 (§14) — Skeleton's ambient opacity pulse loop.
+     *  A new, deliberate value, not copied from an existing call site —
+     *  no ambient/looping animation existed anywhere before this. */
+    pulse: 800,
+  },
+  easing: {
+    out: Easing.out(Easing.quad),
+    outCubic: Easing.out(Easing.cubic),
+    inCubic: Easing.in(Easing.cubic),
+  },
+  spring: {
+    /** Like-button pop settle. */
+    snappy: { friction: 4 },
+    /** Checkbox check-mark pop. */
+    soft: { friction: 5 },
+    /** Drag-down-to-dismiss release (SheetHandle). */
+    gentle: { friction: 6 },
+  },
 } as const;

@@ -85,8 +85,15 @@ function showActionError(err: unknown, title: string) {
 /* ------------------------------------------------------------------ */
 /* §14.4 — likes list modal. Tap-to-load-more (same affordance A9's       */
 /* "Load earlier messages" already established), not infinite scroll.     */
+/* Rally UX/Product PRD Phase 6 — both exported (were module-private):    */
+/* no current call site outside this file needs them directly yet         */
+/* (ActivityEngagement already uses them internally, and is itself        */
+/* exported/reused by app/match/[id].tsx and app/event/[id].tsx), but      */
+/* exporting them is what the roadmap explicitly asked for and costs       */
+/* nothing — a future "who's going"-style list can reuse LikerRow's row   */
+/* shape directly without going through the full engagement wrapper.      */
 /* ------------------------------------------------------------------ */
-function LikerRow({ liker }: { liker: LikerDto }) {
+export function LikerRow({ liker }: { liker: LikerDto }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const router = useRouter();
@@ -120,7 +127,10 @@ function LikerRow({ liker }: { liker: LikerDto }) {
       onPress={() => router.push({ pathname: '/profile/[userId]', params: { userId: liker.userId } })}
     >
       <Avatar initials={liker.initials} tone={liker.tone} photoUrl={liker.avatarUrl} size={40} />
-      <Text style={[st.likerName, { fontFamily: f.bodyMed }]} numberOfLines={1}>{liker.name}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[st.likerName, { fontFamily: f.bodyMed }]} numberOfLines={1}>{liker.name}</Text>
+        <Text style={[st.likerUsername, { fontFamily: f.body }]} numberOfLines={1}>{`@${liker.username}`}</Text>
+      </View>
       {!isMe ? (
         <Pressable
           style={[st.likerFollowBtn, myFollow?.status === 'active' && st.likerFollowBtnOn]}
@@ -138,7 +148,7 @@ function LikerRow({ liker }: { liker: LikerDto }) {
   );
 }
 
-function LikesListModal({ activityId, visible, onClose }: { activityId: string; visible: boolean; onClose: () => void }) {
+export function LikesListModal({ activityId, visible, onClose }: { activityId: string; visible: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const f = useFonts2();
   const [likers, setLikers] = useState<LikerDto[] | null>(null);
@@ -223,7 +233,14 @@ function LikesListModal({ activityId, visible, onClose }: { activityId: string; 
  * like toggle, the likers-list modal (§14.4, unrelated to comments), and
  * the live comment count badge ActionBar itself displays.
  */
-function ActivityEngagement({ activityId, initialLikes, initialComments, initialLikedByMe }: {
+/**
+ * Exported (Phase 3, dedicated Match/Event pages) so a standalone detail
+ * screen can render the exact same real like/comment surface a feed card
+ * gets, instead of rebuilding it — the underlying data shape
+ * (activityId + counts) is identical whether the caller is a feed card or
+ * a detail page.
+ */
+export function ActivityEngagement({ activityId, initialLikes, initialComments, initialLikedByMe }: {
   activityId: string; initialLikes: number; initialComments: number; initialLikedByMe: boolean;
 }) {
   const { t } = useTranslation();
@@ -331,8 +348,12 @@ export function MatchResultCard({ data }: { data: MatchResultCardData }) {
   // disabled to a bystander.
   const opponent = myUserId === winner.userId ? loser : myUserId === loser.userId ? winner : undefined;
   const canRate = !!(data.matchRefType && data.matchRef && opponent);
+  // Phase 3 (dedicated Match page) — only real Activity-backed cards have
+  // a detail page to open (the headless card-render route and any
+  // not-yet-backed mock path never do); tapping the card body opens it,
+  // avatars/rate-action keep their own specific destinations.
   return (
-    <Card>
+    <Card onPress={data.activityId ? () => router.push({ pathname: '/match/[id]', params: { id: data.activityId! } }) : undefined}>
       <Head initials={winner.initials} tone={winner.tone} photoUrl={winner.avatarUrl} title={winner.name} role="player" meta={meta} ctx={data.competitionName ?? undefined} userId={winner.userId} />
       <View style={st.body}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -649,6 +670,7 @@ export interface EventCardData {
 export function EventCard({ data }: { data: EventCardData }) {
   const { t } = useTranslation();
   const f = useFonts2();
+  const router = useRouter();
   const [rsvp, setRsvp] = useState(data.eventMyRsvp);
   const [going, setGoing] = useState(data.eventGoingCount);
   const [busy, setBusy] = useState(false);
@@ -673,8 +695,11 @@ export function EventCard({ data }: { data: EventCardData }) {
     }
   };
 
+  // Phase 3 (dedicated Event page) — tapping the card body opens it, the
+  // RSVP buttons/strip below keep their own specific behavior (they're
+  // their own nested Pressables, same precedent as MatchResultCard).
   return (
-    <Card>
+    <Card onPress={() => router.push({ pathname: '/event/[id]', params: { id: data.eventId } })}>
       <Head initials={orgInitials} tone="a3" role="org" title={data.communityName ?? ''}
         meta={`${data.createdAt ? relFromIso(data.createdAt) : ''} · ${t('posted_event')}`} />
       <View style={st.body}>
@@ -1211,7 +1236,8 @@ const st = StyleSheet.create({
   likesModalLoadMore: { paddingVertical: 12, alignItems: 'center' },
   likesModalLoadMoreText: { fontSize: 13, color: color.court },
   likerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  likerName: { flex: 1, fontSize: 14, color: color.ink },
+  likerName: { fontSize: 14, color: color.ink },
+  likerUsername: { fontSize: 12, color: color.ink3, marginTop: 1 },
   likerFollowBtn: { borderRadius: radius.chip, paddingVertical: 7, paddingHorizontal: 14, backgroundColor: color.court },
   likerFollowBtnOn: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   likerFollowText: { fontSize: 12.5, color: color.white },

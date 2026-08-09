@@ -233,13 +233,11 @@ function RootLayout() {
           <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
 
-        {/* Instagram-style gesture navigation (2026-08-06) — every screen
-            below shares ONE options object (SECONDARY_SCREEN_OPTIONS,
-            src/lib/navigationOptions.ts) instead of each repeating its own
-            `{ presentation: 'modal' }` literal, so the drag-down-to-
-            dismiss config (gestureDirection: 'vertical', iOS) has a
-            single source of truth. This overrides §14.8's earlier,
-            narrower scope-down — see CLAUDE.md's dated section. */}
+        {/* UX Reset Phase 1 — every screen below shares ONE options object
+            (SECONDARY_SCREEN_OPTIONS, src/lib/navigationOptions.ts): a
+            plain horizontal card push (`<` back button + swipe-left-back),
+            single source of truth. Supersedes the 2026-08-06 vertical
+            drag-down-to-dismiss model — see CLAUDE.md's dated section. */}
         <Stack.Protected guard={showApp}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="account" options={SECONDARY_SCREEN_OPTIONS} />
@@ -247,9 +245,12 @@ function RootLayout() {
           <Stack.Screen name="chat/[id]" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="coach/[id]" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="profile/[userId]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="profile/edit" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="profile/followers" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="profile/following" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="profile/communities" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="community/[id]" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="community/new" options={SECONDARY_SCREEN_OPTIONS} />
-          <Stack.Screen name="create" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="create-event" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="create-poll" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="create-announcement" options={SECONDARY_SCREEN_OPTIONS} />
@@ -263,6 +264,8 @@ function RootLayout() {
           <Stack.Screen name="challenge/friendly-match" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="match/report-score" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="match/rate" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="match/[id]" options={SECONDARY_SCREEN_OPTIONS} />
+          <Stack.Screen name="event/[id]" options={SECONDARY_SCREEN_OPTIONS} />
           <Stack.Screen name="settings" options={SECONDARY_SCREEN_OPTIONS} />
         </Stack.Protected>
       </Stack>

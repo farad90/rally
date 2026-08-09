@@ -196,7 +196,7 @@ describe('DeadlinesProcessor — walkoverPolicy for organizer-scheduled formats 
       ORGANIZER_ID,
       'competitions',
       'notif_fixture_needs_review',
-      { fixtureId: FIXTURE_ID },
+      { fixtureId: FIXTURE_ID, competitionId: 'comp-1' },
     );
   });
 
@@ -222,7 +222,7 @@ describe('DeadlinesProcessor — walkoverPolicy for organizer-scheduled formats 
       ORGANIZER_ID,
       'competitions',
       'notif_fixture_needs_review',
-      { fixtureId: FIXTURE_ID },
+      { fixtureId: FIXTURE_ID, competitionId: 'comp-1' },
     );
   });
 
@@ -261,7 +261,7 @@ describe('DeadlinesProcessor — walkoverPolicy for organizer-scheduled formats 
       'user-loser',
       'competitions',
       'notif_match_result_confirmed',
-      { fixtureId: FIXTURE_ID, winnerEntryId: 'entry-a' },
+      { fixtureId: FIXTURE_ID, winnerEntryId: 'entry-a', competitionId: 'comp-1' },
     );
   });
 

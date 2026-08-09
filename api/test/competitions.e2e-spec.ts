@@ -1463,7 +1463,14 @@ describe('Competitions (e2e)', () => {
           .expect(201);
       }
 
-      const competition = await createCompetition(a.token, {
+      // Rally UX/Product PRD Phase 2 (Community Founder/Admin permissions)
+      // — creating a competition under a community now requires
+      // manage_competitions there (a real, previously-missing gate this
+      // phase fixed); `a` here is a plain joined Member, not the Founder,
+      // so the community's own Founder (`manager`) creates it instead —
+      // the entries array below still makes `a`/`b` the real participants
+      // under test, unaffected by who calls create().
+      const competition = await createCompetition(manager.token, {
         sportId: 'tennis',
         name: 'E2E Privacy Gate Community Ladder',
         formatType: 'ladder',

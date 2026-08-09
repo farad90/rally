@@ -14,7 +14,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Btn, Chip, SheetHandle, TextField, useFonts2 } from '@/components/ui';
+import { Btn, Chip, StepHeader, TextField, useFonts2 } from '@/components/ui';
 import { color, radius, shadow, space } from '@/theme/tokens';
 import { currentLocale, fmtDate, fmtNum } from '@/i18n';
 import { SPORT_CONFIGS } from '@/components/explore';
@@ -92,8 +92,7 @@ export default function CreatePartnerRequest() {
 
   return (
     <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: space.xl }}>
-      <SheetHandle />
-      <Text style={[s.title, { fontFamily: f.display }]}>{t('create_partner_request')}</Text>
+      <StepHeader title={t('create_partner_request')} onBack={() => router.back()} safeTop />
 
       <Text style={[s.label, { fontFamily: f.bodyMed }]}>{t('purpose_label')}</Text>
       <View style={s.chipWrap}>
@@ -217,8 +216,7 @@ export default function CreatePartnerRequest() {
 }
 
 const s = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg, paddingTop: space.sm },
-  title: { fontSize: 18, color: color.ink, marginBottom: space.md },
+  sheet: { flex: 1, backgroundColor: color.paper, paddingHorizontal: space.lg },
   label: { fontSize: 12.5, color: color.ink2, marginTop: space.md, marginBottom: space.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   stepperRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
