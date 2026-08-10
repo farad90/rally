@@ -58,21 +58,28 @@ RUN groupadd --system rally && useradd --system --gid rally rally
 
 COPY package*.json ./
 RUN npm ci --omit=dev
-# A real, previously-invisible bug found live on Liara: `prisma generate`
-# (deps stage, step 10) writes the actual generated Prisma Client code to
-# node_modules/.prisma/client — a SEPARATE directory from node_modules/
-# @prisma/client (the package itself, which just requires the generated
-# output at runtime). The fresh `npm ci --omit=dev` above reinstalls
-# @prisma/client but never regenerates it, so without this line the
-# container crash-loops on boot with "Cannot find module
-# '.prisma/client/default'" — confirmed via real container logs. Copying
-# the already-generated output from the deps stage (small — a few MB, not
-# the whole tree) avoids paying for a second full-project `prisma
-# generate` here.
-COPY --from=deps /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=deps /app/dist ./dist
 COPY --from=deps /app/prisma ./prisma
 COPY --from=deps /app/prisma.config.ts ./
+# A real bug found live on Liara (2026-08-10), superseding the previous
+# fix attempt this comment used to describe: on Prisma 5/6,
+# `prisma generate` (deps stage) wrote the generated client to a separate
+# node_modules/.prisma/client directory, so copying just that directory
+# across stages was enough. This repo is on Prisma 7 — its generator now
+# regenerates the client IN PLACE inside node_modules/@prisma/client
+# itself (default.js/edge.js/etc.), so the old
+# `COPY --from=deps .../node_modules/.prisma ...` only ever copied a tiny
+# leftover shim, never the real generated code — the fresh, ungenerated
+# @prisma/client this stage's own `npm ci --omit=dev` just installed was
+# never actually regenerated, and the container crash-looped on boot with
+# "Cannot find module '.prisma/client/default'" (confirmed via real
+# container logs — this had been silently serving stale, pre-Phase-2
+# builds for a while, since Liara keeps the last successfully-booted
+# release live when a new one crash-loops). Fixed by regenerating fresh,
+# directly against whatever `@prisma/client`/`prisma` CLI this stage
+# itself installed, rather than depending on cross-stage-copying an
+# output location that isn't stable across Prisma major versions.
+RUN npx prisma generate
 
 # A second real build-timeout bottleneck found live on Liara, right after
 # the node_modules-copy one above was fixed: `chown -R rally:rally /app`
