@@ -807,7 +807,7 @@ export class SeedingService {
         );
         const round1Fixtures = await tx.fixture.findMany({
           where: { stageId: stage.id, round: 1 },
-          orderBy: { createdAt: 'asc' },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         });
         tieFixtures = round1Fixtures;
       }
@@ -978,7 +978,7 @@ export class SeedingService {
       const round1 = await tx.fixture.findMany({
         where: { stageId, round: 1, parentFixtureId: null },
         include: { result: true },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       const byeIndex = round1.findIndex(
         (f) =>
@@ -992,7 +992,7 @@ export class SeedingService {
       const round2 = await tx.fixture.findMany({
         where: { stageId, round: 2, parentFixtureId: null },
         include: { result: true },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       if (round2.length > 0) {
         const { nextMatchIndex } = nextSlot(byeIndex);

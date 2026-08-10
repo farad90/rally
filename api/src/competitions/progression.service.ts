@@ -161,14 +161,14 @@ export class ProgressionService {
     // never actually exercised for Team).
     const roundFixtures = await this.prisma.fixture.findMany({
       where: { stageId, round, parentFixtureId: null },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixtureId);
     if (matchIndex === -1) return;
 
     const nextRoundFixtures = await this.prisma.fixture.findMany({
       where: { stageId, round: round + 1, parentFixtureId: null },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     if (nextRoundFixtures.length === 0) return; // this round was the final
 
@@ -205,7 +205,7 @@ export class ProgressionService {
         round: fixture.round,
         parentFixtureId: null,
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
     if (matchIndex === -1) return;
@@ -233,7 +233,7 @@ export class ProgressionService {
         round: entry.round,
         parentFixtureId: null,
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const target = targetRoundFixtures[entry.matchIndex];
     if (!target) return;
@@ -270,7 +270,7 @@ export class ProgressionService {
         round: fixture.round,
         parentFixtureId: null,
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const matchIndex = roundFixtures.findIndex((f) => f.id === fixture.id);
     if (matchIndex === -1) return;
@@ -297,7 +297,7 @@ export class ProgressionService {
         round: next.round,
         parentFixtureId: null,
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const target = nextRoundFixtures[next.matchIndex];
     if (!target) return;
@@ -429,7 +429,7 @@ export class ProgressionService {
     const round1 = await this.prisma.fixture.findMany({
       where: { stageId, round: 1 },
       include: { result: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const allResolved = round1.every(
       (f) => f.status === 'walkover' || !!f.result?.confirmedByUserId,
