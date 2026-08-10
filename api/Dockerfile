@@ -61,35 +61,26 @@ RUN npm ci --omit=dev
 COPY --from=deps /app/dist ./dist
 COPY --from=deps /app/prisma ./prisma
 COPY --from=deps /app/prisma.config.ts ./
-# A real bug chased through THREE attempts on Liara (2026-08-10), folded
-# into one comment rather than left as separate superseded layers.
-# `prisma generate` (deps stage) writes generated, schema-specific client
-# code to node_modules/.prisma/client (the real bulk — query-engine WASM,
-# full generated types, several MB) — node_modules/@prisma/client is just
-# the published npm package's static shim files (default.js etc., each
-# just `require('.prisma/client/default')`, resolved via Node's normal
-# upward node_modules lookup). Both must exist together at runtime.
-# Attempt 1 (this line used to be the original, already-correct
-# `COPY --from=deps .../node_modules/.prisma ./node_modules/.prisma`):
-# still crash-looped on boot with "Cannot find module
-# '.prisma/client/default'" — root-caused NOT to this copy being wrong,
-# but to genuinely stale `liara logs` output being misread as current
-# (its "18 migrations found, applying migration 1 of 18..." was this
-# app's very first-ever deploy history, not the live release) — chasing
-# that misdiagnosis wasted attempt 2 rewriting this to a mistaken
-# Prisma-7-changed-its-output-location theory, which replaced this line
-# with a plain `RUN npx prisma generate` in this stage. THAT verified
-# clean in a real local `docker build`/`docker run` against this
-# session's own Postgres/Redis, but failed live on Liara's own build
-# infra with "Build timed out. It took about 20 minutes" at that exact
-# step (its generator engine very likely re-fetching a query-engine
-# artifact over the network there — something the deps stage's own
-# `prisma generate` a few steps earlier in the SAME build already paid
-# for once). Real, final fix: copy BOTH directories from the deps stage
-# — self-contained, no second network-dependent generate, and (unlike
-# either single-directory attempt above) actually complete.
+# `prisma generate` (deps stage, step 10) writes the actual generated
+# Prisma Client code to node_modules/.prisma/client — a SEPARATE, small
+# (a few MB) directory from node_modules/@prisma/client (the published
+# npm package itself, whose static shim files like default.js just
+# `require('.prisma/client/default')`, resolved via Node's normal
+# upward node_modules lookup — this stage's own `npm ci --omit=dev`
+# above already installs a complete, correct copy of that package on its
+# own; it does NOT need copying from the deps stage too). Without this
+# line the container crash-loops on boot with "Cannot find module
+# '.prisma/client/default'" — confirmed via a real local `docker build`/
+# `docker run` reproducing the exact crash with this line removed, then
+# a clean boot AND a real Prisma-backed query (not just /health/ready)
+# succeeding with it restored. (2026-08-10 postscript: this exact line,
+# unmodified, was live and correct all along — a `liara logs` read that
+# looked like a live crash on this exact error turned out to be stale,
+# buffered output from this app's very first-ever deploy, months earlier
+# — chasing that as if it were current wasted two full deploy cycles
+# rewriting this into a much larger, Liara-build-timeout-prone version
+# copying node_modules/@prisma/client too, which was never needed.)
 COPY --from=deps /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=deps /app/node_modules/@prisma/client ./node_modules/@prisma/client
 
 # A second real build-timeout bottleneck found live on Liara, right after
 # the node_modules-copy one above was fixed: `chown -R rally:rally /app`
