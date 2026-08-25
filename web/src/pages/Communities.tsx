@@ -9,6 +9,7 @@ import { ApiError } from '../api/client';
 import {
   Button,
   Card,
+  CardBody,
   Chip,
   CenterSpinner,
   EmptyState,
@@ -81,6 +82,7 @@ export default function Communities() {
 
       {showCreate && (
         <Card>
+          <CardBody>
           {error && <ErrorBox message={error} />}
           <Field label="نام جامعه">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="باشگاه تنیس ولیعصر" />
@@ -97,6 +99,7 @@ export default function Communities() {
           <Button kind="primary" block disabled={busy} onClick={submitCreate}>
             {busy ? '...' : 'ساخت جامعه'}
           </Button>
+          </CardBody>
         </Card>
       )}
 
@@ -110,6 +113,7 @@ export default function Communities() {
         <div className="stack">
           {list.data?.map((c) => (
             <Card key={c.id} onClick={() => navigate(`/communities/${c.id}`)}>
+              <CardBody>
               <div className="row row--between">
                 <p style={{ fontWeight: 700 }}>{c.name}</p>
                 {myRoleFor(c.id) && <Tag kind="amber">{ROLE_LABELS[myRoleFor(c.id)!]}</Tag>}
@@ -121,6 +125,7 @@ export default function Communities() {
                   </Tag>
                 ))}
               </div>
+              </CardBody>
             </Card>
           ))}
         </div>

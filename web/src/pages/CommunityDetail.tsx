@@ -6,7 +6,7 @@ import { getCommunity, getCommunityMembers, joinCommunity } from '../api/communi
 import { listCompetitions } from '../api/competitions';
 import { getMyCommunities, getMyManagedCommunities } from '../api/users';
 import { ApiError } from '../api/client';
-import { Button, Card, CenterSpinner, EmptyState, ErrorBox, Tag, SPORT_LABELS } from '../components/ui';
+import { Button, Card, CardBody, CenterSpinner, EmptyState, ErrorBox, Tag, SPORT_LABELS } from '../components/ui';
 
 export default function CommunityDetail() {
   const [, params] = useRoute('/communities/:id');
@@ -98,10 +98,12 @@ export default function CommunityDetail() {
           {competitions.data?.map((comp) => (
             <Link key={comp.id} href={`/competitions/${comp.id}`}>
               <Card>
+                <CardBody>
                 <div className="row row--between">
                   <p style={{ fontWeight: 700 }}>{comp.name}</p>
                   <Tag kind="neutral">{SPORT_LABELS[comp.sportId] ?? comp.sportId}</Tag>
                 </div>
+                </CardBody>
               </Card>
             </Link>
           ))}

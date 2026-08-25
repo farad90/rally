@@ -5,7 +5,7 @@ import { getCommunity } from '../api/communities';
 import { createLadder } from '../api/competitions';
 import { ApiError } from '../api/client';
 import type { Sport } from '../api/types';
-import { Button, Card, CenterSpinner, Chip, ErrorBox, Field, Input, Select, SPORT_LABELS } from '../components/ui';
+import { Button, Card, CardBody, CenterSpinner, Chip, ErrorBox, Field, Input, Select, SPORT_LABELS } from '../components/ui';
 
 export default function NewLadder() {
   const [, params] = useRoute('/communities/:id/new-ladder');
@@ -44,6 +44,7 @@ export default function NewLadder() {
 
   return (
     <Card>
+      <CardBody>
       <p className="title">لیگ رده‌بندی جدید</p>
       <p className="subtitle">داخل {community.data?.name}</p>
       {error && <ErrorBox message={error} />}
@@ -73,6 +74,7 @@ export default function NewLadder() {
       <Button kind="accent" block disabled={busy} onClick={submit}>
         {busy ? '...' : 'ساخت لیگ'}
       </Button>
+      </CardBody>
     </Card>
   );
 }

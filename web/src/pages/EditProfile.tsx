@@ -3,7 +3,7 @@ import { useLocation } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
 import type { Sport } from '../api/types';
-import { Button, Card, Chip, ErrorBox, Field, Input, Select, Textarea, SPORT_LABELS } from '../components/ui';
+import { Button, Card, CardBody, Chip, ErrorBox, Field, Input, Select, Textarea, SPORT_LABELS } from '../components/ui';
 
 const SPORTS: Sport[] = ['tennis', 'padel', 'pickleball'];
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
@@ -68,6 +68,7 @@ export default function EditProfile() {
 
   return (
     <Card>
+      <CardBody>
       <p className="title">ویرایش پروفایل</p>
       {error && <ErrorBox message={error} />}
 
@@ -129,6 +130,7 @@ export default function EditProfile() {
           انصراف
         </Button>
       </div>
+      </CardBody>
     </Card>
   );
 }

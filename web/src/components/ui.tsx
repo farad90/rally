@@ -1,4 +1,7 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { FaHeart, FaRegHeart } from 'react-icons/fa';
+import { FiMessageCircle, FiShare2 } from 'react-icons/fi';
+import type { IconType } from 'react-icons';
 
 export function Button({
   kind = 'primary',
@@ -49,18 +52,31 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select className="input" {...props} />;
 }
 
+/** railColor — a thin colored bar on the card's leading edge (logical
+ * inline-start, RTL-safe), matching the mobile app's own `Card` prop for
+ * the same purpose (e.g. an amber rail for a pending/organizer card). */
 export function Card({
   children,
   onClick,
+  railColor,
 }: {
   children: ReactNode;
   onClick?: () => void;
+  railColor?: string;
 }) {
+  const style = railColor ? { borderInlineStart: `3px solid ${railColor}` } : undefined;
   return (
-    <div className={onClick ? 'card card--tappable' : 'card'} onClick={onClick}>
+    <div className={onClick ? 'card card--tappable' : 'card'} onClick={onClick} style={style}>
       {children}
     </div>
   );
+}
+
+/** The card's own inner padded content area — Card itself has no padding
+ * (Head/Kicker sit flush with the card edges, per the mobile anatomy),
+ * so a card's body content wraps in this. */
+export function CardBody({ children }: { children: ReactNode }) {
+  return <div className="card__pad">{children}</div>;
 }
 
 export function Chip({
@@ -96,19 +112,142 @@ export function Avatar({
   tone,
   avatarUrl,
   size = 40,
+  ring,
 }: {
   initials: string;
   tone: string;
   avatarUrl?: string | null;
   size?: number;
+  /** A colored ring around the avatar — 'win' highlights a match winner,
+   * matching the mobile app's own MatchResultCard treatment. */
+  ring?: 'win' | 'court';
 }) {
+  const ringCls = ring ? ` avatar--ring-${ring}` : '';
   const style = { width: size, height: size, fontSize: size * 0.35, background: hueFor(tone) };
   if (avatarUrl) {
-    return <img className="avatar" style={style} src={avatarUrl} alt={initials} />;
+    return <img className={`avatar${ringCls}`} style={style} src={avatarUrl} alt={initials} />;
   }
   return (
-    <div className="avatar" style={style}>
+    <div className={`avatar${ringCls}`} style={style}>
       {initials}
+    </div>
+  );
+}
+
+export type RoleKind = 'player' | 'org' | 'club' | 'coach';
+const ROLE_LABELS: Record<RoleKind, string> = {
+  player: 'بازیکن',
+  org: 'برگزارکننده',
+  club: 'باشگاه',
+  coach: 'مربی',
+};
+
+export function RoleChip({ kind }: { kind: RoleKind }) {
+  const variant = kind === 'org' || kind === 'club' ? ' role-chip--org' : kind === 'coach' ? ' role-chip--coach' : '';
+  return <span className={`role-chip${variant}`}>{ROLE_LABELS[kind]}</span>;
+}
+
+/** A small pill labeling the card's own competition/community context —
+ * always LTR-safe direction (UGC names may be Latin), truncated. */
+export function CtxChip({ label }: { label: string }) {
+  return <span className="ctx-chip">{label}</span>;
+}
+
+/** A small uppercase eyebrow label above a card's Head (e.g. "چالش
+ * جدید") — mirrors the mobile app's Kicker. `icon` is any react-icons
+ * component (Fi* to match the mobile app's own Feather icon set). */
+export function Kicker({ label, icon: Icon }: { label: string; icon?: IconType }) {
+  return (
+    <div className={Icon ? 'kicker kicker--icon' : 'kicker'}>
+      {Icon && <Icon size={13} />}
+      {label}
+    </div>
+  );
+}
+
+/** The card anatomy's own Head row: avatar → name (+ optional RoleChip)
+ * → meta line, with an optional trailing CtxChip. `onClick` (e.g. "open
+ * this person's profile") is the caller's responsibility — kept a plain
+ * presentational row here since callers already wrap it in their own
+ * navigation (see activity-cards.tsx's PlayerLink). */
+export function CardHead({
+  avatar,
+  name,
+  meta,
+  role,
+  ctx,
+}: {
+  avatar: ReactNode;
+  name: ReactNode;
+  meta?: string;
+  role?: RoleKind;
+  ctx?: string;
+}) {
+  return (
+    <div className="card__head">
+      {avatar}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="row" style={{ gap: 6 }}>
+          <span className="card__head-name">{name}</span>
+          {role && <RoleChip kind={role} />}
+        </div>
+        {meta && <div className="card__head-meta">{meta}</div>}
+      </div>
+      {ctx && <CtxChip label={ctx} />}
+    </div>
+  );
+}
+
+/**
+ * The card anatomy's own ActionBar: like (real heart, red when liked) /
+ * comment count / share. Controlled when `onToggleLike` is given (a real
+ * activityId to persist against); otherwise a local-only cosmetic toggle,
+ * matching the mobile app's own controlled/uncontrolled duality.
+ */
+export function ActionBar({
+  likes,
+  comments,
+  liked: likedProp,
+  onToggleLike,
+  onShare,
+}: {
+  likes: number;
+  comments?: number;
+  liked?: boolean;
+  onToggleLike?: () => void;
+  onShare?: () => void;
+}) {
+  const [localLiked, setLocalLiked] = useState(false);
+  const controlled = onToggleLike != null;
+  const liked = controlled ? !!likedProp : localLiked;
+  const displayLikes = controlled ? likes : likes + (localLiked ? 1 : 0);
+
+  function pressLike() {
+    if (onToggleLike) onToggleLike();
+    else setLocalLiked((v) => !v);
+  }
+
+  return (
+    <div className="action-bar">
+      <button
+        type="button"
+        className={`action-bar__btn${liked ? ' action-bar__btn--liked' : ''}`}
+        onClick={pressLike}
+        aria-label="لایک"
+        aria-pressed={liked}
+      >
+        {liked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
+        <span className="action-bar__count">{fmtNum(displayLikes)}</span>
+      </button>
+      <button type="button" className="action-bar__btn" aria-label="نظرات">
+        <FiMessageCircle size={16} />
+        {comments != null && <span className="action-bar__count">{fmtNum(comments)}</span>}
+      </button>
+      <div className="action-bar__spacer" />
+      <button type="button" className="action-bar__btn" onClick={onShare} aria-label="اشتراک‌گذاری">
+        <FiShare2 size={16} />
+        <span>اشتراک</span>
+      </button>
     </div>
   );
 }

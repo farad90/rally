@@ -13,6 +13,7 @@ import {
   Avatar,
   Button,
   Card,
+  CardBody,
   CenterSpinner,
   Chip,
   EmptyState,
@@ -157,6 +158,7 @@ export default function PlayerProfile() {
   return (
     <div className="stack">
       <Card>
+        <CardBody>
         <div className="row row--between">
           <div className="row">
             <Avatar initials={p.initials} tone={p.tone} avatarUrl={p.avatarUrl} size={64} />
@@ -269,11 +271,13 @@ export default function PlayerProfile() {
             ))}
           </div>
         )}
+        </CardBody>
       </Card>
 
       {!isPrivate && (
         <>
           <Card>
+            <CardBody>
             <p style={{ fontWeight: 700 }}>لیگ‌های رده‌بندی فعال</p>
             {activeCompetitions.isLoading ? (
               <CenterSpinner />
@@ -294,10 +298,12 @@ export default function PlayerProfile() {
                 ))}
               </div>
             )}
+            </CardBody>
           </Card>
 
           {others.length > 0 && (
             <Card>
+              <CardBody>
               <p style={{ fontWeight: 700 }}>مسابقات فعال دیگر</p>
               <div className="stack">
                 {others.map((c) => (
@@ -312,6 +318,7 @@ export default function PlayerProfile() {
                   </div>
                 ))}
               </div>
+              </CardBody>
             </Card>
           )}
 

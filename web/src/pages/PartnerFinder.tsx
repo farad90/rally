@@ -18,6 +18,8 @@ import {
   Avatar,
   Button,
   Card,
+  CardBody,
+  CardHead,
   Chip,
   EmptyState,
   ErrorBox,
@@ -95,20 +97,23 @@ function RequestCard({ r }: { r: PartnerRequest }) {
 
   return (
     <Card>
+      <CardHead
+        avatar={<Avatar initials={r.creator.initials} tone={r.creator.tone} avatarUrl={r.creator.avatarUrl} />}
+        name={r.creator.name}
+        role="player"
+        meta={`${PURPOSE_LABELS[r.purpose] ?? r.purpose} · ${FORMAT_LABELS[r.format]} · ${fmtRelative(r.createdAt)}`}
+        ctx={SPORT_LABELS[r.sportId] ?? r.sportId}
+      />
+      <CardBody>
       <div className="row row--between">
-        <span style={{ fontWeight: 700 }}>
-          {SPORT_LABELS[r.sportId] ?? r.sportId} · {PURPOSE_LABELS[r.purpose] ?? r.purpose} · {FORMAT_LABELS[r.format]}
-        </span>
         <Tag kind={r.status === 'open' ? 'amber' : r.status === 'filled' ? 'win' : 'neutral'}>
           {STATUS_LABELS[r.status] ?? r.status}
         </Tag>
       </div>
-      <ParticipantRow p={r.creator} />
       <div className="row row--wrap">
         <span className="muted">سطح {fmtNum(r.levelMin)}–{fmtNum(r.levelMax)}</span>
         <span className="muted">{fmtNum(r.accepted.length)}/{fmtNum(r.playersNeeded)} نفر</span>
         {r.city && <span className="muted">شهر: {r.city}</span>}
-        <span className="muted">{fmtRelative(r.createdAt)}</span>
       </div>
       <p className="numeral muted">{new Date(r.scheduledAt).toLocaleString('fa-IR')}</p>
       {error && <ErrorBox message={error} />}
@@ -168,6 +173,7 @@ function RequestCard({ r }: { r: PartnerRequest }) {
           </Button>
         )}
       </div>
+      </CardBody>
     </Card>
   );
 }
@@ -249,6 +255,7 @@ export default function PartnerFinder() {
 
       {showCreate && (
         <Card>
+          <CardBody>
           {error && <ErrorBox message={error} />}
           <Field label="رشته">
             <div className="row row--wrap">
@@ -339,6 +346,7 @@ export default function PartnerFinder() {
           <Button kind="accent" block disabled={busy} onClick={submit}>
             {busy ? '...' : 'ثبت آگهی'}
           </Button>
+          </CardBody>
         </Card>
       )}
 

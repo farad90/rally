@@ -6,7 +6,7 @@ import { getCompetition } from '../api/competitions';
 import { confirmResult, disputeResult, reportResult } from '../api/results';
 import { ApiError } from '../api/client';
 import { resolveScoringRules, validateReporterScore } from '../lib/scoreValidation';
-import { Button, Card, CenterSpinner, ErrorBox, Input } from '../components/ui';
+import { Button, Card, CardBody, CenterSpinner, ErrorBox, Input } from '../components/ui';
 
 const TENNIS_PRESET_LABELS: Record<string, string> = {
   standardBestOf3: 'دو ست از سه ست، ست سوم کامل',
@@ -123,7 +123,9 @@ export default function ReportResult() {
   if (!fixture || !competition.data) {
     return (
       <Card>
+        <CardBody>
         <ErrorBox message="بازی پیدا نشد" />
+        </CardBody>
       </Card>
     );
   }
@@ -149,6 +151,7 @@ export default function ReportResult() {
 
   return (
     <Card>
+      <CardBody>
       <p className="title">ثبت نتیجه</p>
       {error && <ErrorBox message={error} />}
 
@@ -235,6 +238,7 @@ export default function ReportResult() {
           </Button>
         </div>
       )}
+      </CardBody>
     </Card>
   );
 }

@@ -13,6 +13,7 @@ import {
   Avatar,
   Button,
   Card,
+  CardBody,
   CenterSpinner,
   EmptyState,
   ErrorBox,
@@ -139,6 +140,7 @@ export default function CompetitionDetail() {
 
       {!myEntry && (
         <Card>
+          <CardBody>
           <p className="subtitle">هنوز عضو این {isTeam ? 'مسابقه' : 'لیگ'} نیستی</p>
           {requiredPartnerCount > 0 && (
             <div className="stack">
@@ -159,10 +161,12 @@ export default function CompetitionDetail() {
           <Button kind="accent" block disabled={joining} onClick={() => join(requiredPartnerCount)}>
             {joining ? '...' : isTeam ? 'پیوستن با تیمت' : requiredPartnerCount > 0 ? 'پیوستن با پارتنر' : 'پیوستن به لیگ'}
           </Button>
+          </CardBody>
         </Card>
       )}
 
       <Card>
+        <CardBody>
         <p style={{ fontWeight: 700 }}>جدول رده‌بندی</p>
         {standings.length === 0 ? (
           <EmptyState title="هنوز رتبه‌بندی‌ای نیست" />
@@ -190,10 +194,12 @@ export default function CompetitionDetail() {
             })}
           </div>
         )}
+        </CardBody>
       </Card>
 
       {myEntry && (
         <Card>
+          <CardBody>
           <p style={{ fontWeight: 700 }}>چالش‌پذیرها</p>
           {challengeable.isLoading ? (
             <CenterSpinner />
@@ -225,6 +231,7 @@ export default function CompetitionDetail() {
               })}
             </div>
           )}
+          </CardBody>
         </Card>
       )}
 

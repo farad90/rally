@@ -7,7 +7,7 @@ import { ApiError } from '../api/client';
 import type { Competition, MyChallenge } from '../api/types';
 import { useUserProfiles } from '../hooks/useUserProfiles';
 import { PlayerLink } from '../components/activity-cards';
-import { Button, Card, CenterSpinner, EmptyState, ErrorBox, Tag, fmtRelative } from '../components/ui';
+import { Button, Card, CardBody, CenterSpinner, EmptyState, ErrorBox, Tag, fmtRelative } from '../components/ui';
 
 interface OpponentInfo {
   name?: string;
@@ -133,6 +133,7 @@ export default function Challenges() {
       {items.length === 0 && <EmptyState title="چالشی نداری" hint="از صفحه یک لیگ، به حریف چالش بده" />}
       {items.map((ch: MyChallenge) => (
         <Card key={ch.id}>
+          <CardBody>
           <div className="row row--between">
             <PlayerLink userId={opponentInfo[ch.id]?.userId}>
               <p style={{ fontWeight: 700 }}>{opponentInfo[ch.id]?.name ?? 'حریف'}</p>
@@ -170,6 +171,7 @@ export default function Challenges() {
               ثبت / مشاهده نتیجه
             </Button>
           )}
+          </CardBody>
         </Card>
       ))}
     </div>

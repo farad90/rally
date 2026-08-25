@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { getNotifications, markNotificationRead } from '../api/notifications';
 import type { NotificationEvent } from '../api/types';
-import { Card, CenterSpinner, EmptyState, ErrorBox, fmtRelative } from '../components/ui';
+import { Card, CardBody, CenterSpinner, EmptyState, ErrorBox, fmtRelative } from '../components/ui';
 
 const NOTIF_LABELS: Record<string, string> = {
   notif_challenge_received: 'یک چالش جدید دریافت کردی',
@@ -81,6 +81,7 @@ export default function Alerts() {
       {items.length === 0 && <EmptyState title="هشداری نداری" />}
       {items.map((n) => (
         <Card key={n.id} onClick={() => open(n)}>
+          <CardBody>
           <div className="row row--between">
             <div className="row">
               {!n.readAt && <span className="topnav__ball" />}
@@ -88,6 +89,7 @@ export default function Alerts() {
             </div>
             <span className="muted">{fmtRelative(n.createdAt)}</span>
           </div>
+          </CardBody>
         </Card>
       ))}
     </div>

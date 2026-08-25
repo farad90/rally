@@ -8,7 +8,7 @@ import { ApiError } from '../api/client';
 import type { UserSearchResult, WireMessage } from '../api/types';
 import { PlayerLink } from '../components/activity-cards';
 import { UserPicker } from '../components/UserPicker';
-import { Avatar, Button, Card, CenterSpinner, ErrorBox, Input, Tag, fmtRelative } from '../components/ui';
+import { Avatar, Button, Card, CardBody, CenterSpinner, ErrorBox, Input, Tag, fmtRelative } from '../components/ui';
 
 const FRIENDLY_STATUS_LABELS: Record<string, string> = {
   pending: 'در انتظار پاسخ',
@@ -173,6 +173,7 @@ export default function Chat() {
       const theirPartnerName = theirPartnerId ? partnerById.get(theirPartnerId)?.name : undefined;
       return (
         <Card key={m.id}>
+          <CardBody>
           <div className="row row--between">
             <span style={{ fontWeight: 700 }}>چالش دوستانه · {isDoubles ? 'دونفره (دبل)' : 'تک‌نفره'}</span>
             <Tag kind={fm.status === 'accepted' ? 'win' : fm.status === 'pending' ? 'amber' : 'neutral'}>
@@ -218,6 +219,7 @@ export default function Chat() {
             </div>
           )}
           {fm.status === 'pending' && iAmProposer && <p className="muted">منتظر پاسخ حریف</p>}
+          </CardBody>
         </Card>
       );
     }
@@ -227,6 +229,7 @@ export default function Chat() {
       const iReportedThis = reportedLocally.has(m.id);
       return (
         <Card key={m.id}>
+          <CardBody>
           <div className="row row--between">
             <span style={{ fontWeight: 700 }}>{s.status === 'confirmed' ? 'نتیجه نهایی' : 'نتیجه ثبت‌شده'}</span>
             <Tag kind={s.youWon ? 'win' : 'loss'}>{s.youWon ? 'بردی' : 'باختی'}</Tag>
@@ -244,6 +247,7 @@ export default function Chat() {
               تأیید نتیجه
             </Button>
           ))}
+          </CardBody>
         </Card>
       );
     }
@@ -288,6 +292,7 @@ export default function Chat() {
 
       {acceptedProposal && !hasScoreMessage && (
         <Card>
+          <CardBody>
           <p style={{ fontWeight: 700 }}>ثبت نتیجه بازی دوستانه</p>
           <p className="subtitle">
             {acceptedProposal.friendlyMatch?.format === 'doubles'
@@ -326,6 +331,7 @@ export default function Chat() {
           <Button kind="accent" block disabled={busy} onClick={submitScore}>
             {busy ? '...' : 'ثبت نتیجه'}
           </Button>
+          </CardBody>
         </Card>
       )}
     </div>
