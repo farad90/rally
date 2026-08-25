@@ -1,0 +1,25 @@
+# Rally VPS reverse proxy — see deploy/RUNBOOK-VPS.md.
+# {$VAR} is Caddy's own native env-var substitution (no extra tooling
+# needed) — DOMAIN/API_DOMAIN come from the `caddy` service's
+# `environment:` block in docker-compose.yml, sourced from the repo
+# root .env.
+
+{$API_DOMAIN} {
+	reverse_proxy api:3000
+}
+
+{$DOMAIN} {
+	root * /srv/web
+	encode gzip
+	# SPA fallback — wouter (web/src/App.tsx) does client-side routing,
+	# so any path Caddy can't find as a real file (e.g. /players/abc on
+	# a hard reload) must still serve index.html and let the client
+	# router take over. Never cache index.html itself (it references
+	# hashed asset filenames that change every build); the hashed
+	# assets under /assets/ are safe to cache long-term.
+	try_files {path} /index.html
+	file_server
+	@indexHtml path /index.html /
+	header @indexHtml Cache-Control "no-cache"
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+}

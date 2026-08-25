@@ -32,6 +32,19 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["serve", "dist-web", "-l", "4173"],
       "port": 4173
+    },
+    {
+      "name": "rally-web-v2",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "web", "run", "dev"],
+      "port": 5180
+    },
+    {
+      "name": "rally-api-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "api", "run", "start:dev"],
+      "port": 3000,
+      "autoPort": true
     }
   ]
 }

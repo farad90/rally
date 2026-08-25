@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocation, useRoute } from 'wouter';
+import { useAuthStore } from '../store/auth';
+import { getChallengeableEntryIds, getCompetition, joinCompetition } from '../api/competitions';
+import { issueChallenge } from '../api/challenges';
+import { ApiError } from '../api/client';
+import type { Entry } from '../api/types';
+import { useUserProfiles } from '../hooks/useUserProfiles';
+import { PlayerLink } from '../components/activity-cards';
+import {
+  Avatar,
+  Button,
+  Card,
+  CenterSpinner,
+  EmptyState,
+  ErrorBox,
+  Tag,
+  SPORT_LABELS,
+  fmtNum,
+} from '../components/ui';
+
+function entryDisplayName(entry: Entry, profiles: ReturnType<typeof useUserProfiles>): string {
+  if (entry.name) return entry.name;
+  const first = entry.memberUserIds[0];
+  return (first && profiles[first]?.name) || 'بازیکن';
+}
+
+export default function CompetitionDetail() {
+  const [, params] = useRoute('/competitions/:id');
+  const [, navigate] = useLocation();
+  const id = params!.id;
+  const user = useAuthStore((s) => s.user);
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+
+  const competition = useQuery({ queryKey: ['competition', id], queryFn: () => getCompetition(id) });
+  const stage = competition.data?.stages[0];
+
+  const allMemberIds = (stage?.entries ?? []).flatMap((e) => e.memberUserIds);
+  const profiles = useUserProfiles(allMemberIds);
+
+  const myEntry = stage?.entries.find((e) => user && e.memberUserIds.includes(user.id));
+
+  const challengeable = useQuery({
+    queryKey: ['challengeable', stage?.id, myEntry?.id],
+    queryFn: () => getChallengeableEntryIds(stage!.id, myEntry!.id),
+    enabled: !!stage && !!myEntry,
+  });
+
+  async function join() {
+    if (!competition.data) return;
+    setError(null);
+    setJoining(true);
+    try {
+      await joinCompetition(competition.data.id);
+      qc.invalidateQueries({ queryKey: ['competition', id] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'خطا در پیوستن به لیگ');
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  async function challenge(entryId: string) {
+    if (!stage || !myEntry) return;
+    setError(null);
+    setBusyEntryId(entryId);
+    try {
+      await issueChallenge(stage.id, myEntry.id, entryId);
+      qc.invalidateQueries({ queryKey: ['challengeable', stage.id, myEntry.id] });
+      qc.invalidateQueries({ queryKey: ['my-challenges'] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'خطا در ارسال چالش');
+    } finally {
+      setBusyEntryId(null);
+    }
+  }
+
+  if (competition.isLoading) return <CenterSpinner />;
+  if (competition.error || !competition.data || !stage) return <ErrorBox message="لیگ پیدا نشد" />;
+  const c = competition.data;
+
+  const standings = [...stage.standingEntries].sort((a, b) => a.rank - b.rank);
+  const entryById = new Map(stage.entries.map((e) => [e.id, e]));
+  const challengeableEntries = (challengeable.data ?? [])
+    .map((eid) => entryById.get(eid))
+    .filter((e): e is Entry => !!e);
+
+  return (
+    <div className="stack">
+      <div>
+        <p className="title">{c.name}</p>
+        <div className="row row--wrap" style={{ marginTop: 6 }}>
+          <Tag kind="neutral">{SPORT_LABELS[c.sportId] ?? c.sportId}</Tag>
+          <Tag kind="neutral">لیگ رده‌بندی</Tag>
+        </div>
+      </div>
+
+      {error && <ErrorBox message={error} />}
+
+      {!myEntry && (
+        <Card>
+          <p className="subtitle">هنوز عضو این لیگ نیستی</p>
+          <Button kind="accent" block disabled={joining} onClick={join}>
+            {joining ? '...' : 'پیوستن به لیگ'}
+          </Button>
+        </Card>
+      )}
+
+      <Card>
+        <p style={{ fontWeight: 700 }}>جدول رده‌بندی</p>
+        {standings.length === 0 ? (
+          <EmptyState title="هنوز رتبه‌بندی‌ای نیست" />
+        ) : (
+          <div>
+            {standings.map((se) => {
+              const entry = entryById.get(se.entryId);
+              const isMe = entry?.id === myEntry?.id;
+              return (
+                <div className="standings-row" key={se.id}>
+                  <span className="numeral">{fmtNum(se.rank)}</span>
+                  <span style={{ fontWeight: isMe ? 800 : 500 }}>
+                    {entry ? (
+                      <PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>
+                        {entryDisplayName(entry, profiles)}
+                      </PlayerLink>
+                    ) : (
+                      '—'
+                    )}
+                    {isMe && <span className="muted"> (خودت)</span>}
+                  </span>
+                  <span className="numeral muted">{fmtNum(se.points)} امتیاز</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {myEntry && (
+        <Card>
+          <p style={{ fontWeight: 700 }}>چالش‌پذیرها</p>
+          {challengeable.isLoading ? (
+            <CenterSpinner />
+          ) : challengeableEntries.length === 0 ? (
+            <EmptyState title="فعلاً کسی چالش‌پذیر نیست" />
+          ) : (
+            <div className="stack">
+              {challengeableEntries.map((entry) => {
+                const first = entry.memberUserIds[0];
+                const profile = first ? profiles[first] : undefined;
+                return (
+                  <div className="row row--between" key={entry.id}>
+                    <PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>
+                      <div className="row">
+                        {profile && <Avatar initials={profile.initials} tone={profile.tone} avatarUrl={profile.avatarUrl} size={32} />}
+                        <span>{entryDisplayName(entry, profiles)}</span>
+                      </div>
+                    </PlayerLink>
+                    <Button
+                      size="sm"
+                      kind="primary"
+                      disabled={busyEntryId === entry.id}
+                      onClick={() => challenge(entry.id)}
+                    >
+                      {busyEntryId === entry.id ? '...' : 'چالش بده'}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <Button kind="ghost" block onClick={() => navigate('/challenges')}>
+        چالش‌های من
+      </Button>
+    </div>
+  );
+}

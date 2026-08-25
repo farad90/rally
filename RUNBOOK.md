@@ -1,4 +1,6 @@
-# Rally — Production Runbook
+# Rally — Production Runbook (Liara — SUPERSEDED, kept for history)
+
+> **2026-08-24: the Liara account described in this file lapsed (unrenewed) and was deleted, taking its hosted DB/Redis/Object Storage with it — everything.** This is exactly the failure mode §2's own "backups must be verified with a real restore drill" warning was written to prevent, and that drill never actually got run before the account was lost. Hosting has moved to a self-managed VPS with backups uploaded to storage independent of the VPS's own vendor account — see **`deploy/RUNBOOK-VPS.md`**, the current, authoritative deploy doc. This file is kept only as a historical record of the Liara-specific setup; don't follow it for a real deploy anymore.
 
 Covers the infrastructure-only Phase 1 launch-blocker tasks that require real account access the assistant does not have (Liara, Sentry, Expo/EAS): **1.3** (production DB/Redis + backups), **1.7** (secrets rotation), **1.9** (Admin Panel network restriction), and **1.10** (deploy + rollback). Every application-code change these tasks depend on is already implemented and tested (see `EXECUTION-ROADMAP.md`'s Phase 1 status) — what remains is provisioning real infrastructure and supplying real credentials.
 

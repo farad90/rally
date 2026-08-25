@@ -6,8 +6,14 @@ services:
       POSTGRES_USER: rally
       POSTGRES_PASSWORD: rally
       POSTGRES_DB: rally
+    # Bound to loopback only — reachable at localhost:5432 for local dev
+    # tools (psql, a GUI client) exactly as before, but never exposed on
+    # the VPS's public interface (see deploy/RUNBOOK-VPS.md). Containers
+    # on this compose network still reach it via the service name
+    # `postgres` regardless of this binding — host-port publishing and
+    # inter-container networking are independent in Docker.
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - rally_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,8 +25,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # Same loopback-only reasoning as postgres above.
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - rally_redis_data:/data
     healthcheck:
@@ -64,8 +71,12 @@ services:
       DATABASE_URL: postgresql://rally:rally@postgres:5432/rally?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
+    # Loopback-only, same reasoning as postgres/redis above — on the VPS,
+    # `caddy` (below) is the only service that should be reachable from
+    # the public internet; it reaches this one over the internal compose
+    # network as `api:3000`, independent of this host-port binding.
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     depends_on:
       postgres:
         condition: service_healthy
@@ -93,7 +104,37 @@ services:
       api:
         condition: service_healthy
 
+  # VPS deploy — the ONLY service meant to be reachable from the public
+  # internet (see deploy/RUNBOOK-VPS.md). Terminates TLS (automatic
+  # Let's Encrypt via Caddy's own ACME client, zero extra config beyond
+  # the domain names below), reverse-proxies API_DOMAIN to `api:3000`
+  # over the internal compose network, and serves the built web/dist SPA
+  # (bind-mounted, built on the host by `deploy/backup.sh`'s sibling
+  # deploy step — see the runbook) for DOMAIN. Irrelevant for local dev
+  # (behind `profiles: ['full']` same as api/bot), so `docker compose up
+  # -d` alone still only starts postgres/redis.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ['full']
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env — see deploy/RUNBOOK-VPS.md}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env — see deploy/RUNBOOK-VPS.md}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web/dist:/srv/web:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   rally_pg_data:
   rally_redis_data:
   rally_uploads:
+  caddy_data:
+  caddy_config:

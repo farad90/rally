@@ -181,10 +181,22 @@ jobs:
   # `bot/liara.json` (platform: docker, reusing the exact Dockerfiles A7/C9
   # already built) declare each service's port + container-level health
   # check; this job only needs an app name and API token per service.
+  #
+  # DECOMMISSIONED (2026-08-24): the Liara account lapsed (unrenewed) and
+  # was deleted along with its DB/Redis/Object Storage — everything this
+  # job deploys to no longer exists. Hard-disabled below (`&& false`)
+  # rather than deleted outright, so this job's own history/comments stay
+  # as a record; `LIARA_API_TOKEN`/`LIARA_TOKEN_CONFIGURED` are now stale
+  # and should be removed from the repo's secrets/variables once the new
+  # path is confirmed working. Hosting is moving to a self-managed VPS —
+  # see `deploy/RUNBOOK-VPS.md`. A real SSH-based CI deploy job for that
+  # VPS is real follow-up work once the server itself actually exists;
+  # deploys are manual (`git pull && docker compose --profile full up -d
+  # --build` on the VPS) until then.
   deploy:
-    name: Deploy (Liara) — api + bot
+    name: 'Deploy (Liara) — api + bot [DECOMMISSIONED, see deploy/RUNBOOK-VPS.md]'
     needs: [sport-config-guard, mobile, api, bot, admin]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.LIARA_TOKEN_CONFIGURED == 'true'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.LIARA_TOKEN_CONFIGURED == 'true' && false
     runs-on: ubuntu-latest
     environment: production
     steps:

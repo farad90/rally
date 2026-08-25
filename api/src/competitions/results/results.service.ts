@@ -63,6 +63,33 @@ export class ResultsService {
   }
 
   /**
+   * validateScore() (engine/score-validation.ts) deliberately throws a
+   * plain Error, not a NestJS HttpException — it's a pure, framework-free
+   * domain module, unit-tested and reusable outside an HTTP context. Left
+   * uncaught, Nest's default filter turns any plain Error into an opaque
+   * 500 "Internal server error", hiding the real, actionable reason (e.g.
+   * "Invalid set score: 7-4") from the client. Both real call sites
+   * (submitResult/organizerOverride) route through this instead of calling
+   * validateScore directly, so an invalid score is always a clean 400 with
+   * the real message — the web client's own score form already validates
+   * client-side before submitting, but this is the backstop for anything
+   * that reaches the API without going through that (a stale client, a
+   * future API consumer, or a client-side validation gap).
+   */
+  private validateScoreOrThrow(
+    sets: SetScore[],
+    config: ScoringFormatConfig,
+  ): ReturnType<typeof validateScore> {
+    try {
+      return validateScore(sets, config);
+    } catch (e) {
+      throw new BadRequestException(
+        e instanceof Error ? e.message : 'Invalid score',
+      );
+    }
+  }
+
+  /**
    * v2.4 §1 shared field `resultReportingWindowHours` — the trigger point
    * for organizer-scheduled formats (everything but Ladder/Challenge
    * Series, which get theirs from chat scheduling instead, see
@@ -182,7 +209,7 @@ export class ResultsService {
 
     const scoringConfig = fixture.stage.competition
       .scoringFormatConfig as unknown as ScoringFormatConfig;
-    const validated = validateScore(sets, scoringConfig);
+    const validated = this.validateScoreOrThrow(sets, scoringConfig);
     const winnerEntryId =
       validated.winner === 'a' ? fixture.entryAId : fixture.entryBId;
 
@@ -380,7 +407,7 @@ export class ResultsService {
 
     const scoringConfig = fixture.stage.competition
       .scoringFormatConfig as unknown as ScoringFormatConfig;
-    const validated = validateScore(sets, scoringConfig);
+    const validated = this.validateScoreOrThrow(sets, scoringConfig);
     const winnerEntryId =
       validated.winner === 'a' ? fixture.entryAId : fixture.entryBId;
     const loserEntryId =

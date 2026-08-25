@@ -531,13 +531,41 @@ export class MessagesService {
     return toWireMessage(updated, userId);
   }
 
+  /**
+   * A dm Conversation is reused for a user pair's WHOLE relationship (see
+   * ConversationsService.openOrCreateDm's own doc comment) — the same two
+   * players can accumulate messages from multiple ladder challenges AND
+   * ad-hoc Friendly Match invites over time, in one conversation. A later
+   * friendly_match_proposal represents a fresh, deliberately fixture-less
+   * engagement (v1 §8.1/§8.2) and supersedes any EARLIER ladder-fixture
+   * linkage for the purpose of routing a new score report — otherwise
+   * postScore() can misattribute a Friendly Match's score to a stale,
+   * already-resolved ladder Fixture just because that fixture's own
+   * schedule_proposal (posted by ChallengesService's accept flow, v2
+   * §6.2) happens to be the most recent message that ever carried a
+   * fixtureId. Only returns undefined when the friendly-match proposal is
+   * genuinely more recent than the fixture-carrying message — the
+   * existing ladder-via-chat flow (report through the still-current
+   * schedule_proposal/score_submission for an active fixture) is
+   * completely unaffected.
+   */
   private async findConversationFixtureId(
     conversationId: string,
   ): Promise<string | undefined> {
-    const withFixture = await this.prisma.message.findFirst({
-      where: { conversationId, fixtureId: { not: null } },
-      orderBy: { createdAt: 'desc' },
-    });
-    return withFixture?.fixtureId ?? undefined;
+    const [withFixture, latestFriendlyMatch] = await Promise.all([
+      this.prisma.message.findFirst({
+        where: { conversationId, fixtureId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.message.findFirst({
+        where: { conversationId, kind: 'friendly_match_proposal' },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    if (!withFixture) return undefined;
+    if (latestFriendlyMatch && latestFriendlyMatch.createdAt > withFixture.createdAt) {
+      return undefined;
+    }
+    return withFixture.fixtureId ?? undefined;
   }
 }

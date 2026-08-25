@@ -1,0 +1,17 @@
+import { apiFetch } from './client';
+import type { FixtureResult } from './types';
+
+export function reportResult(
+  fixtureId: string,
+  sets: Array<{ you: number; opp: number }>,
+): Promise<FixtureResult> {
+  return apiFetch(`/fixtures/${fixtureId}/result`, { method: 'POST', body: { sets } });
+}
+
+export function confirmResult(fixtureId: string): Promise<FixtureResult> {
+  return apiFetch(`/fixtures/${fixtureId}/result/confirm`, { method: 'POST' });
+}
+
+export function disputeResult(fixtureId: string): Promise<FixtureResult> {
+  return apiFetch(`/fixtures/${fixtureId}/result/dispute`, { method: 'POST' });
+}
