@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
 import { Route, Switch, useLocation } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from './store/auth';
-import { getNotifications } from './api/notifications';
 import { connectRealtime, disconnectRealtime } from './lib/realtime';
-import { CenterSpinner, fmtNum } from './components/ui';
+import { CenterSpinner } from './components/ui';
+import { BottomNav, MobileTopBar, Sidebar } from './components/Nav';
 
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -21,64 +20,6 @@ import EditProfile from './pages/EditProfile';
 import Alerts from './pages/Alerts';
 import Chat from './pages/Chat';
 import PartnerFinder from './pages/PartnerFinder';
-
-function TopNav() {
-  const [location, navigate] = useLocation();
-  const user = useAuthStore((s) => s.user);
-  const logout = useAuthStore((s) => s.logout);
-
-  const unread = useQuery({
-    queryKey: ['unread-notifications'],
-    queryFn: () => getNotifications(true),
-    refetchInterval: 30_000,
-  });
-  const unreadCount = unread.data?.length ?? 0;
-
-  const navItems = [
-    { href: '/', label: 'فید' },
-    { href: '/communities', label: 'جامعه‌ها' },
-    { href: '/challenges', label: 'چالش‌ها' },
-    { href: '/partner-finder', label: 'هم‌بازی' },
-    { href: '/alerts', label: unreadCount > 0 ? `هشدارها (${fmtNum(unreadCount)})` : 'هشدارها' },
-    ...(user ? [{ href: `/players/${user.id}`, label: 'من' }] : []),
-  ];
-
-  return (
-    <header className="topnav">
-      <div className="topnav__brand" onClick={() => navigate('/')} style={{ cursor: 'pointer' }}>
-        <span className="topnav__ball" />
-        رالی
-      </div>
-      <nav className="topnav__links">
-        {navItems.map((item) => (
-          <a
-            key={item.href}
-            className={`topnav__link${location === item.href ? ' topnav__link--active' : ''}`}
-            onClick={(e) => {
-              e.preventDefault();
-              navigate(item.href);
-            }}
-            href={item.href}
-          >
-            {item.label}
-          </a>
-        ))}
-        {user && (
-          <a
-            className="topnav__link"
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              logout();
-            }}
-          >
-            خروج
-          </a>
-        )}
-      </nav>
-    </header>
-  );
-}
 
 // Onboarding (sport/level/city/age) is optional and skippable — progressive
 // profiling, not a gate. Signup navigates a fresh account to /onboarding
@@ -130,24 +71,28 @@ export default function App() {
         </Route>
         <Route>
           <Protected>
-            <TopNav />
-            <main className="page">
-              <Switch>
-                <Route path="/" component={Feed} />
-                <Route path="/communities" component={Communities} />
-                <Route path="/communities/:id/new-ladder" component={NewLadder} />
-                <Route path="/communities/:id" component={CommunityDetail} />
-                <Route path="/competitions/:id" component={CompetitionDetail} />
-                <Route path="/challenges" component={Challenges} />
-                <Route path="/partner-finder" component={PartnerFinder} />
-                <Route path="/alerts" component={Alerts} />
-                <Route path="/report/:competitionId/:fixtureId" component={ReportResult} />
-                <Route path="/profile/edit" component={EditProfile} />
-                <Route path="/players/:userId" component={PlayerProfile} />
-                <Route path="/chat/:id" component={Chat} />
-                <Route>صفحه پیدا نشد</Route>
-              </Switch>
-            </main>
+            <MobileTopBar />
+            <div className="shell-body">
+              <Sidebar />
+              <main className="page">
+                <Switch>
+                  <Route path="/" component={Feed} />
+                  <Route path="/communities" component={Communities} />
+                  <Route path="/communities/:id/new-ladder" component={NewLadder} />
+                  <Route path="/communities/:id" component={CommunityDetail} />
+                  <Route path="/competitions/:id" component={CompetitionDetail} />
+                  <Route path="/challenges" component={Challenges} />
+                  <Route path="/partner-finder" component={PartnerFinder} />
+                  <Route path="/alerts" component={Alerts} />
+                  <Route path="/report/:competitionId/:fixtureId" component={ReportResult} />
+                  <Route path="/profile/edit" component={EditProfile} />
+                  <Route path="/players/:userId" component={PlayerProfile} />
+                  <Route path="/chat/:id" component={Chat} />
+                  <Route>صفحه پیدا نشد</Route>
+                </Switch>
+              </main>
+            </div>
+            <BottomNav />
           </Protected>
         </Route>
       </Switch>
