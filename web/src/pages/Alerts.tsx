@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { getNotifications, markNotificationRead } from '../api/notifications';
 import type { NotificationEvent } from '../api/types';
-import { Card, CardBody, CenterSpinner, EmptyState, ErrorBox, fmtRelative } from '../components/ui';
+import { CenterSpinner, EmptyState, ErrorBox, ListCard, ListRow, fmtRelative } from '../components/ui';
 
 const NOTIF_LABELS: Record<string, string> = {
   notif_challenge_received: 'یک چالش جدید دریافت کردی',
@@ -79,19 +79,21 @@ export default function Alerts() {
     <div className="stack">
       <p className="title">هشدارها</p>
       {items.length === 0 && <EmptyState title="هشداری نداری" />}
-      {items.map((n) => (
-        <Card key={n.id} onClick={() => open(n)}>
-          <CardBody>
-          <div className="row row--between">
-            <div className="row">
-              {!n.readAt && <span className="topnav__ball" />}
-              <p style={{ fontWeight: n.readAt ? 500 : 700 }}>{NOTIF_LABELS[n.templateKey] ?? n.templateKey}</p>
-            </div>
-            <span className="muted">{fmtRelative(n.createdAt)}</span>
-          </div>
-          </CardBody>
-        </Card>
-      ))}
+      {items.length > 0 && (
+        <ListCard>
+          {items.map((n) => (
+            <ListRow
+              key={n.id}
+              avatar={!n.readAt ? <span className="topnav__ball" /> : <span style={{ width: 10 }} />}
+              label={
+                <span style={{ fontWeight: n.readAt ? 500 : 700 }}>{NOTIF_LABELS[n.templateKey] ?? n.templateKey}</span>
+              }
+              meta={fmtRelative(n.createdAt)}
+              onClick={() => open(n)}
+            />
+          ))}
+        </ListCard>
+      )}
     </div>
   );
 }

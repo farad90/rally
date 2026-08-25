@@ -1,6 +1,6 @@
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { FaHeart, FaRegHeart } from 'react-icons/fa';
-import { FiMessageCircle, FiShare2 } from 'react-icons/fi';
+import { FiChevronLeft, FiMessageCircle, FiShare2 } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
 
 export function Button({
@@ -195,6 +195,48 @@ export function CardHead({
       </div>
       {ctx && <CtxChip label={ctx} />}
     </div>
+  );
+}
+
+/** A single row inside a list-shaped Card — mirrors the mobile app's own
+ * `ListRow` (Settings-style: leading avatar/icon, label, trailing value +
+ * chevron). Meant to be stacked inside one Card as siblings (each gets a
+ * bottom hairline except the last); `onClick` makes it tappable. */
+export function ListRow({
+  avatar,
+  label,
+  meta,
+  value,
+  trailing,
+  onClick,
+}: {
+  avatar?: ReactNode;
+  label: ReactNode;
+  meta?: string;
+  value?: string;
+  trailing?: ReactNode;
+  onClick?: () => void;
+}) {
+  return (
+    <div className={onClick ? 'list-row list-row--tappable' : 'list-row'} onClick={onClick}>
+      {avatar}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="list-row__label">{label}</div>
+        {meta && <div className="list-row__meta">{meta}</div>}
+      </div>
+      {trailing}
+      {value && <span className="list-row__value">{value}</span>}
+      {onClick && <FiChevronLeft size={17} className="list-row__chevron" />}
+    </div>
+  );
+}
+
+/** A group of ListRows sharing one Card's borders/dividers. */
+export function ListCard({ children }: { children: ReactNode }) {
+  return (
+    <Card>
+      <div className="list-card">{children}</div>
+    </Card>
   );
 }
 

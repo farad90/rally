@@ -17,6 +17,8 @@ import {
   CenterSpinner,
   EmptyState,
   ErrorBox,
+  ListCard,
+  ListRow,
   Tag,
   SPORT_LABELS,
   fmtNum,
@@ -165,74 +167,73 @@ export default function CompetitionDetail() {
         </Card>
       )}
 
-      <Card>
-        <CardBody>
-        <p style={{ fontWeight: 700 }}>جدول رده‌بندی</p>
+      <div className="stack">
+        <span className="section-title">جدول رده‌بندی</span>
         {standings.length === 0 ? (
-          <EmptyState title="هنوز رتبه‌بندی‌ای نیست" />
+          <Card>
+            <CardBody>
+              <EmptyState title="هنوز رتبه‌بندی‌ای نیست" />
+            </CardBody>
+          </Card>
         ) : (
-          <div>
+          <ListCard>
             {standings.map((se) => {
               const entry = entryById.get(se.entryId);
               const isMe = entry?.id === myEntry?.id;
               return (
-                <div className="standings-row" key={se.id}>
-                  <span className="numeral">{fmtNum(se.rank)}</span>
-                  <span style={{ fontWeight: isMe ? 800 : 500 }}>
-                    {entry ? (
-                      <PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>
-                        {entryDisplayName(entry, profiles)}
-                      </PlayerLink>
-                    ) : (
-                      '—'
-                    )}
-                    {isMe && <span className="muted"> (خودت)</span>}
-                  </span>
-                  <span className="numeral muted">{fmtNum(se.points)} امتیاز</span>
-                </div>
+                <ListRow
+                  key={se.id}
+                  avatar={<span className={`rank-badge${isMe ? ' rank-badge--me' : ''}`}>{fmtNum(se.rank)}</span>}
+                  label={
+                    <PlayerLink userId={entry?.type === 'player' ? entry.memberUserIds[0] : undefined}>
+                      {entry ? entryDisplayName(entry, profiles) : '—'}
+                      {isMe && <span className="muted"> (خودت)</span>}
+                    </PlayerLink>
+                  }
+                  value={`${fmtNum(se.points)} امتیاز`}
+                />
               );
             })}
-          </div>
+          </ListCard>
         )}
-        </CardBody>
-      </Card>
+      </div>
 
       {myEntry && (
-        <Card>
-          <CardBody>
-          <p style={{ fontWeight: 700 }}>چالش‌پذیرها</p>
+        <div className="stack">
+          <span className="section-title">چالش‌پذیرها</span>
           {challengeable.isLoading ? (
             <CenterSpinner />
           ) : challengeableEntries.length === 0 ? (
-            <EmptyState title="فعلاً کسی چالش‌پذیر نیست" />
+            <Card>
+              <CardBody>
+                <EmptyState title="فعلاً کسی چالش‌پذیر نیست" />
+              </CardBody>
+            </Card>
           ) : (
-            <div className="stack">
+            <ListCard>
               {challengeableEntries.map((entry) => {
                 const first = entry.memberUserIds[0];
                 const profile = first ? profiles[first] : undefined;
                 return (
-                  <div className="row row--between" key={entry.id}>
-                    <PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>
-                      <div className="row">
-                        {profile && <Avatar initials={profile.initials} tone={profile.tone} avatarUrl={profile.avatarUrl} size={32} />}
-                        <span>{entryDisplayName(entry, profiles)}</span>
-                      </div>
-                    </PlayerLink>
-                    <Button
-                      size="sm"
-                      kind="primary"
-                      disabled={busyEntryId === entry.id}
-                      onClick={() => challenge(entry.id)}
-                    >
-                      {busyEntryId === entry.id ? '...' : 'چالش بده'}
-                    </Button>
-                  </div>
+                  <ListRow
+                    key={entry.id}
+                    avatar={
+                      <PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>
+                        <Avatar initials={profile?.initials ?? '؟'} tone={profile?.tone ?? 'a1'} avatarUrl={profile?.avatarUrl} />
+                      </PlayerLink>
+                    }
+                    label={<PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>{entryDisplayName(entry, profiles)}</PlayerLink>}
+                    trailing={
+                      <Button size="sm" kind="primary" disabled={busyEntryId === entry.id} onClick={() => challenge(entry.id)}>
+                        {busyEntryId === entry.id ? '...' : 'چالش بده'}
+                      </Button>
+                    }
+                  />
                 );
               })}
-            </div>
+            </ListCard>
           )}
-          </CardBody>
-        </Card>
+        </div>
       )}
 
       <Button kind="ghost" block onClick={() => navigate('/challenges')}>

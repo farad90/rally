@@ -7,6 +7,7 @@ import { getMyCommunities } from '../api/users';
 import type { Sport } from '../api/types';
 import { ApiError } from '../api/client';
 import {
+  Avatar,
   Button,
   Card,
   CardBody,
@@ -16,6 +17,8 @@ import {
   ErrorBox,
   Field,
   Input,
+  ListCard,
+  ListRow,
   Tag,
   SPORT_LABELS,
 } from '../components/ui';
@@ -110,25 +113,18 @@ export default function Communities() {
       ) : list.data?.length === 0 ? (
         <EmptyState title="جامعه‌ای پیدا نشد" />
       ) : (
-        <div className="stack">
+        <ListCard>
           {list.data?.map((c) => (
-            <Card key={c.id} onClick={() => navigate(`/communities/${c.id}`)}>
-              <CardBody>
-              <div className="row row--between">
-                <p style={{ fontWeight: 700 }}>{c.name}</p>
-                {myRoleFor(c.id) && <Tag kind="amber">{ROLE_LABELS[myRoleFor(c.id)!]}</Tag>}
-              </div>
-              <div className="row row--wrap">
-                {c.sports.map((s) => (
-                  <Tag key={s} kind="neutral">
-                    {SPORT_LABELS[s] ?? s}
-                  </Tag>
-                ))}
-              </div>
-              </CardBody>
-            </Card>
+            <ListRow
+              key={c.id}
+              avatar={<Avatar initials={c.name.slice(0, 2).toUpperCase()} tone="a3" />}
+              label={c.name}
+              meta={c.sports.map((s) => SPORT_LABELS[s] ?? s).join(' · ')}
+              trailing={myRoleFor(c.id) && <Tag kind="amber">{ROLE_LABELS[myRoleFor(c.id)!]}</Tag>}
+              onClick={() => navigate(`/communities/${c.id}`)}
+            />
           ))}
-        </div>
+        </ListCard>
       )}
     </div>
   );

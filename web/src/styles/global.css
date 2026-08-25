@@ -570,18 +570,6 @@ textarea.input {
   margin: 4px 0;
 }
 
-.standings-row {
-  display: grid;
-  grid-template-columns: 28px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-}
-
-.standings-row + .standings-row {
-  border-top: 1px solid var(--line);
-}
-
 /* ---- Match result card (Head + winner/loser panels + scoreline) --- */
 
 .match-sides {
@@ -916,6 +904,311 @@ textarea.input {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--ink2);
+}
+
+/* ---- ListRow / ListCard --------------------------------------------- */
+
+.list-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-card > .list-row:last-child {
+  border-bottom: none;
+}
+
+.list-row--tappable {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.list-row--tappable:hover {
+  background: var(--paper);
+}
+
+.list-row__label {
+  font-size: var(--type-body);
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-row__meta {
+  font-size: var(--type-meta);
+  color: var(--ink3);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-row__value {
+  font-size: 13px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.list-row__chevron {
+  color: var(--ink3);
+  flex-shrink: 0;
+}
+
+/* ---- Profile hero: cover / avatar overlap / identity ----------------- */
+
+.profile-cover {
+  height: 118px;
+  background: var(--court);
+  position: relative;
+  overflow: hidden;
+}
+
+.profile-cover__ring {
+  position: absolute;
+  top: -36px;
+  inset-inline-end: -28px;
+  width: 128px;
+  height: 128px;
+  border-radius: 64px;
+  border: 2px solid rgba(216, 242, 75, 0.4);
+}
+
+.profile-cover__baseline {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 20px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.profile-cover__centerline {
+  position: absolute;
+  inset-inline-start: 50%;
+  top: 20px;
+  bottom: 20px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.profile-cover__servicebox {
+  position: absolute;
+  inset-inline: 22px;
+  bottom: 42px;
+  height: 42px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-bottom: none;
+}
+
+.profile-identity {
+  padding: 0 var(--space-lg) var(--space-lg);
+}
+
+.profile-avatar-frame {
+  width: 88px;
+  height: 88px;
+  border-radius: 44px;
+  background: var(--card-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: -44px;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: var(--space-sm);
+}
+
+.profile-name {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-username {
+  font-size: 13.5px;
+  color: var(--ink3);
+  direction: ltr;
+  text-align: start;
+  margin-top: 2px;
+}
+
+.profile-counts-row {
+  display: flex;
+  gap: var(--space-xl);
+  margin-top: var(--space-md);
+}
+
+.profile-count-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.profile-count-num {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.profile-count-label {
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+
+.profile-city {
+  font-size: 13px;
+  color: var(--ink2);
+  margin-top: 6px;
+}
+
+.profile-bio {
+  font-size: 13.5px;
+  color: var(--ink);
+  line-height: 20px;
+  margin-top: var(--space-sm);
+}
+
+.profile-sports-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.sport-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--court-soft);
+  border-radius: var(--radius-chip);
+  padding: 7px 12px;
+}
+
+.sport-chip__label {
+  font-size: 12.5px;
+  color: var(--court);
+}
+
+.sport-chip__level {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--court);
+}
+
+/* ---- Profile match history row ---------------------------------------*/
+
+.match-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.list-card > .match-row:last-child {
+  border-bottom: none;
+}
+
+.match-row--static {
+  cursor: default;
+}
+
+.match-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: #fff;
+}
+
+.match-badge--win {
+  background: var(--win);
+}
+
+.match-badge--loss {
+  background: var(--loss);
+}
+
+.match-row__opponent {
+  font-size: 13.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-row__meta {
+  font-size: 11.5px;
+  color: var(--ink3);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-row__score {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink2);
+  direction: ltr;
+  white-space: nowrap;
+}
+
+.rank-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink2);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.rank-badge--me {
+  background: var(--court);
+  color: #fff;
+  border-color: var(--court);
+}
+
+.section-title {
+  font-size: 13px;
+  color: var(--ink2);
+  font-weight: 700;
 }
 
 /* ---- Announcement / News -------------------------------------------- */

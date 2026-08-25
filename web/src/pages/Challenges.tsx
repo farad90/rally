@@ -7,12 +7,15 @@ import { ApiError } from '../api/client';
 import type { Competition, MyChallenge } from '../api/types';
 import { useUserProfiles } from '../hooks/useUserProfiles';
 import { PlayerLink } from '../components/activity-cards';
-import { Button, Card, CardBody, CenterSpinner, EmptyState, ErrorBox, Tag, fmtRelative } from '../components/ui';
+import { Avatar, Button, Card, CardBody, CardHead, CenterSpinner, EmptyState, ErrorBox, Tag, fmtRelative } from '../components/ui';
 
 interface OpponentInfo {
   name?: string;
   userId?: string;
   fixtureId?: string;
+  initials?: string;
+  tone?: string;
+  avatarUrl?: string | null;
 }
 
 /**
@@ -59,10 +62,14 @@ function useOpponentInfo(items: MyChallenge[]): Record<string, OpponentInfo> {
         (f.entryAId === ch.myEntryId && f.entryBId === ch.opponentEntryId) ||
         (f.entryAId === ch.opponentEntryId && f.entryBId === ch.myEntryId),
     );
+    const resolved = userId ? profiles[userId] : undefined;
     info[ch.id] = {
-      name: ch.opponentName ?? (userId ? profiles[userId]?.name : undefined),
+      name: ch.opponentName ?? resolved?.name,
       userId,
       fixtureId: fixture?.id,
+      initials: resolved?.initials,
+      tone: resolved?.tone,
+      avatarUrl: resolved?.avatarUrl,
     };
   });
   return info;
@@ -131,21 +138,27 @@ export default function Challenges() {
       <p className="title">چالش‌های من</p>
       {error && <ErrorBox message={error} />}
       {items.length === 0 && <EmptyState title="چالشی نداری" hint="از صفحه یک لیگ، به حریف چالش بده" />}
-      {items.map((ch: MyChallenge) => (
+      {items.map((ch: MyChallenge) => {
+        const opp = opponentInfo[ch.id];
+        return (
         <Card key={ch.id}>
+          <CardHead
+            avatar={
+              <PlayerLink userId={opp?.userId}>
+                <Avatar initials={opp?.initials ?? '؟'} tone={opp?.tone ?? 'a1'} avatarUrl={opp?.avatarUrl} />
+              </PlayerLink>
+            }
+            name={<PlayerLink userId={opp?.userId}>{opp?.name ?? 'حریف'}</PlayerLink>}
+            role="player"
+            meta={`${ch.direction === 'incoming' ? 'چالش دریافتی' : 'چالش ارسالی'} · ${fmtRelative(ch.createdAt)}`}
+            ctx={ch.competitionName}
+          />
           <CardBody>
-          <div className="row row--between">
-            <PlayerLink userId={opponentInfo[ch.id]?.userId}>
-              <p style={{ fontWeight: 700 }}>{opponentInfo[ch.id]?.name ?? 'حریف'}</p>
-            </PlayerLink>
+          <div>
             <Tag kind={ch.status === 'accepted' ? 'win' : ch.status === 'pending' ? 'amber' : 'neutral'}>
               {STATUS_LABELS[ch.status] ?? ch.status}
             </Tag>
           </div>
-          <span className="subtitle">{ch.competitionName}</span>
-          <span className="muted">
-            {ch.direction === 'incoming' ? 'چالش دریافتی' : 'چالش ارسالی'} · {fmtRelative(ch.createdAt)}
-          </span>
 
           {ch.status === 'pending' && ch.direction === 'incoming' && (
             <div className="row">
@@ -173,7 +186,8 @@ export default function Challenges() {
           )}
           </CardBody>
         </Card>
-      ))}
+        );
+      })}
     </div>
   );
 }
