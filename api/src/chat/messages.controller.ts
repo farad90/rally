@@ -14,6 +14,7 @@ import { MessagesService } from './messages.service';
 import { ProposeScheduleDto } from './dto/propose-schedule.dto';
 import { PostScoreDto } from './dto/post-score.dto';
 import { ProposeFriendlyMatchDto } from './dto/propose-friendly-match.dto';
+import { RespondFriendlyMatchDto } from './dto/respond-friendly-match.dto';
 
 const DEFAULT_MESSAGE_LIMIT = 50;
 const MAX_MESSAGE_LIMIT = 100;
@@ -82,12 +83,14 @@ export class MessagesController {
     @Param('conversationId') conversationId: string,
     @Param('messageId') messageId: string,
     @CurrentUser() user: RequestUser,
+    @Body() dto: RespondFriendlyMatchDto,
   ) {
     return this.messages.respondToFriendlyMatch(
       conversationId,
       user.userId,
       messageId,
       true,
+      dto.partnerUserId,
     );
   }
 

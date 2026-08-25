@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { ManagedCommunity, MyCommunityRef, SessionUser, SportLevel } from './types';
+import type { ManagedCommunity, MyCommunityRef, SessionUser, SportLevel, UserSearchResult } from './types';
 
 export function getMe(): Promise<SessionUser> {
   return apiFetch('/me');
@@ -25,4 +25,8 @@ export function getMyCommunities(userId: string): Promise<MyCommunityRef[]> {
 
 export function getMyManagedCommunities(): Promise<ManagedCommunity[]> {
   return apiFetch('/me/communities-managed');
+}
+
+export function searchUsers(q: string): Promise<UserSearchResult[]> {
+  return apiFetch('/users/search', { query: { q, excludeSelf: true } });
 }

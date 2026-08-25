@@ -108,12 +108,16 @@ describe('Stage 8.9 simulation (e2e)', () => {
     return (await request(server()).get(`/competitions/${id}`).expect(200))
       .body;
   }
-  async function join(competitionId: string, token: string) {
+  async function join(
+    competitionId: string,
+    token: string,
+    partnerUserIds?: string[],
+  ) {
     return (
       await request(server())
         .post(`/competitions/${competitionId}/registration/join`)
         .set('Authorization', `Bearer ${token}`)
-        .send({})
+        .send(partnerUserIds ? { partnerUserIds } : {})
     ).body;
   }
 
@@ -294,15 +298,22 @@ describe('Stage 8.9 simulation (e2e)', () => {
       formatRulesConfig: { seedingMethod: 'registrationOrder' },
     });
     const [joiner] = await makePlayers(1, 'SimTmJoin');
+    const joinerMates = await makePlayers(3, 'SimTmJoinMate'); // tennis teamSize:4 -> 3 extra teammates
     log(
-      `${joiner.name} joins — expected: fills the open bye slot, tie's rubbers get created`,
+      `${joiner.name} + ${joinerMates.length} teammates join as a real team — expected: fills the open bye slot, tie's rubbers get created`,
     );
-    await join(competition.id, joiner.token);
+    await join(
+      competition.id,
+      joiner.token,
+      joinerMates.map((m) => m.userId),
+    );
     let after = await getCompetition(competition.id);
     const stage = after.stages[0];
     const joinerEntry = stage.entries.find((e: { memberUserIds: string[] }) =>
       e.memberUserIds.includes(joiner.userId),
     );
+    expect(joinerEntry.type).toBe('team');
+    expect(joinerEntry.memberUserIds).toHaveLength(4);
     const filledTie = stage.fixtures.find(
       (f: { parentFixtureId: null; entryAId: string; entryBId: string }) =>
         !f.parentFixtureId &&

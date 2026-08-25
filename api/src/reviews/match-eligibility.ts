@@ -63,8 +63,23 @@ export async function assertPlayedEachOther(
       'This match is not a confirmed Friendly Match result',
     );
   }
-  const participants = new Set([winnerUserId, loserUserId]);
-  if (!participants.has(userA) || !participants.has(userB)) {
+  // Doubles extension — a friendly matchResult's winnerPartnerUserId/
+  // loserPartnerUserId (undefined for singles) belong on the SAME side as
+  // winnerUserId/loserUserId respectively. Side-based, same shape as the
+  // Fixture branch's aIds/bIds check above — this is what stops a doubles
+  // player from "reviewing" their own partner as if they were an opponent.
+  const winnerSide = [
+    winnerUserId,
+    payload.winnerPartnerUserId as string | undefined,
+  ].filter((v): v is string => Boolean(v));
+  const loserSide = [
+    loserUserId,
+    payload.loserPartnerUserId as string | undefined,
+  ].filter((v): v is string => Boolean(v));
+  const playedEachOther =
+    (winnerSide.includes(userA) && loserSide.includes(userB)) ||
+    (loserSide.includes(userA) && winnerSide.includes(userB));
+  if (!playedEachOther) {
     throw new ForbiddenException(
       'You did not play against this user in this match',
     );

@@ -85,6 +85,12 @@ export interface FriendlyMatchProposalPayload {
   proposedByUserId: string;
   respondBy: string; // ISO
   respondedAt?: string; // ISO
+  // Doubles only — each side's own partner, set at propose/accept time
+  // respectively (MessagesService's `assertValidPartner`). Both absent
+  // for 'singles'; a 'doubles' proposal only has BOTH set once it reaches
+  // 'accepted' (the responder can't accept without naming one).
+  proposerPartnerUserId?: string;
+  responderPartnerUserId?: string;
 }
 
 /** Shapes a Message exactly like src/store/chat.ts's Message — kind directly one of schedule_proposal|score_submission|system(+training_request), score reshaped {you,opp}/youWon relative to the viewer. */

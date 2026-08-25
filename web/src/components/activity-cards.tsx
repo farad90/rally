@@ -43,15 +43,25 @@ export function MatchResultCard({ item }: { item: ActivityCardData }) {
         <span className="muted">{fmtRelative(item.createdAt)}</span>
       </div>
       <div className="row row--between">
-        <PlayerLink userId={item.winner.userId}>
-          <div className="row">
-            <Avatar initials={item.winner.initials} tone={item.winner.tone} avatarUrl={item.winner.avatarUrl} size={36} />
-            <div>
-              <p style={{ fontWeight: 700 }}>{item.winner.name}</p>
-              <Tag kind="win">برد</Tag>
+        <div className="stack">
+          <PlayerLink userId={item.winner.userId}>
+            <div className="row">
+              <Avatar initials={item.winner.initials} tone={item.winner.tone} avatarUrl={item.winner.avatarUrl} size={36} />
+              <div>
+                <p style={{ fontWeight: 700 }}>{item.winner.name}</p>
+                <Tag kind="win">برد</Tag>
+              </div>
             </div>
-          </div>
-        </PlayerLink>
+          </PlayerLink>
+          {item.winnerPartner && (
+            <PlayerLink userId={item.winnerPartner.userId}>
+              <div className="row">
+                <Avatar initials={item.winnerPartner.initials} tone={item.winnerPartner.tone} avatarUrl={item.winnerPartner.avatarUrl} size={28} />
+                <span className="muted">{item.winnerPartner.name}</span>
+              </div>
+            </PlayerLink>
+          )}
+        </div>
         {item.sets && (
           <div className="numeral" style={{ fontSize: 15 }}>
             {item.sets.map((s, i) => (
@@ -63,15 +73,25 @@ export function MatchResultCard({ item }: { item: ActivityCardData }) {
           </div>
         )}
       </div>
-      <PlayerLink userId={item.loser.userId}>
-        <div className="row">
-          <Avatar initials={item.loser.initials} tone={item.loser.tone} avatarUrl={item.loser.avatarUrl} size={36} />
-          <div>
-            <p style={{ fontWeight: 700 }}>{item.loser.name}</p>
-            <Tag kind="loss">باخت</Tag>
+      <div className="stack">
+        <PlayerLink userId={item.loser.userId}>
+          <div className="row">
+            <Avatar initials={item.loser.initials} tone={item.loser.tone} avatarUrl={item.loser.avatarUrl} size={36} />
+            <div>
+              <p style={{ fontWeight: 700 }}>{item.loser.name}</p>
+              <Tag kind="loss">باخت</Tag>
+            </div>
           </div>
-        </div>
-      </PlayerLink>
+        </PlayerLink>
+        {item.loserPartner && (
+          <PlayerLink userId={item.loserPartner.userId}>
+            <div className="row">
+              <Avatar initials={item.loserPartner.initials} tone={item.loserPartner.tone} avatarUrl={item.loserPartner.avatarUrl} size={28} />
+              <span className="muted">{item.loserPartner.name}</span>
+            </div>
+          </PlayerLink>
+        )}
+      </div>
     </Card>
   );
 }

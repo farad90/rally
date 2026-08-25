@@ -5,8 +5,9 @@ import { getConversation, getMessages, postScore, confirmScore, respondFriendlyM
 import { getPublicProfile } from '../api/profiles';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
-import type { WireMessage } from '../api/types';
+import type { UserSearchResult, WireMessage } from '../api/types';
 import { PlayerLink } from '../components/activity-cards';
+import { UserPicker } from '../components/UserPicker';
 import { Avatar, Button, Card, CenterSpinner, ErrorBox, Input, Tag, fmtRelative } from '../components/ui';
 
 const FRIENDLY_STATUS_LABELS: Record<string, string> = {
@@ -43,6 +44,10 @@ export default function Chat() {
   // score" button; a stale reload for the reporter will show it again —
   // a real, documented gap, not silently pretended away.
   const [reportedLocally, setReportedLocally] = useState<Set<string>>(new Set());
+  // Doubles extension — the partner I'm naming when accepting a pending
+  // doubles invite. One shared slot is enough: only one invite is ever
+  // realistically pending+actionable at a time in a given conversation.
+  const [acceptPartner, setAcceptPartner] = useState<UserSearchResult | null>(null);
 
   const conversation = useQuery({
     queryKey: ['conversation', conversationId],
@@ -65,16 +70,39 @@ export default function Chat() {
     queryKey: ['messages', conversationId],
     queryFn: () => getMessages(conversationId),
   });
+  const items = messages.data?.items ?? [];
+  // Doubles extension — every partner id named across every
+  // friendly_match_proposal in this conversation, batch-resolved once
+  // (same "resolve a small extra set of ids up front" convention as the
+  // group-conversation `members` query above).
+  const partnerIds = Array.from(
+    new Set(
+      items.flatMap((m) =>
+        m.kind === 'friendly_match_proposal' && m.friendlyMatch
+          ? [m.friendlyMatch.proposerPartnerUserId, m.friendlyMatch.responderPartnerUserId].filter(
+              (v): v is string => !!v,
+            )
+          : [],
+      ),
+    ),
+  );
+  const partnerProfiles = useQuery({
+    queryKey: ['profile-basics-many-partners', partnerIds],
+    queryFn: () => Promise.all(partnerIds.map((id) => getPublicProfile(id))),
+    enabled: partnerIds.length > 0,
+  });
+  const partnerById = new Map((partnerProfiles.data ?? []).map((p) => [p.id, p]));
 
   function invalidate() {
     qc.invalidateQueries({ queryKey: ['messages', conversationId] });
   }
 
-  async function respond(messageId: string, accept: boolean) {
+  async function respond(messageId: string, accept: boolean, partnerUserId?: string) {
     setError(null);
     setBusy(true);
     try {
-      await respondFriendlyMatch(conversationId, messageId, accept);
+      await respondFriendlyMatch(conversationId, messageId, accept, partnerUserId);
+      setAcceptPartner(null);
       invalidate();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'خطا در پاسخ به دعوت');
@@ -129,7 +157,6 @@ export default function Chat() {
   if (conversation.isLoading || messages.isLoading) return <CenterSpinner />;
   if (conversation.error || !conversation.data) return <ErrorBox message="گفتگو پیدا نشد" />;
 
-  const items = messages.data?.items ?? [];
   const hasScoreMessage = items.some((m) => m.kind === 'score_submission');
   const acceptedProposal = items.find(
     (m) => m.kind === 'friendly_match_proposal' && m.friendlyMatch?.status === 'accepted',
@@ -139,23 +166,55 @@ export default function Chat() {
     if (m.kind === 'friendly_match_proposal' && m.friendlyMatch) {
       const fm = m.friendlyMatch;
       const iAmProposer = fm.proposedByUserId === myId;
+      const isDoubles = fm.format === 'doubles';
+      const myPartnerId = iAmProposer ? fm.proposerPartnerUserId : fm.responderPartnerUserId;
+      const theirPartnerId = iAmProposer ? fm.responderPartnerUserId : fm.proposerPartnerUserId;
+      const myPartnerName = myPartnerId ? partnerById.get(myPartnerId)?.name : undefined;
+      const theirPartnerName = theirPartnerId ? partnerById.get(theirPartnerId)?.name : undefined;
       return (
         <Card key={m.id}>
           <div className="row row--between">
-            <span style={{ fontWeight: 700 }}>چالش دوستانه · {fm.format === 'singles' ? 'تک‌نفره' : 'دونفره'}</span>
+            <span style={{ fontWeight: 700 }}>چالش دوستانه · {isDoubles ? 'دونفره (دبل)' : 'تک‌نفره'}</span>
             <Tag kind={fm.status === 'accepted' ? 'win' : fm.status === 'pending' ? 'amber' : 'neutral'}>
               {FRIENDLY_STATUS_LABELS[fm.status] ?? fm.status}
             </Tag>
           </div>
           <span className="muted">{fmtRelative(new Date(m.createdAt).toISOString())}</span>
+          {isDoubles && (myPartnerName || theirPartnerName) && (
+            <div className="stack">
+              <span className="muted">تیم تو: خودت{myPartnerName ? ` + ${myPartnerName}` : ''}</span>
+              <span className="muted">
+                تیم حریف: {opponent.data?.name ?? '...'}
+                {theirPartnerName ? ` + ${theirPartnerName}` : ''}
+              </span>
+            </div>
+          )}
           {fm.status === 'pending' && !iAmProposer && (
-            <div className="row">
-              <Button size="sm" kind="accent" disabled={busy} onClick={() => respond(m.id, true)}>
-                پذیرفتن
-              </Button>
-              <Button size="sm" kind="ghost" disabled={busy} onClick={() => respond(m.id, false)}>
-                رد کردن
-              </Button>
+            <div className="stack">
+              {isDoubles && (
+                <div className="stack">
+                  <span className="subtitle">پارتنر تو</span>
+                  <UserPicker
+                    selected={acceptPartner}
+                    onSelect={setAcceptPartner}
+                    onClear={() => setAcceptPartner(null)}
+                    placeholder="اسم یا یوزرنیم پارتنرت رو جستجو کن"
+                  />
+                </div>
+              )}
+              <div className="row">
+                <Button
+                  size="sm"
+                  kind="accent"
+                  disabled={busy || (isDoubles && !acceptPartner)}
+                  onClick={() => respond(m.id, true, acceptPartner?.id)}
+                >
+                  پذیرفتن
+                </Button>
+                <Button size="sm" kind="ghost" disabled={busy} onClick={() => respond(m.id, false)}>
+                  رد کردن
+                </Button>
+              </div>
             </div>
           )}
           {fm.status === 'pending' && iAmProposer && <p className="muted">منتظر پاسخ حریف</p>}
@@ -230,7 +289,11 @@ export default function Chat() {
       {acceptedProposal && !hasScoreMessage && (
         <Card>
           <p style={{ fontWeight: 700 }}>ثبت نتیجه بازی دوستانه</p>
-          <p className="subtitle">امتیاز هر ست رو وارد کن (شما - حریف)</p>
+          <p className="subtitle">
+            {acceptedProposal.friendlyMatch?.format === 'doubles'
+              ? 'امتیاز هر ست رو وارد کن (تیم شما - تیم حریف)'
+              : 'امتیاز هر ست رو وارد کن (شما - حریف)'}
+          </p>
           {scoreDraft.map((s, i) => (
             <div className="row" key={i}>
               <Input

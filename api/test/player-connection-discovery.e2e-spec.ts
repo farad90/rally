@@ -279,16 +279,23 @@ describe('Player Connection & Game Discovery v1 (e2e)', () => {
         .set('Authorization', `Bearer ${b.token}`)
         .expect(400);
 
+      const aPartner = await signUpPlayer('FriendlyA1Partner');
+      const bPartner = await signUpPlayer('FriendlyB1Partner');
       const proposed2 = await request(server())
         .post(`/conversations/${dm.body.id}/messages/friendly-match`)
         .set('Authorization', `Bearer ${a.token}`)
-        .send({ format: 'doubles', acceptanceDeadlineHours: 24 })
+        .send({
+          format: 'doubles',
+          acceptanceDeadlineHours: 24,
+          partnerUserId: aPartner.userId,
+        })
         .expect(201);
       const acceptedInvite = await request(server())
         .post(
           `/conversations/${dm.body.id}/messages/friendly-match/${proposed2.body.id}/accept`,
         )
         .set('Authorization', `Bearer ${b.token}`)
+        .send({ partnerUserId: bPartner.userId })
         .expect(201);
       expect(acceptedInvite.body.friendlyMatch.status).toBe('accepted');
 
@@ -326,6 +333,54 @@ describe('Player Connection & Game Discovery v1 (e2e)', () => {
       expect(cardA).toBeDefined();
       expect(cardA.loser.userId).toBe(b.userId);
       expect(cardA.sets[0]).toEqual({ a: 6, b: 2 });
+      // The latest friendly_match_proposal in this conversation was the
+      // doubles one (proposed2, accepted with both partners) — confirming
+      // an ad-hoc score after it should attribute the result's winner/loser
+      // PARTNERS too, not just the two reporter/opponent DM members.
+      expect(cardA.winnerPartner.userId).toBe(aPartner.userId);
+      expect(cardA.loserPartner.userId).toBe(bPartner.userId);
+
+      // Every one of the 4 real players — both organizers and both
+      // partners — sees the match in their own feed and can review their
+      // real opposite-side opponents (not their own partner).
+      const feedAPartner = await request(server())
+        .get('/activities')
+        .set('Authorization', `Bearer ${aPartner.token}`)
+        .expect(200);
+      expect(
+        feedAPartner.body.items.find(
+          (i: { id: string }) => i.id === (cardA as { id: string }).id,
+        ),
+      ).toBeDefined();
+      await request(server())
+        .post('/reviews')
+        .set('Authorization', `Bearer ${aPartner.token}`)
+        .send({
+          reviewedUserId: b.userId,
+          matchRef: cardA.id,
+          matchRefType: 'activity',
+          sportsmanship: 5,
+          communication: 5,
+          punctuality: 5,
+          overall: 5,
+          wouldPlayAgain: true,
+        })
+        .expect(201);
+      // A doubles player cannot "review" their own partner.
+      await request(server())
+        .post('/reviews')
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({
+          reviewedUserId: aPartner.userId,
+          matchRef: cardA.id,
+          matchRefType: 'activity',
+          sportsmanship: 5,
+          communication: 5,
+          punctuality: 5,
+          overall: 5,
+          wouldPlayAgain: true,
+        })
+        .expect(403);
 
       const feedB = await request(server())
         .get('/activities')
@@ -391,6 +446,110 @@ describe('Player Connection & Game Discovery v1 (e2e)', () => {
         (m: { id: string }) => m.id === proposed.body.id,
       );
       expect(stored.friendlyMatch.status).toBe('expired');
+    });
+
+    it('validates the doubles partner at every step — required, real, and never someone already on either side', async () => {
+      const a = await signUpPlayer('FriendlyDblA');
+      const b = await signUpPlayer('FriendlyDblB');
+      const aPartner = await signUpPlayer('FriendlyDblAPartner');
+      const bPartner = await signUpPlayer('FriendlyDblBPartner');
+      const dm = await request(server())
+        .post('/conversations/dm')
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ targetUserId: b.userId })
+        .expect(201);
+
+      // Proposing doubles with no partner at all — rejected by the DTO
+      // itself (ValidateIf), never reaches the service.
+      await request(server())
+        .post(`/conversations/${dm.body.id}/messages/friendly-match`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({ format: 'doubles', acceptanceDeadlineHours: 24 })
+        .expect(400);
+
+      // Can't name yourself as your own partner.
+      await request(server())
+        .post(`/conversations/${dm.body.id}/messages/friendly-match`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({
+          format: 'doubles',
+          acceptanceDeadlineHours: 24,
+          partnerUserId: a.userId,
+        })
+        .expect(400);
+
+      // Can't name the DM's other member (your opponent) as your partner.
+      await request(server())
+        .post(`/conversations/${dm.body.id}/messages/friendly-match`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({
+          format: 'doubles',
+          acceptanceDeadlineHours: 24,
+          partnerUserId: b.userId,
+        })
+        .expect(400);
+
+      // A nonexistent partner id.
+      await request(server())
+        .post(`/conversations/${dm.body.id}/messages/friendly-match`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({
+          format: 'doubles',
+          acceptanceDeadlineHours: 24,
+          partnerUserId: '00000000-0000-0000-0000-000000000000',
+        })
+        .expect(404);
+
+      const proposed = await request(server())
+        .post(`/conversations/${dm.body.id}/messages/friendly-match`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .send({
+          format: 'doubles',
+          acceptanceDeadlineHours: 24,
+          partnerUserId: aPartner.userId,
+        })
+        .expect(201);
+      expect(proposed.body.friendlyMatch.proposerPartnerUserId).toBe(
+        aPartner.userId,
+      );
+
+      // Accepting with no partner at all.
+      await request(server())
+        .post(
+          `/conversations/${dm.body.id}/messages/friendly-match/${proposed.body.id}/accept`,
+        )
+        .set('Authorization', `Bearer ${b.token}`)
+        .expect(400);
+
+      // Accepting by naming the proposer's own partner (already taken).
+      await request(server())
+        .post(
+          `/conversations/${dm.body.id}/messages/friendly-match/${proposed.body.id}/accept`,
+        )
+        .set('Authorization', `Bearer ${b.token}`)
+        .send({ partnerUserId: aPartner.userId })
+        .expect(400);
+
+      // Accepting by naming yourself.
+      await request(server())
+        .post(
+          `/conversations/${dm.body.id}/messages/friendly-match/${proposed.body.id}/accept`,
+        )
+        .set('Authorization', `Bearer ${b.token}`)
+        .send({ partnerUserId: b.userId })
+        .expect(400);
+
+      const accepted = await request(server())
+        .post(
+          `/conversations/${dm.body.id}/messages/friendly-match/${proposed.body.id}/accept`,
+        )
+        .set('Authorization', `Bearer ${b.token}`)
+        .send({ partnerUserId: bPartner.userId })
+        .expect(201);
+      expect(accepted.body.friendlyMatch.status).toBe('accepted');
+      expect(accepted.body.friendlyMatch.responderPartnerUserId).toBe(
+        bPartner.userId,
+      );
     });
   });
 

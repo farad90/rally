@@ -5,7 +5,7 @@ import { getCommunity } from '../api/communities';
 import { createLadder } from '../api/competitions';
 import { ApiError } from '../api/client';
 import type { Sport } from '../api/types';
-import { Button, Card, CenterSpinner, ErrorBox, Field, Input, Select, SPORT_LABELS } from '../components/ui';
+import { Button, Card, CenterSpinner, Chip, ErrorBox, Field, Input, Select, SPORT_LABELS } from '../components/ui';
 
 export default function NewLadder() {
   const [, params] = useRoute('/communities/:id/new-ladder');
@@ -17,6 +17,7 @@ export default function NewLadder() {
 
   const [name, setName] = useState('');
   const [sportId, setSportId] = useState<Sport | ''>('');
+  const [entryFormat, setEntryFormat] = useState<'player' | 'pair'>('player');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +32,7 @@ export default function NewLadder() {
     }
     setBusy(true);
     try {
-      const competition = await createLadder({ communityId, sportId, name: name.trim() });
+      const competition = await createLadder({ communityId, sportId, name: name.trim(), entryFormat });
       qc.invalidateQueries({ queryKey: ['competitions', { communityId }] });
       navigate(`/competitions/${competition.id}`);
     } catch (e) {
@@ -58,6 +59,16 @@ export default function NewLadder() {
             </option>
           ))}
         </Select>
+      </Field>
+      <Field label="نوع بازی" hint="مثلا پدل معمولاً کاملاً دبله">
+        <div className="row row--wrap">
+          <Chip selected={entryFormat === 'player'} onClick={() => setEntryFormat('player')}>
+            تک‌نفره
+          </Chip>
+          <Chip selected={entryFormat === 'pair'} onClick={() => setEntryFormat('pair')}>
+            دونفره (دبل)
+          </Chip>
+        </div>
       </Field>
       <Button kind="accent" block disabled={busy} onClick={submit}>
         {busy ? '...' : 'ساخت لیگ'}

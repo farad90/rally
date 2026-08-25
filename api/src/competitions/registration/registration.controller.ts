@@ -10,6 +10,7 @@ import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { CurrentUser } from '../../auth/current-user.decorator';
 import type { RequestUser } from '../../auth/current-user.decorator';
 import { RegistrationService } from './registration.service';
+import { JoinCompetitionDto } from './dto/join-competition.dto';
 
 @UseGuards(JwtAuthGuard)
 @Controller('competitions/:id/registration')
@@ -17,8 +18,12 @@ export class RegistrationController {
   constructor(private readonly registration: RegistrationService) {}
 
   @Post('join')
-  join(@Param('id') id: string, @CurrentUser() user: RequestUser) {
-    return this.registration.join(id, user.userId);
+  join(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: JoinCompetitionDto,
+  ) {
+    return this.registration.join(id, user.userId, dto.partnerUserIds);
   }
 
   @Delete()

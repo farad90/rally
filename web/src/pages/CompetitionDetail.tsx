@@ -5,9 +5,10 @@ import { useAuthStore } from '../store/auth';
 import { getChallengeableEntryIds, getCompetition, joinCompetition } from '../api/competitions';
 import { issueChallenge } from '../api/challenges';
 import { ApiError } from '../api/client';
-import type { Entry } from '../api/types';
+import type { Entry, UserSearchResult } from '../api/types';
 import { useUserProfiles } from '../hooks/useUserProfiles';
 import { PlayerLink } from '../components/activity-cards';
+import { UserPicker } from '../components/UserPicker';
 import {
   Avatar,
   Button,
@@ -20,10 +21,14 @@ import {
   fmtNum,
 } from '../components/ui';
 
+// Pair/team entries created via self-service join carry no organizer-set
+// `name` (unlike an organizer-provided entries[] row at creation time) —
+// fall back to every resolvable member's name joined together, not just
+// the first, so a doubles/team entry never silently reads as one person.
 function entryDisplayName(entry: Entry, profiles: ReturnType<typeof useUserProfiles>): string {
   if (entry.name) return entry.name;
-  const first = entry.memberUserIds[0];
-  return (first && profiles[first]?.name) || 'بازیکن';
+  const names = entry.memberUserIds.map((id) => profiles[id]?.name).filter((n): n is string => !!n);
+  return names.length > 0 ? names.join(' + ') : 'بازیکن';
 }
 
 export default function CompetitionDetail() {
@@ -35,6 +40,7 @@ export default function CompetitionDetail() {
   const [error, setError] = useState<string | null>(null);
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [joinPartners, setJoinPartners] = useState<Array<UserSearchResult | null>>([]);
 
   const competition = useQuery({ queryKey: ['competition', id], queryFn: () => getCompetition(id) });
   const stage = competition.data?.stages[0];
@@ -50,12 +56,28 @@ export default function CompetitionDetail() {
     enabled: !!stage && !!myEntry,
   });
 
-  async function join() {
+  function setJoinPartnerAt(index: number, u: UserSearchResult | null) {
+    setJoinPartners((prev) => {
+      const next = [...prev];
+      next[index] = u;
+      return next;
+    });
+  }
+
+  async function join(requiredPartnerCount: number) {
     if (!competition.data) return;
     setError(null);
+    const chosen = joinPartners.filter((p): p is UserSearchResult => !!p);
+    if (chosen.length !== requiredPartnerCount) {
+      setError('باید همه‌ی هم‌تیمی‌هات رو انتخاب کنی');
+      return;
+    }
     setJoining(true);
     try {
-      await joinCompetition(competition.data.id);
+      await joinCompetition(
+        competition.data.id,
+        chosen.map((p) => p.id),
+      );
       qc.invalidateQueries({ queryKey: ['competition', id] });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'خطا در پیوستن به لیگ');
@@ -89,23 +111,53 @@ export default function CompetitionDetail() {
     .map((eid) => entryById.get(eid))
     .filter((e): e is Entry => !!e);
 
+  // Doubles/Team extension — how many extra teammates a self-service join
+  // needs, computed the same way the backend does: `team` reads the
+  // stage's own configured teamSize, `pair` always needs exactly one,
+  // everything else (the vast majority of ladders) needs none — unchanged.
+  const isTeam = c.formatType === 'team';
+  const isPair = c.registrationConfig?.entryFormat === 'pair';
+  const teamSize = (stage.config?.teamSize as number | undefined) ?? 4;
+  const requiredPartnerCount = isTeam ? Math.max(teamSize - 1, 0) : isPair ? 1 : 0;
+
   return (
     <div className="stack">
       <div>
         <p className="title">{c.name}</p>
         <div className="row row--wrap" style={{ marginTop: 6 }}>
           <Tag kind="neutral">{SPORT_LABELS[c.sportId] ?? c.sportId}</Tag>
-          <Tag kind="neutral">لیگ رده‌بندی</Tag>
+          <Tag kind="neutral">{isTeam ? 'مسابقه تیمی' : isPair ? 'لیگ دبل' : 'لیگ رده‌بندی'}</Tag>
         </div>
       </div>
+      {isTeam && (
+        <p className="muted">
+          نمایش کامل جدول تیم‌ها/بازی‌های داخلی هنوز ساخته نشده — این صفحه فقط پیوستن رو پشتیبانی می‌کنه.
+        </p>
+      )}
 
       {error && <ErrorBox message={error} />}
 
       {!myEntry && (
         <Card>
-          <p className="subtitle">هنوز عضو این لیگ نیستی</p>
-          <Button kind="accent" block disabled={joining} onClick={join}>
-            {joining ? '...' : 'پیوستن به لیگ'}
+          <p className="subtitle">هنوز عضو این {isTeam ? 'مسابقه' : 'لیگ'} نیستی</p>
+          {requiredPartnerCount > 0 && (
+            <div className="stack">
+              <span className="subtitle">
+                {isTeam ? `هم‌تیمی‌هات (${fmtNum(requiredPartnerCount)} نفر)` : 'پارتنر تو'}
+              </span>
+              {Array.from({ length: requiredPartnerCount }).map((_, i) => (
+                <UserPicker
+                  key={i}
+                  selected={joinPartners[i] ?? null}
+                  onSelect={(u) => setJoinPartnerAt(i, u)}
+                  onClear={() => setJoinPartnerAt(i, null)}
+                  placeholder="اسم یا یوزرنیم رو جستجو کن"
+                />
+              ))}
+            </div>
+          )}
+          <Button kind="accent" block disabled={joining} onClick={() => join(requiredPartnerCount)}>
+            {joining ? '...' : isTeam ? 'پیوستن با تیمت' : requiredPartnerCount > 0 ? 'پیوستن با پارتنر' : 'پیوستن به لیگ'}
           </Button>
         </Card>
       )}

@@ -13,15 +13,25 @@ export function createLadder(input: {
   communityId: string;
   sportId: string;
   name: string;
+  entryFormat?: 'player' | 'pair';
 }): Promise<Competition> {
+  const { entryFormat, ...rest } = input;
   return apiFetch('/competitions', {
     method: 'POST',
-    body: { ...input, formatType: 'ladder', entries: [] },
+    body: {
+      ...rest,
+      formatType: 'ladder',
+      entries: [],
+      ...(entryFormat === 'pair' ? { registrationConfig: { entryFormat: 'pair' } } : {}),
+    },
   });
 }
 
-export function joinCompetition(competitionId: string): Promise<Entry> {
-  return apiFetch(`/competitions/${competitionId}/registration/join`, { method: 'POST' });
+export function joinCompetition(competitionId: string, partnerUserIds?: string[]): Promise<Entry> {
+  return apiFetch(`/competitions/${competitionId}/registration/join`, {
+    method: 'POST',
+    body: partnerUserIds && partnerUserIds.length > 0 ? { partnerUserIds } : undefined,
+  });
 }
 
 export function getChallengeableEntryIds(stageId: string, entryId: string): Promise<string[]> {

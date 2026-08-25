@@ -395,11 +395,45 @@ export class MessagesService {
     const winnerUserId = reporterWon ? reporterId : opponentId;
     const loserUserId = reporterWon ? opponentId : reporterId;
 
+    // Doubles extension — pull each side's partner off the most recent
+    // friendly_match_proposal in this conversation, if it's a fully
+    // accepted doubles one (both partner fields set — see
+    // respondToFriendlyMatch). Absent for singles, and for any doubles
+    // invite that somehow reached this point without both partners
+    // (shouldn't happen post-accept-time validation, but a graceful
+    // degradation to a singles-shaped Activity beats a crash either way).
+    const proposal = await this.prisma.message.findFirst({
+      where: { conversationId, kind: 'friendly_match_proposal' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const proposalPayload = proposal?.payload as
+      FriendlyMatchProposalPayload | undefined;
+    let winnerPartnerUserId: string | undefined;
+    let loserPartnerUserId: string | undefined;
+    if (
+      proposalPayload?.format === 'doubles' &&
+      proposalPayload.proposerPartnerUserId &&
+      proposalPayload.responderPartnerUserId
+    ) {
+      const reporterIsProposer =
+        proposalPayload.proposedByUserId === reporterId;
+      const reporterPartner = reporterIsProposer
+        ? proposalPayload.proposerPartnerUserId
+        : proposalPayload.responderPartnerUserId;
+      const opponentPartner = reporterIsProposer
+        ? proposalPayload.responderPartnerUserId
+        : proposalPayload.proposerPartnerUserId;
+      winnerPartnerUserId = reporterWon ? reporterPartner : opponentPartner;
+      loserPartnerUserId = reporterWon ? opponentPartner : reporterPartner;
+    }
+
     const matchResultActivity = await this.activity.create({
       type: 'matchResult',
       payload: {
         winnerUserId,
         loserUserId,
+        ...(winnerPartnerUserId ? { winnerPartnerUserId } : {}),
+        ...(loserPartnerUserId ? { loserPartnerUserId } : {}),
         scoreJson: {
           sets: payload.sets.map((s) => ({
             a: s.reporterScore,
@@ -411,15 +445,60 @@ export class MessagesService {
     });
     await this.cardPoster.enqueueIfEligible(matchResultActivity.id);
 
-    for (const memberId of memberIds) {
+    const notifyUserIds = new Set(
+      [...memberIds, winnerPartnerUserId, loserPartnerUserId].filter(
+        (v): v is string => !!v,
+      ),
+    );
+    const notifParams: Record<string, unknown> = { winnerUserId, loserUserId };
+    if (winnerPartnerUserId)
+      notifParams.winnerPartnerUserId = winnerPartnerUserId;
+    if (loserPartnerUserId) notifParams.loserPartnerUserId = loserPartnerUserId;
+    for (const memberId of notifyUserIds) {
       if (memberId === confirmingUserId) continue; // the confirmer already knows
       await this.notifications.notify(
         memberId,
         'competitions',
         'notif_match_result_confirmed',
-        { winnerUserId, loserUserId },
+        notifParams,
       );
     }
+  }
+
+  /**
+   * Doubles extension (v1 §8.1) — validates a partner id: must be a real,
+   * distinct user, never the caller themself or anyone already declared
+   * on the OTHER side of this same proposal (the DM's other member at
+   * propose time; the proposer + their partner at accept time). Returns
+   * the validated id so callers can inline it straight into their payload
+   * write, and throws the same way `respondToFriendlyMatch`'s other guards
+   * already do (BadRequestException for a bad choice, NotFoundException
+   * for a nonexistent user) rather than silently defaulting.
+   */
+  private async assertValidPartner(
+    partnerUserId: string | undefined,
+    opts: { selfUserId: string; excludeUserIds: string[] },
+  ): Promise<string> {
+    if (!partnerUserId) {
+      throw new BadRequestException(
+        'A partner is required for a doubles match',
+      );
+    }
+    if (partnerUserId === opts.selfUserId) {
+      throw new BadRequestException('You cannot be your own partner');
+    }
+    if (opts.excludeUserIds.includes(partnerUserId)) {
+      throw new BadRequestException(
+        'That user is already on the other side of this match',
+      );
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: partnerUserId },
+    });
+    if (!user) {
+      throw new NotFoundException('Partner not found');
+    }
+    return partnerUserId;
   }
 
   /**
@@ -433,6 +512,15 @@ export class MessagesService {
     dto: ProposeFriendlyMatchDto,
   ) {
     await this.conversations.assertMember(conversationId, userId);
+    let proposerPartnerUserId: string | undefined;
+    if (dto.format === 'doubles') {
+      const memberIds =
+        await this.conversations.getMemberUserIds(conversationId);
+      proposerPartnerUserId = await this.assertValidPartner(dto.partnerUserId, {
+        selfUserId: userId,
+        excludeUserIds: memberIds,
+      });
+    }
     const respondBy = new Date(
       Date.now() + dto.acceptanceDeadlineHours * 3_600_000,
     );
@@ -441,6 +529,7 @@ export class MessagesService {
       format: dto.format,
       proposedByUserId: userId,
       respondBy: respondBy.toISOString(),
+      ...(proposerPartnerUserId ? { proposerPartnerUserId } : {}),
     };
     const created = await this.prisma.message.create({
       data: {
@@ -476,6 +565,7 @@ export class MessagesService {
     userId: string,
     messageId: string,
     accept: boolean,
+    partnerUserId?: string,
   ) {
     await this.conversations.assertMember(conversationId, userId);
     const message = await this.prisma.message.findUnique({
@@ -509,6 +599,21 @@ export class MessagesService {
       throw new BadRequestException('This invite has expired');
     }
 
+    // Doubles extension — accepting a doubles invite requires naming your
+    // own partner in the same call (decline needs none). Validated
+    // against everyone already on the proposer's side.
+    let responderPartnerUserId: string | undefined;
+    if (accept && payload.format === 'doubles') {
+      const excludeUserIds = [payload.proposedByUserId];
+      if (payload.proposerPartnerUserId) {
+        excludeUserIds.push(payload.proposerPartnerUserId);
+      }
+      responderPartnerUserId = await this.assertValidPartner(partnerUserId, {
+        selfUserId: userId,
+        excludeUserIds,
+      });
+    }
+
     const updated = await this.prisma.message.update({
       where: { id: messageId },
       data: {
@@ -516,6 +621,7 @@ export class MessagesService {
           ...payload,
           status: accept ? 'accepted' : 'declined',
           respondedAt: new Date().toISOString(),
+          ...(responderPartnerUserId ? { responderPartnerUserId } : {}),
         },
       },
     });
@@ -563,7 +669,10 @@ export class MessagesService {
       }),
     ]);
     if (!withFixture) return undefined;
-    if (latestFriendlyMatch && latestFriendlyMatch.createdAt > withFixture.createdAt) {
+    if (
+      latestFriendlyMatch &&
+      latestFriendlyMatch.createdAt > withFixture.createdAt
+    ) {
       return undefined;
     }
     return withFixture.fixtureId ?? undefined;

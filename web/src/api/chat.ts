@@ -17,16 +17,23 @@ export function proposeFriendlyMatch(
   conversationId: string,
   format: 'singles' | 'doubles',
   acceptanceDeadlineHours: number,
+  partnerUserId?: string,
 ): Promise<WireMessage> {
   return apiFetch(`/conversations/${conversationId}/messages/friendly-match`, {
     method: 'POST',
-    body: { format, acceptanceDeadlineHours },
+    body: { format, acceptanceDeadlineHours, ...(partnerUserId ? { partnerUserId } : {}) },
   });
 }
 
-export function respondFriendlyMatch(conversationId: string, messageId: string, accept: boolean): Promise<WireMessage> {
+export function respondFriendlyMatch(
+  conversationId: string,
+  messageId: string,
+  accept: boolean,
+  partnerUserId?: string,
+): Promise<WireMessage> {
   return apiFetch(`/conversations/${conversationId}/messages/friendly-match/${messageId}/${accept ? 'accept' : 'decline'}`, {
     method: 'POST',
+    body: accept && partnerUserId ? { partnerUserId } : undefined,
   });
 }
 

@@ -10,6 +10,18 @@ export interface SportLevel {
   level: number;
 }
 
+/** GET /users/search — used by any user-picker (doubles partner, etc). */
+export interface UserSearchResult {
+  id: string;
+  name: string;
+  username: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  city: string | null;
+  sports: SportLevel[];
+}
+
 export interface SessionUser {
   id: string;
   name: string;
@@ -198,6 +210,11 @@ export interface Stage {
   entries: Entry[];
   fixtures: Fixture[];
   standingEntries: StandingEntry[];
+  // Format-specific rules (LadderRules/TeamRules/etc, api/src/competitions/
+  // format-rules/resolve.ts) — untyped here, same "depends on formatType"
+  // convention as Competition.scoringFormatConfig below. Only `teamSize`
+  // (TeamRules) is actually read client-side today (registration join).
+  config?: Record<string, unknown>;
 }
 
 export interface Competition {
@@ -214,6 +231,12 @@ export interface Competition {
    * — untyped here (the exact shape depends on sportId), see src/lib/
    * scoreValidation.ts for the typed union + validator built from it. */
   scoringFormatConfig?: Record<string, unknown>;
+  // Doubles extension — RegistrationService.RegistrationConfigJson.
+  // `entryFormat: 'pair'` means self-service join requires exactly one
+  // named partner; absent/'player' is every existing competition,
+  // unchanged. `formatType: 'team'` never reads this (its own
+  // stages[0].config.teamSize governs roster size instead).
+  registrationConfig?: { mode?: string; entryFormat?: 'player' | 'pair' };
 }
 
 export interface CompetitionSummary {
@@ -277,6 +300,10 @@ export interface ActivityCardData {
   sportId?: string | null;
   winner?: ActivityCardParticipant;
   loser?: ActivityCardParticipant;
+  // Doubles Friendly Match — set only when the confirmed friendly match's
+  // accepted proposal named a partner on each side.
+  winnerPartner?: ActivityCardParticipant;
+  loserPartner?: ActivityCardParticipant;
   sets?: Array<{ a: number; b: number }>;
   matchRefType?: 'fixture' | 'activity';
   matchRef?: string;
@@ -313,6 +340,10 @@ export interface FriendlyMatchPayload {
   proposedByUserId: string;
   respondBy: string;
   respondedAt?: string;
+  // Doubles only — each side's own partner, set at propose/accept time
+  // respectively. Both absent for 'singles'.
+  proposerPartnerUserId?: string;
+  responderPartnerUserId?: string;
 }
 
 export interface ScoreMessagePayload {

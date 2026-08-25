@@ -36,6 +36,13 @@ export interface RegistrationConfigJson {
   capacity?: number;
   waitlist?: boolean;
   invitedUserIds?: string[];
+  // Doubles extension — organizer-set at creation time (folded into this
+  // same JSON bag, no schema change). Absent/'player' is every existing
+  // competition's real, unchanged behavior; 'pair' requires exactly one
+  // named partner on `join` (see `join`'s own doubles branch below).
+  // `formatType: 'team'` competitions never read this — their own
+  // TeamRules.teamSize governs roster size instead (see `buildEntryInput`).
+  entryFormat?: 'player' | 'pair';
 }
 
 /** What a bracket-family Stage's `config` carries — mirrors
@@ -359,7 +366,97 @@ export class RegistrationService {
     }
   }
 
-  async join(competitionId: string, userId: string) {
+  /**
+   * Doubles/Team extension — validates the extra roster members a join
+   * needs beyond the caller themself: exactly `expectedCount` of them,
+   * all distinct real users (never the caller, never each other), and
+   * none already holding a live (non-withdrawn) Entry anywhere in this
+   * SAME competition (can't drag in a teammate who's already registered
+   * solo or on another pair/team here).
+   */
+  private async validateExtraRosterMembers(
+    competition: CompetitionWithStages,
+    userId: string,
+    extraUserIds: string[],
+    expectedCount: number,
+  ): Promise<void> {
+    if (extraUserIds.length !== expectedCount) {
+      throw new BadRequestException(
+        expectedCount === 1
+          ? 'This competition requires exactly one partner to join'
+          : `This competition requires exactly ${expectedCount} teammates to join`,
+      );
+    }
+    const unique = new Set(extraUserIds);
+    if (unique.size !== extraUserIds.length || unique.has(userId)) {
+      throw new BadRequestException(
+        'Partners/teammates must be distinct real users, never yourself twice',
+      );
+    }
+    const alreadyRegistered = new Set(
+      competition.stages
+        .flatMap((s) => s.entries)
+        .filter((e) => e.status !== 'withdrawn')
+        .flatMap((e) => e.memberUserIds as string[]),
+    );
+    for (const id of extraUserIds) {
+      if (alreadyRegistered.has(id)) {
+        throw new ConflictException(
+          'One of your partners/teammates is already registered in this competition',
+        );
+      }
+    }
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: extraUserIds } },
+    });
+    if (users.length !== extraUserIds.length) {
+      throw new NotFoundException('One or more partners/teammates not found');
+    }
+  }
+
+  /**
+   * Doubles/Team extension — decides what kind of Entry a `join` call
+   * should create, purely by dispatching on `Competition.formatType`/the
+   * organizer's own `registrationConfig.entryFormat` (never a hardcoded
+   * `type: 'player'` the way this used to be) — a `team` competition's
+   * roster size comes from its own already-stored `TeamRules.teamSize`,
+   * a `pair`-format competition always needs exactly one partner, and
+   * every other competition is completely unchanged (0 extra members).
+   */
+  private async buildEntryInput(
+    competition: CompetitionWithStages,
+    context: RegistrationContext,
+    userId: string,
+    extraUserIds: string[],
+  ): Promise<EntryInput> {
+    if (competition.formatType === 'team') {
+      const rules = context.joinTargetStage.config as unknown as TeamRules;
+      await this.validateExtraRosterMembers(
+        competition,
+        userId,
+        extraUserIds,
+        Math.max(rules.teamSize - 1, 0),
+      );
+      return { type: 'team', memberUserIds: [userId, ...extraUserIds] };
+    }
+    const reg = this.regConfig(competition);
+    if (reg.entryFormat === 'pair') {
+      await this.validateExtraRosterMembers(
+        competition,
+        userId,
+        extraUserIds,
+        1,
+      );
+      return { type: 'pair', memberUserIds: [userId, ...extraUserIds] };
+    }
+    return { type: 'player', memberUserIds: [userId] };
+  }
+
+  async join(
+    competitionId: string,
+    userId: string,
+    partnerUserIds: string[] = [],
+  ) {
     const competition = await this.loadCompetition(competitionId);
     const context = this.getRegistrationContext(competition);
     if (!context) {
@@ -382,7 +479,12 @@ export class RegistrationService {
       );
     }
 
-    const entryInput: EntryInput = { type: 'player', memberUserIds: [userId] };
+    const entryInput = await this.buildEntryInput(
+      competition,
+      context,
+      userId,
+      partnerUserIds,
+    );
 
     if (mode === 'approval') {
       const entry = await this.prisma.entry.create({

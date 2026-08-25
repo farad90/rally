@@ -1325,6 +1325,165 @@ describe('Competitions (e2e)', () => {
   });
 
   /**
+   * Doubles/Team registration-join extension — RegistrationService.join
+   * used to unconditionally create a `type: 'player'` single-person Entry
+   * regardless of the competition's own shape. This closes that for
+   * `pair`-format competitions (organizer opts in via
+   * `registrationConfig.entryFormat: 'pair'`, no schema change) and for
+   * real `formatType: 'team'` competitions (roster size read straight off
+   * the stage's own already-stored `TeamRules.teamSize` — no new config
+   * needed there at all, it's Roadmap V2 config the engine already had).
+   */
+  describe('Registration — doubles pair / team roster join', () => {
+    it('creates a real pair Entry with exactly one validated partner, and blocks every invalid partner choice', async () => {
+      const [creator, joiner, partner, stranger] = await makePlayers(
+        4,
+        `Pair${Date.now()}`,
+      );
+      const competition = await createCompetition(creator.token, {
+        sportId: 'padel',
+        name: 'E2E Pair Ladder',
+        formatType: 'ladder',
+        entries: [],
+        registrationConfig: { entryFormat: 'pair' },
+      });
+
+      // No partner at all.
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${joiner.token}`)
+        .send({})
+        .expect(400);
+
+      // Two partners for a pair competition (needs exactly one).
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${joiner.token}`)
+        .send({ partnerUserIds: [partner.userId, stranger.userId] })
+        .expect(400);
+
+      // Yourself as your own partner.
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${joiner.token}`)
+        .send({ partnerUserIds: [joiner.userId] })
+        .expect(400);
+
+      // A nonexistent partner.
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${joiner.token}`)
+        .send({ partnerUserIds: ['00000000-0000-0000-0000-000000000000'] })
+        .expect(404);
+
+      const joined = await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${joiner.token}`)
+        .send({ partnerUserIds: [partner.userId] })
+        .expect(201);
+      expect(joined.body.type).toBe('pair');
+      expect(new Set(joined.body.memberUserIds)).toEqual(
+        new Set([joiner.userId, partner.userId]),
+      );
+
+      // A partner already registered elsewhere in this same competition
+      // can't be dragged into a second entry.
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${stranger.token}`)
+        .send({ partnerUserIds: [partner.userId] })
+        .expect(409);
+
+      // Real standings reflect the pair as one entry, both members
+      // resolvable off it.
+      const fetched = await getCompetition(competition.id);
+      const pairEntry = fetched.stages[0].entries.find(
+        (e: { id: string }) => e.id === joined.body.id,
+      );
+      expect(pairEntry.type).toBe('pair');
+      expect(new Set(pairEntry.memberUserIds)).toEqual(
+        new Set([joiner.userId, partner.userId]),
+      );
+    });
+
+    it("creates a real team Entry sized to the stage's own configured teamSize, and blocks a wrong-size or overlapping roster", async () => {
+      const organizer = (await makePlayers(1, `TmOrg${Date.now()}`))[0];
+      const [captain, mate1, mate2, extra] = await makePlayers(
+        4,
+        `TmRoster${Date.now()}`,
+      );
+      // A real team competition needs at least one bracket-shaped seed
+      // entry to exist at creation time (Team's own seeding builds the
+      // bracket off the entries given) — one organizer-provided team, then
+      // the real roster join under test is the SECOND team, self-service.
+      const competition = await createCompetition(organizer.token, {
+        sportId: 'tennis',
+        name: 'E2E Team Roster Join',
+        formatType: 'team',
+        entries: [
+          {
+            type: 'team',
+            memberUserIds: [organizer.userId],
+            name: 'Seed Team',
+          },
+        ],
+        formatRulesConfig: { teamSize: 3 },
+      });
+
+      // Wrong roster size — teamSize:3 needs exactly 2 extra teammates
+      // (the caller is the 3rd); bracket the real requirement with 1 and 3.
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${captain.token}`)
+        .send({ partnerUserIds: [mate1.userId] })
+        .expect(400);
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${captain.token}`)
+        .send({ partnerUserIds: [mate1.userId, mate2.userId, extra.userId] })
+        .expect(400);
+
+      const joined = await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${captain.token}`)
+        .send({ partnerUserIds: [mate1.userId, mate2.userId] })
+        .expect(201);
+      expect(joined.body.type).toBe('team');
+      expect(new Set(joined.body.memberUserIds)).toEqual(
+        new Set([captain.userId, mate1.userId, mate2.userId]),
+      );
+
+      // A roster member already on the seed team.
+      await request(server())
+        .post(`/competitions/${competition.id}/registration/join`)
+        .set('Authorization', `Bearer ${extra.token}`)
+        .send({
+          partnerUserIds: [organizer.userId, mate2.userId],
+        })
+        .expect(409);
+
+      // The real bracket tie between the two teams now exists, with its
+      // nested rubbers already created (RegistrationService.backfillEntry's
+      // existing teamBracket branch, exercised for real via a genuine
+      // self-service join for the first time).
+      const fetched = await getCompetition(competition.id);
+      const stage = fetched.stages[0];
+      const tie = stage.fixtures.find(
+        (f: {
+          parentFixtureId: string | null;
+          entryAId: string | null;
+          entryBId: string | null;
+        }) => !f.parentFixtureId && f.entryAId && f.entryBId,
+      );
+      expect(tie).toBeDefined();
+      const rubbers = stage.fixtures.filter(
+        (f: { parentFixtureId: string | null }) => f.parentFixtureId === tie.id,
+      );
+      expect(rubbers.length).toBeGreaterThan(0);
+    });
+  });
+
+  /**
    * Phase 5 (Follow-Only Social Graph) item 4 — real fixture-level
    * result-visibility gating, on top of `assertViewable`'s existing
    * competition-level gate. `assertViewable` already fully covers a

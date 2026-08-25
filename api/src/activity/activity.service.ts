@@ -49,6 +49,13 @@ export interface ActivityCardData {
   sportId: string | null;
   winner?: ActivityCardParticipant;
   loser?: ActivityCardParticipant;
+  // Doubles Friendly Match extension — set only for a friendly (User-id-
+  // backed) matchResult whose proposal named a partner on each side (see
+  // MessagesService.emitFriendlyMatchResultActivity). Absent for singles
+  // and for every Fixture-backed matchResult (a pair/team Entry there
+  // already carries both members — see `winner`/`loser` themselves).
+  winnerPartner?: ActivityCardParticipant;
+  loserPartner?: ActivityCardParticipant;
   sets?: Array<{ a: number; b: number }>;
   // Player Connection & Game Discovery v1 §11 — lets the frontend submit a
   // POST /reviews without having to re-derive which polymorphic id/type
@@ -158,7 +165,17 @@ export const ENTRY_PAYLOAD_KEYS = [
 // role as ENTRY_PAYLOAD_KEYS above, just resolved without an Entry lookup —
 // kept as a separate list rather than merged into it since these values
 // are already User ids, not Entry ids that need `.memberUserIds` resolved.
-export const USER_ID_PAYLOAD_KEYS = ['winnerUserId', 'loserUserId'] as const;
+// winnerPartnerUserId/loserPartnerUserId (doubles extension) are plain
+// optional entries in the same flat list — a doubles partner is just as
+// much a "participant" of this card (comment/like ownership, feed
+// visibility) as the reporter/opponent themselves; both keys simply
+// resolve to nothing on a singles payload.
+export const USER_ID_PAYLOAD_KEYS = [
+  'winnerUserId',
+  'loserUserId',
+  'winnerPartnerUserId',
+  'loserPartnerUserId',
+] as const;
 
 function randomEventCode(): string {
   return Array.from({ length: 4 }, () => Math.random().toString(36)[2] ?? '0')
@@ -413,15 +430,27 @@ export class ActivityService {
       // winnerUserId/loserUserId (no Fixture/Entry at all) instead of the
       // real Fixture-backed winnerEntryId/loserEntryId shape.
       const isFriendly = typeof payload.winnerUserId === 'string';
-      const [winner, loser] = isFriendly
-        ? await Promise.all([
-            this.resolveUserParticipant(payload.winnerUserId as string),
-            this.resolveUserParticipant(payload.loserUserId as string),
-          ])
-        : await Promise.all([
-            this.resolveParticipant(payload.winnerEntryId as string),
-            this.resolveParticipant(payload.loserEntryId as string),
-          ]);
+      let winner: ActivityCardParticipant;
+      let loser: ActivityCardParticipant;
+      let winnerPartner: ActivityCardParticipant | undefined;
+      let loserPartner: ActivityCardParticipant | undefined;
+      if (isFriendly) {
+        [winner, loser, winnerPartner, loserPartner] = await Promise.all([
+          this.resolveUserParticipant(payload.winnerUserId as string),
+          this.resolveUserParticipant(payload.loserUserId as string),
+          payload.winnerPartnerUserId
+            ? this.resolveUserParticipant(payload.winnerPartnerUserId as string)
+            : Promise.resolve(undefined),
+          payload.loserPartnerUserId
+            ? this.resolveUserParticipant(payload.loserPartnerUserId as string)
+            : Promise.resolve(undefined),
+        ]);
+      } else {
+        [winner, loser] = await Promise.all([
+          this.resolveParticipant(payload.winnerEntryId as string),
+          this.resolveParticipant(payload.loserEntryId as string),
+        ]);
+      }
       const sets =
         (payload.scoreJson as { sets?: Array<{ a: number; b: number }> })
           ?.sets ?? [];
@@ -429,7 +458,16 @@ export class ActivityService {
         ? 'activity'
         : 'fixture';
       const matchRef = isFriendly ? activity.id : (payload.fixtureId as string);
-      return { ...base, winner, loser, sets, matchRefType, matchRef };
+      return {
+        ...base,
+        winner,
+        loser,
+        winnerPartner,
+        loserPartner,
+        sets,
+        matchRefType,
+        matchRef,
+      };
     }
 
     if (activity.type === 'tournamentRegistration') {

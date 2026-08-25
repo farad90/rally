@@ -6,8 +6,9 @@ import { createFollow, getFollowers, getFollowing, unfollow } from '../api/follo
 import { openDm, proposeFriendlyMatch } from '../api/chat';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
-import type { ActivityCardData } from '../api/types';
+import type { ActivityCardData, UserSearchResult } from '../api/types';
 import { MatchResultCard } from '../components/activity-cards';
+import { UserPicker } from '../components/UserPicker';
 import {
   Avatar,
   Button,
@@ -70,16 +71,21 @@ export default function PlayerProfile() {
 
   const [showFriendlyComposer, setShowFriendlyComposer] = useState(false);
   const [fmFormat, setFmFormat] = useState<'singles' | 'doubles'>('singles');
+  const [fmPartner, setFmPartner] = useState<UserSearchResult | null>(null);
   const [fmDeadlineHours, setFmDeadlineHours] = useState(24);
   const [fmBusy, setFmBusy] = useState(false);
   const [fmError, setFmError] = useState<string | null>(null);
 
   async function sendFriendlyMatch() {
     setFmError(null);
+    if (fmFormat === 'doubles' && !fmPartner) {
+      setFmError('برای بازی دبل باید پارتنرت رو انتخاب کنی');
+      return;
+    }
     setFmBusy(true);
     try {
       const conversation = await openDm(userId);
-      await proposeFriendlyMatch(conversation.id, fmFormat, fmDeadlineHours);
+      await proposeFriendlyMatch(conversation.id, fmFormat, fmDeadlineHours, fmPartner?.id);
       navigate(`/chat/${conversation.id}`);
     } catch (e) {
       setFmError(e instanceof ApiError ? e.message : 'خطا در ارسال دعوت');
@@ -198,10 +204,24 @@ export default function PlayerProfile() {
                   <Chip selected={fmFormat === 'singles'} onClick={() => setFmFormat('singles')}>
                     تک‌نفره
                   </Chip>
-                  <Chip selected={fmFormat === 'doubles'} onClick={() => setFmFormat('doubles')}>
-                    دونفره
+                  <Chip
+                    selected={fmFormat === 'doubles'}
+                    onClick={() => setFmFormat('doubles')}
+                  >
+                    دونفره (دبل)
                   </Chip>
                 </div>
+                {fmFormat === 'doubles' && (
+                  <div className="stack">
+                    <span className="subtitle">پارتنر تو</span>
+                    <UserPicker
+                      selected={fmPartner}
+                      onSelect={setFmPartner}
+                      onClear={() => setFmPartner(null)}
+                      placeholder="اسم یا یوزرنیم پارتنرت رو جستجو کن"
+                    />
+                  </div>
+                )}
                 <Select value={fmDeadlineHours} onChange={(e) => setFmDeadlineHours(Number(e.target.value))}>
                   {DEADLINE_OPTIONS.map((o) => (
                     <option key={o.hours} value={o.hours}>
@@ -209,7 +229,12 @@ export default function PlayerProfile() {
                     </option>
                   ))}
                 </Select>
-                <Button kind="accent" block disabled={fmBusy} onClick={sendFriendlyMatch}>
+                <Button
+                  kind="accent"
+                  block
+                  disabled={fmBusy || (fmFormat === 'doubles' && !fmPartner)}
+                  onClick={sendFriendlyMatch}
+                >
                   {fmBusy ? '...' : 'ارسال دعوت'}
                 </Button>
               </div>
