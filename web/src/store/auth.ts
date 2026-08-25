@@ -17,16 +17,28 @@ interface AuthState {
   user: SessionUser | null;
   init: () => Promise<void>;
   login: (identifier: string, password: string) => Promise<void>;
-  signup: (input: { email: string; name: string; password: string; code: string }) => Promise<void>;
+  signup: (input: {
+    email: string;
+    username: string;
+    name: string;
+    password: string;
+    code: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  completeOnboarding: (input: { sports: SportLevel[]; city: string; bio: string }) => Promise<void>;
+  completeOnboarding: (input: {
+    sports?: SportLevel[];
+    city?: string;
+    bio?: string;
+    age?: number;
+  }) => Promise<void>;
   updateProfile: (input: {
     name?: string;
     username?: string;
     bio?: string;
     city?: string;
     sports?: SportLevel[];
+    age?: number;
   }) => Promise<void>;
 }
 

@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
@@ -48,6 +49,18 @@ export class SignupDto {
   @ValidateIf((o: SignupDto) => o.method !== 'telegram')
   @IsString()
   name?: string;
+
+  // Email-first progressive signup (Rally UX flow redesign): the client's
+  // own Step 2 (Username/Password/Name) collects this explicitly instead of
+  // the server always auto-generating one. Optional — omitted for
+  // mobile/telegram, which still auto-generate via generateUniqueUsername
+  // (see auth.service.ts). Same format rule as UpdateMeDto.username.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.toLowerCase() : value,
+  )
+  @Matches(/^[a-z0-9_]{3,30}$/)
+  username?: string;
 
   @ValidateIf((o: SignupDto) => o.method !== 'telegram')
   @Matches(PASSWORD_REGEX, { message: PASSWORD_ERROR_MESSAGE })

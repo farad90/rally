@@ -144,6 +144,43 @@ export class AuthService {
       );
   }
 
+  /** Validates a client-supplied signup username is actually free, then
+   *  returns it unchanged (DTO already lowercased it). */
+  private async assertUsernameFree(username: string): Promise<string> {
+    const existing = await this.prisma.user.findUnique({
+      where: { username },
+    });
+    if (existing)
+      throw new ConflictException('username already taken');
+    return username;
+  }
+
+  /** Email-first login also accepts a username in place of the email
+   *  address (Rally UX flow redesign: "Login: Email یا Username + Password").
+   *  Only kicks in for method:'email' identifiers with no '@' — mobile and
+   *  telegram login are unaffected. Resolves to whichever of the user's own
+   *  password-bearing AuthMethod rows to check the password against
+   *  (preferring 'email' alphabetically, since that's the only method the
+   *  current signup flow ever creates with a password). */
+  private async resolveLoginAuthMethod(
+    method: AuthMethodType,
+    identifier: string,
+  ): Promise<AuthMethod | null> {
+    if (method === 'email' && !identifier.includes('@')) {
+      const user = await this.prisma.user.findUnique({
+        where: { username: identifier.toLowerCase() },
+      });
+      if (!user) return null;
+      return this.prisma.authMethod.findFirst({
+        where: { userId: user.id, passwordHash: { not: null } },
+        orderBy: { type: 'asc' },
+      });
+    }
+    return this.prisma.authMethod.findUnique({
+      where: { type_identifier: { type: method, identifier } },
+    });
+  }
+
   async requestOtp(
     method: 'email' | 'mobile',
     identifier: string,
@@ -220,7 +257,9 @@ export class AuthService {
       await this.assertIdentifierFree('email', dto.email);
 
       const passwordHash = await bcrypt.hash(dto.password, 10);
-      const username = await generateUniqueUsername(this.prisma, dto.name);
+      const username = dto.username
+        ? await this.assertUsernameFree(dto.username)
+        : await generateUniqueUsername(this.prisma, dto.name);
       const user = await this.prisma.user.create({
         data: {
           name: dto.name,
@@ -320,11 +359,10 @@ export class AuthService {
     const rateLimitKey = `${dto.method}:${dto.identifier.toLowerCase()}`;
     this.checkLoginRateLimit(rateLimitKey);
 
-    const authMethod = await this.prisma.authMethod.findUnique({
-      where: {
-        type_identifier: { type: dto.method, identifier: dto.identifier },
-      },
-    });
+    const authMethod = await this.resolveLoginAuthMethod(
+      dto.method,
+      dto.identifier,
+    );
     if (!authMethod) {
       this.recordLoginFailure(rateLimitKey);
       throw new NotFoundException(

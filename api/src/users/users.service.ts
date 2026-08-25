@@ -72,6 +72,7 @@ export class UsersService {
     if (dto.city !== undefined) data.city = dto.city;
     if (dto.sports !== undefined)
       data.sports = dto.sports as unknown as Prisma.InputJsonValue;
+    if (dto.age !== undefined) data.age = dto.age;
 
     let updated;
     try {
@@ -98,12 +99,16 @@ export class UsersService {
     userId: string,
     dto: OnboardingDto,
   ): Promise<SessionUserDto> {
-    const data: Prisma.UserUpdateInput = {
-      onboarded: true,
-      sports: dto.sports as unknown as Prisma.InputJsonValue,
-      city: dto.city,
-      bio: dto.bio,
-    };
+    // Onboarding is optional/skippable — every field is now optional on the
+    // DTO, so this only ever writes what was actually provided. Calling
+    // this with an empty body (the "skip for now" path) still marks
+    // onboarded:true and touches nothing else.
+    const data: Prisma.UserUpdateInput = { onboarded: true };
+    if (dto.sports !== undefined)
+      data.sports = dto.sports as unknown as Prisma.InputJsonValue;
+    if (dto.city !== undefined) data.city = dto.city;
+    if (dto.bio !== undefined) data.bio = dto.bio;
+    if (dto.age !== undefined) data.age = dto.age;
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.avatarSource !== undefined) data.avatarSource = dto.avatarSource;
 

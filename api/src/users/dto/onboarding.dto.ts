@@ -2,9 +2,12 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { AvatarSource } from '@prisma/client';
@@ -20,17 +23,29 @@ export class SportLevelDto {
 }
 
 // PATCH /me/onboarding — mirrors completeOnboarding(data) in src/store/auth.ts.
+// Every field is optional: onboarding is a skippable, progressive-profiling
+// step (Rally's own signup flow redesign) — calling this endpoint with an
+// empty body is a valid "skip for now," and just marks onboarded:true.
 export class OnboardingDto {
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => SportLevelDto)
-  sports!: SportLevelDto[];
+  sports?: SportLevelDto[];
 
+  @IsOptional()
   @IsString()
-  city!: string;
+  city?: string;
 
+  @IsOptional()
   @IsString()
-  bio!: string;
+  bio?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(13)
+  @Max(120)
+  age?: number;
 
   @IsOptional()
   @IsString()

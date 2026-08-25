@@ -3,11 +3,14 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsOptional,
   IsPhoneNumber,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { AvatarSource, ChallengePolicy, Visibility } from '@prisma/client';
@@ -114,4 +117,10 @@ export class UpdateMeDto {
   @ValidateNested({ each: true })
   @Type(() => SportLevelDto)
   sports?: SportLevelDto[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(13)
+  @Max(120)
+  age?: number;
 }

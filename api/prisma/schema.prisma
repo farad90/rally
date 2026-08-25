@@ -346,6 +346,8 @@ model User {
   sports            Json            @default("[]")
   city              String          @default("")
   bio               String          @default("")
+  // Progressive-profiling onboarding field — optional, set post-signup.
+  age               Int?
 
   authMethods   AuthMethod[]
   sessions      Session[]

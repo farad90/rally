@@ -80,21 +80,23 @@ function TopNav() {
   );
 }
 
+// Onboarding (sport/level/city/age) is optional and skippable — progressive
+// profiling, not a gate. Signup navigates a fresh account to /onboarding
+// once on its own; Protected never force-redirects there, so an
+// un-onboarded returning user isn't blocked or nagged on every load. See
+// CLAUDE.md's auth flow notes.
 function Protected({ children }: { children: React.ReactNode }) {
-  const { status, user } = useAuthStore();
-  const [location, navigate] = useLocation();
+  const { status } = useAuthStore();
+  const [, navigate] = useLocation();
 
   useEffect(() => {
     if (status === 'guest') {
       navigate('/login');
-    } else if (status === 'authed' && user && !user.onboarded && location !== '/onboarding') {
-      navigate('/onboarding');
     }
-  }, [status, user, location, navigate]);
+  }, [status, navigate]);
 
   if (status === 'loading') return <CenterSpinner />;
   if (status !== 'authed') return <CenterSpinner />;
-  if (user && !user.onboarded && location !== '/onboarding') return <CenterSpinner />;
   return <>{children}</>;
 }
 

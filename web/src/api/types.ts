@@ -39,6 +39,7 @@ export interface SessionUser {
   sports: SportLevel[];
   city: string | null;
   bio: string | null;
+  age: number | null;
 }
 
 export interface TokenPair {

@@ -41,6 +41,7 @@ export function toSessionUser(user: User & { authMethods: AuthMethod[] }) {
     sports: user.sports,
     city: user.city,
     bio: user.bio,
+    age: user.age,
   };
 }
 

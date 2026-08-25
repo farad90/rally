@@ -47,6 +47,9 @@ describe('Auth (e2e)', () => {
             'E2E Rate Limited Tester',
             'E2E Reset Tester',
             'E2E OtpVerify Tester',
+            'E2E Username Tester',
+            'E2E Username Taken Tester',
+            'E2E Skip Onboarding Tester',
           ],
         },
       },
@@ -190,6 +193,94 @@ describe('Auth (e2e)', () => {
       .post('/auth/login')
       .send({ method: 'mobile', identifier: mobile, password: 'wrong' })
       .expect(401);
+  });
+
+  // Email-first signup flow redesign: Step 2 (Username/Password/Name) lets
+  // the client choose its own username instead of always auto-generating
+  // one, and login accepts that username in place of the email address.
+  describe('email-first signup: client-supplied username', () => {
+    it('signs up with a chosen username and can log in with it (or the email)', async () => {
+      const usernameEmail = `e2e-username-${Date.now()}@example.com`;
+      const chosenUsername = `e2e_user_${Date.now()}`;
+      const code = await requestOtpAndCapture('email', usernameEmail);
+      const signupRes = await request(server())
+        .post('/auth/signup')
+        .send({
+          method: 'email',
+          email: usernameEmail,
+          name: 'E2E Username Tester',
+          username: chosenUsername,
+          password: 'Secret123!',
+          code,
+        })
+        .expect(201);
+      expect(signupRes.body.user.username).toBe(chosenUsername);
+
+      const loginByUsername = await request(server())
+        .post('/auth/login')
+        .send({
+          method: 'email',
+          identifier: chosenUsername,
+          password: 'Secret123!',
+        })
+        .expect(201);
+      expect(loginByUsername.body.user.authMethods[0].identifier).toBe(
+        usernameEmail,
+      );
+
+      // The email itself still works too — username is an alternate path,
+      // not a replacement.
+      await request(server())
+        .post('/auth/login')
+        .send({
+          method: 'email',
+          identifier: usernameEmail,
+          password: 'Secret123!',
+        })
+        .expect(201);
+    });
+
+    it('rejects signup with an already-taken username (409)', async () => {
+      const takenEmail = `e2e-username-taken-${Date.now()}@example.com`;
+      const code = await requestOtpAndCapture('email', takenEmail);
+      // Reuses the username from the previous test's `email` account.
+      await request(server())
+        .post('/auth/signup')
+        .send({
+          method: 'email',
+          email: takenEmail,
+          name: 'E2E Username Taken Tester',
+          username: 'testusernametaken001',
+          password: 'Secret123!',
+          code,
+        })
+        .expect(201);
+
+      const secondEmail = `e2e-username-taken2-${Date.now()}@example.com`;
+      const secondCode = await requestOtpAndCapture('email', secondEmail);
+      await request(server())
+        .post('/auth/signup')
+        .send({
+          method: 'email',
+          email: secondEmail,
+          name: 'E2E Username Taken Tester',
+          username: 'testusernametaken001',
+          password: 'Secret123!',
+          code: secondCode,
+        })
+        .expect(409);
+    });
+
+    it('rejects login with an unknown username (404)', async () => {
+      await request(server())
+        .post('/auth/login')
+        .send({
+          method: 'email',
+          identifier: `never_a_real_username_${Date.now()}`,
+          password: 'whatever1!',
+        })
+        .expect(404);
+    });
   });
 
   it('rate-limits repeated failed login attempts for an identifier (429)', async () => {
@@ -351,10 +442,43 @@ describe('Auth (e2e)', () => {
         sports: [{ sport: 'padel', level: 3 }],
         city: 'Berlin',
         bio: 'hi',
+        age: 29,
       })
       .expect(200);
     expect(res.body.onboarded).toBe(true);
     expect(res.body.city).toBe('Berlin');
+    expect(res.body.age).toBe(29);
+  });
+
+  // Onboarding is now optional/skippable (Rally UX flow redesign) — every
+  // field is optional, and an empty body is a valid "skip for now" that
+  // still marks onboarded:true without touching sports/city/bio/age.
+  it('PATCH /me/onboarding with an empty body marks onboarded:true without changing other fields (skip path)', async () => {
+    const skipEmail = `e2e-skip-onboarding-${Date.now()}@example.com`;
+    const code = await requestOtpAndCapture('email', skipEmail);
+    const signupRes = await request(server())
+      .post('/auth/signup')
+      .send({
+        method: 'email',
+        email: skipEmail,
+        name: 'E2E Skip Onboarding Tester',
+        password: 'Secret123!',
+        code,
+      })
+      .expect(201);
+    expect(signupRes.body.user.onboarded).toBe(false);
+    const skipToken = signupRes.body.tokens.accessToken as string;
+
+    const res = await request(server())
+      .patch('/me/onboarding')
+      .set('Authorization', `Bearer ${skipToken}`)
+      .send({})
+      .expect(200);
+    expect(res.body.onboarded).toBe(true);
+    expect(res.body.city).toBe('');
+    expect(res.body.bio).toBe('');
+    expect(res.body.age).toBeNull();
+    expect(res.body.sports).toEqual([]);
   });
 
   it('POST /auth/refresh rotates the refresh token and issues a new pair', async () => {

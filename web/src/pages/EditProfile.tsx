@@ -17,6 +17,7 @@ export default function EditProfile() {
   const [username, setUsername] = useState(user?.username ?? '');
   const [city, setCity] = useState(user?.city ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
+  const [age, setAge] = useState(user?.age != null ? String(user.age) : '');
   const [sports, setSports] = useState<Record<string, number>>(
     Object.fromEntries((user?.sports ?? []).map((s) => [s.sport, s.level])),
   );
@@ -43,6 +44,11 @@ export default function EditProfile() {
       setError('نام کاربری فقط می‌تونه حروف انگلیسی کوچک، عدد و _ باشه (۳ تا ۳۰ کاراکتر)');
       return;
     }
+    const parsedAge = age.trim() ? Number(age) : undefined;
+    if (parsedAge !== undefined && (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 120)) {
+      setError('سن باید عددی بین ۱۳ تا ۱۲۰ باشه');
+      return;
+    }
     setBusy(true);
     try {
       await updateProfile({
@@ -51,6 +57,7 @@ export default function EditProfile() {
         city: city.trim(),
         bio: bio.trim(),
         sports: Object.entries(sports).map(([sport, level]) => ({ sport: sport as Sport, level })),
+        age: parsedAge,
       });
       navigate(`/players/${user!.id}`);
     } catch (e) {
@@ -91,6 +98,10 @@ export default function EditProfile() {
 
       <Field label="بیوگرافی">
         <Textarea value={bio} onChange={(e) => setBio(e.target.value)} />
+      </Field>
+
+      <Field label="سن">
+        <Input value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" placeholder="مثلاً ۲۸" />
       </Field>
 
       <Field label="ورزش‌ها">
