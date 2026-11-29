@@ -9,6 +9,7 @@ import {
 import * as authApi from '../api/auth';
 import * as usersApi from '../api/users';
 import type { SessionUser, SportLevel } from '../api/types';
+import { isLocaleId, setLocale, type LocaleId } from '../i18n';
 
 type Status = 'loading' | 'guest' | 'authed';
 
@@ -40,9 +41,23 @@ interface AuthState {
     sports?: SportLevel[];
     age?: number;
   }) => Promise<void>;
+  /** Persist the chosen UI language to the account (no-op while signed out). */
+  saveLocale: (locale: LocaleId) => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+/** The browser's own saved choice wins; only adopt the account's language
+ *  on a device that has never picked one. */
+function adoptAccountLocale(user: SessionUser) {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem('rally.locale');
+  } catch {
+    /* ignore */
+  }
+  if (!saved && isLocaleId(user.locale)) void setLocale(user.locale);
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'loading',
   user: null,
 
@@ -60,6 +75,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const user = await usersApi.getMe();
       set({ status: 'authed', user });
+      adoptAccountLocale(user);
     } catch {
       clearTokens();
       set({ status: 'guest', user: null });
@@ -70,6 +86,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     const result = await authApi.login(identifier, password);
     setTokens(result.tokens);
     set({ status: 'authed', user: result.user });
+    adoptAccountLocale(result.user);
   },
 
   signup: async (input) => {
@@ -104,6 +121,16 @@ export const useAuthStore = create<AuthState>((set) => ({
   updateProfile: async (input) => {
     const user = await usersApi.updateMe(input);
     set({ user });
+  },
+
+  saveLocale: async (locale) => {
+    if (get().status !== 'authed') return;
+    try {
+      const user = await usersApi.updateMe({ locale });
+      set({ user });
+    } catch {
+      // best-effort — the local choice already applied
+    }
   },
 }));
 

@@ -1,7 +1,8 @@
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { FaHeart, FaRegHeart } from 'react-icons/fa';
-import { FiChevronLeft, FiMessageCircle, FiShare2 } from 'react-icons/fi';
+import { FiChevronLeft, FiChevronRight, FiMessageCircle, FiShare2 } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
+import { t, currentLocale, fmtNum } from '../i18n';
 
 export function Button({
   kind = 'primary',
@@ -135,16 +136,10 @@ export function Avatar({
 }
 
 export type RoleKind = 'player' | 'org' | 'club' | 'coach';
-const ROLE_LABELS: Record<RoleKind, string> = {
-  player: 'بازیکن',
-  org: 'برگزارکننده',
-  club: 'باشگاه',
-  coach: 'مربی',
-};
 
 export function RoleChip({ kind }: { kind: RoleKind }) {
   const variant = kind === 'org' || kind === 'club' ? ' role-chip--org' : kind === 'coach' ? ' role-chip--coach' : '';
-  return <span className={`role-chip${variant}`}>{ROLE_LABELS[kind]}</span>;
+  return <span className={`role-chip${variant}`}>{t(`role_${kind}`)}</span>;
 }
 
 /** A small pill labeling the card's own competition/community context —
@@ -226,7 +221,7 @@ export function ListRow({
       </div>
       {trailing}
       {value && <span className="list-row__value">{value}</span>}
-      {onClick && <FiChevronLeft size={17} className="list-row__chevron" />}
+      {onClick && <ChevronForward size={17} className="list-row__chevron" />}
     </div>
   );
 }
@@ -249,12 +244,14 @@ export function ListCard({ children }: { children: ReactNode }) {
 export function ActionBar({
   likes,
   comments,
+  onOpenComments,
   liked: likedProp,
   onToggleLike,
   onShare,
 }: {
   likes: number;
   comments?: number;
+  onOpenComments?: () => void;
   liked?: boolean;
   onToggleLike?: () => void;
   onShare?: () => void;
@@ -275,20 +272,20 @@ export function ActionBar({
         type="button"
         className={`action-bar__btn${liked ? ' action-bar__btn--liked' : ''}`}
         onClick={pressLike}
-        aria-label="لایک"
+        aria-label={t('w_like')}
         aria-pressed={liked}
       >
         {liked ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
         <span className="action-bar__count">{fmtNum(displayLikes)}</span>
       </button>
-      <button type="button" className="action-bar__btn" aria-label="نظرات">
+      <button type="button" className="action-bar__btn" onClick={onOpenComments} aria-label={t('w_comments')}>
         <FiMessageCircle size={16} />
         {comments != null && <span className="action-bar__count">{fmtNum(comments)}</span>}
       </button>
       <div className="action-bar__spacer" />
-      <button type="button" className="action-bar__btn" onClick={onShare} aria-label="اشتراک‌گذاری">
+      <button type="button" className="action-bar__btn" onClick={onShare} aria-label={t('w_share_aria')}>
         <FiShare2 size={16} />
-        <span>اشتراک</span>
+        <span>{t('w_share')}</span>
       </button>
     </div>
   );
@@ -319,23 +316,25 @@ export function ErrorBox({ message }: { message: string }) {
   return <div className="error-box">{message}</div>;
 }
 
-export function fmtNum(n: number): string {
-  return new Intl.NumberFormat('fa-IR').format(n);
-}
+// Formatting lives in ../i18n (locale-aware). Re-exported so existing
+// `import { fmtNum, fmtRelative } from '.../ui'` call sites keep working.
+export { fmtNum, fmtRelative } from '../i18n';
 
-export function fmtRelative(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 1) return 'همین الان';
-  if (mins < 60) return `${fmtNum(mins)} دقیقه پیش`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${fmtNum(hours)} ساعت پیش`;
-  const days = Math.round(hours / 24);
-  return `${fmtNum(days)} روز پیش`;
-}
-
+/** Sport display names. Getters (not a frozen object) so they resolve in the
+ *  active locale at read time; the app remounts on language change. */
 export const SPORT_LABELS: Record<string, string> = {
-  tennis: 'تنیس',
-  padel: 'پدل',
-  pickleball: 'پیکل‌بال',
+  get tennis() {
+    return t('sport_tennis');
+  },
+  get padel() {
+    return t('sport_padel');
+  },
+  get pickleball() {
+    return t('sport_pickleball');
+  },
 };
+
+/** "Forward" chevron that points the reading direction of the active locale. */
+function ChevronForward(props: { size?: number; className?: string }) {
+  return currentLocale().dir === 'rtl' ? <FiChevronLeft {...props} /> : <FiChevronRight {...props} />;
+}

@@ -1,3 +1,4 @@
+import { currentLocale } from '../i18n';
 import { apiFetch, ApiError } from './client';
 import type { AuthResult, TokenPair } from './types';
 
@@ -50,7 +51,7 @@ export function signup(input: {
   return apiFetch('/auth/signup', {
     method: 'POST',
     auth: false,
-    body: { method: 'email', ...input, locale: 'fa' },
+    body: { method: 'email', ...input, locale: currentLocale().id },
   });
 }
 

@@ -5,27 +5,20 @@ import { getConversation, getMessages, postScore, confirmScore, respondFriendlyM
 import { getPublicProfile } from '../api/profiles';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
+import i18n, { fmtNum, t } from '../i18n';
 import type { UserSearchResult, WireMessage } from '../api/types';
 import { PlayerLink } from '../components/activity-cards';
 import { UserPicker } from '../components/UserPicker';
 import { Avatar, Button, Card, CardBody, CenterSpinner, ErrorBox, Input, Tag, fmtRelative } from '../components/ui';
 
-const FRIENDLY_STATUS_LABELS: Record<string, string> = {
-  pending: 'در انتظار پاسخ',
-  accepted: 'پذیرفته‌شده',
-  declined: 'رد شده',
-  expired: 'منقضی‌شده',
+const friendlyStatusLabel = (status: string): string => {
+  const key = `w_challenge_status_${status}`;
+  return i18n.exists(key) ? t(key) : status;
 };
 
-// system message keys posted by PartnerRequestsService (no per-user name
-// interpolation — see that service's own doc comment on why these stay
-// generic rather than resolving a raw userId client-side).
-const SYSTEM_LABELS: Record<string, string> = {
-  partner_group_created: 'گروه بازی ساخته شد',
-  partner_participant_withdrew: 'یکی از اعضا از آگهی انصراف داد',
-  partner_participant_removed: 'یکی از اعضا از آگهی حذف شد',
-  partner_request_cancelled: 'این آگهی لغو شد',
-};
+// System message keys are posted by PartnerRequestsService; the copy lives in
+// the shared catalog (partner_*), generic on purpose (no per-user names).
+const systemLabel = (key: string): string => (i18n.exists(key) ? t(key) : key);
 
 export default function Chat() {
   const [, params] = useRoute('/chat/:id');
@@ -105,7 +98,7 @@ export default function Chat() {
       setAcceptPartner(null);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در پاسخ به دعوت');
+      setError(e instanceof ApiError ? e.message : t('w_invite_respond_failed'));
     } finally {
       setBusy(false);
     }
@@ -115,7 +108,7 @@ export default function Chat() {
     setError(null);
     const rows = scoreDraft.filter((s) => s.you !== '' || s.opp !== '');
     if (rows.length === 0) {
-      setError('حداقل یک ست وارد کن');
+      setError(t('w_report_one_set'));
       return;
     }
     const parsed: Array<{ you: number; opp: number }> = [];
@@ -123,7 +116,7 @@ export default function Chat() {
       const you = Number(rows[i].you);
       const opp = Number(rows[i].opp);
       if (rows[i].you === '' || rows[i].opp === '' || !Number.isInteger(you) || !Number.isInteger(opp) || you < 0 || opp < 0) {
-        setError(`ست ${i + 1}: هر دو امتیاز باید عدد صحیح و غیرمنفی باشن`);
+        setError(t('w_report_integers', { i: fmtNum(i + 1) }));
         return;
       }
       parsed.push({ you, opp });
@@ -135,7 +128,7 @@ export default function Chat() {
       setScoreDraft([{ you: '', opp: '' }]);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ثبت نتیجه');
+      setError(e instanceof ApiError ? e.message : t('w_report_failed'));
     } finally {
       setBusy(false);
     }
@@ -148,14 +141,14 @@ export default function Chat() {
       await confirmScore(conversationId, messageId);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در تأیید نتیجه');
+      setError(e instanceof ApiError ? e.message : t('w_confirm_failed'));
     } finally {
       setBusy(false);
     }
   }
 
   if (conversation.isLoading || messages.isLoading) return <CenterSpinner />;
-  if (conversation.error || !conversation.data) return <ErrorBox message="گفتگو پیدا نشد" />;
+  if (conversation.error || !conversation.data) return <ErrorBox message={t('w_chat_not_found')} />;
 
   const hasScoreMessage = items.some((m) => m.kind === 'score_submission');
   const acceptedProposal = items.find(
@@ -175,17 +168,17 @@ export default function Chat() {
         <Card key={m.id}>
           <CardBody>
           <div className="row row--between">
-            <span style={{ fontWeight: 700 }}>چالش دوستانه · {isDoubles ? 'دونفره (دبل)' : 'تک‌نفره'}</span>
+            <span style={{ fontWeight: 700 }}>{t('w_fm_card_title', { format: isDoubles ? t('format_doubles') : t('format_singles') })}</span>
             <Tag kind={fm.status === 'accepted' ? 'win' : fm.status === 'pending' ? 'amber' : 'neutral'}>
-              {FRIENDLY_STATUS_LABELS[fm.status] ?? fm.status}
+              {friendlyStatusLabel(fm.status)}
             </Tag>
           </div>
           <span className="muted">{fmtRelative(new Date(m.createdAt).toISOString())}</span>
           {isDoubles && (myPartnerName || theirPartnerName) && (
             <div className="stack">
-              <span className="muted">تیم تو: خودت{myPartnerName ? ` + ${myPartnerName}` : ''}</span>
+              <span className="muted">{t('w_my_team', { partner: myPartnerName ? ` + ${myPartnerName}` : '' })}</span>
               <span className="muted">
-                تیم حریف: {opponent.data?.name ?? '...'}
+                {t('w_their_team', { name: opponent.data?.name ?? '...', partner: theirPartnerName ? ` + ${theirPartnerName}` : '' })}
                 {theirPartnerName ? ` + ${theirPartnerName}` : ''}
               </span>
             </div>
@@ -194,12 +187,12 @@ export default function Chat() {
             <div className="stack">
               {isDoubles && (
                 <div className="stack">
-                  <span className="subtitle">پارتنر تو</span>
+                  <span className="subtitle">{t('w_your_partner')}</span>
                   <UserPicker
                     selected={acceptPartner}
                     onSelect={setAcceptPartner}
                     onClear={() => setAcceptPartner(null)}
-                    placeholder="اسم یا یوزرنیم پارتنرت رو جستجو کن"
+                    placeholder={t('w_fm_partner_ph')}
                   />
                 </div>
               )}
@@ -210,15 +203,15 @@ export default function Chat() {
                   disabled={busy || (isDoubles && !acceptPartner)}
                   onClick={() => respond(m.id, true, acceptPartner?.id)}
                 >
-                  پذیرفتن
+                  {t('w_accept')}
                 </Button>
                 <Button size="sm" kind="ghost" disabled={busy} onClick={() => respond(m.id, false)}>
-                  رد کردن
+                  {t('w_decline')}
                 </Button>
               </div>
             </div>
           )}
-          {fm.status === 'pending' && iAmProposer && <p className="muted">منتظر پاسخ حریف</p>}
+          {fm.status === 'pending' && iAmProposer && <p className="muted">{t('w_waiting_opponent_reply')}</p>}
           </CardBody>
         </Card>
       );
@@ -231,20 +224,20 @@ export default function Chat() {
         <Card key={m.id}>
           <CardBody>
           <div className="row row--between">
-            <span style={{ fontWeight: 700 }}>{s.status === 'confirmed' ? 'نتیجه نهایی' : 'نتیجه ثبت‌شده'}</span>
-            <Tag kind={s.youWon ? 'win' : 'loss'}>{s.youWon ? 'بردی' : 'باختی'}</Tag>
+            <span style={{ fontWeight: 700 }}>{s.status === 'confirmed' ? t('w_result_final') : t('w_result_reported')}</span>
+            <Tag kind={s.youWon ? 'win' : 'loss'}>{s.youWon ? t('w_you_won') : t('w_you_lost')}</Tag>
           </div>
           <p className="numeral">
             {s.sets.map((set, i) => (
               <span key={i}>
-                {i > 0 && '، '}
+                {i > 0 && t('w_list_sep')}
                 {set.you}-{set.opp}
               </span>
             ))}
           </p>
-          {s.status === 'pending' && (iReportedThis ? <p className="muted">منتظر تأیید حریف هستیم</p> : (
+          {s.status === 'pending' && (iReportedThis ? <p className="muted">{t('w_waiting_opponent_confirm')}</p> : (
             <Button size="sm" kind="accent" disabled={busy} onClick={() => doConfirm(m.id)}>
-              تأیید نتیجه
+              {t('w_confirm_result')}
             </Button>
           ))}
           </CardBody>
@@ -255,7 +248,7 @@ export default function Chat() {
     if (m.kind === 'system' && m.system) {
       return (
         <p key={m.id} className="muted" style={{ textAlign: 'center' }}>
-          {SYSTEM_LABELS[m.system.key] ?? m.system.key} · {fmtRelative(new Date(m.createdAt).toISOString())}
+          {systemLabel(m.system.key)} · {fmtRelative(new Date(m.createdAt).toISOString())}
         </p>
       );
     }
@@ -275,7 +268,7 @@ export default function Chat() {
       )}
       {isGroup && (
         <div className="row row--wrap">
-          <p className="title">گفتگوی گروهی</p>
+          <p className="title">{t('w_group_chat')}</p>
           {(members.data ?? []).map((m) => (
             <PlayerLink key={m.id} userId={m.id}>
               <div className="row">
@@ -293,18 +286,18 @@ export default function Chat() {
       {acceptedProposal && !hasScoreMessage && (
         <Card>
           <CardBody>
-          <p style={{ fontWeight: 700 }}>ثبت نتیجه بازی دوستانه</p>
+          <p style={{ fontWeight: 700 }}>{t('w_report_friendly_title')}</p>
           <p className="subtitle">
             {acceptedProposal.friendlyMatch?.format === 'doubles'
-              ? 'امتیاز هر ست رو وارد کن (تیم شما - تیم حریف)'
-              : 'امتیاز هر ست رو وارد کن (شما - حریف)'}
+              ? t('w_report_enter_each_teams', { unit: t('w_unit_set') })
+              : t('w_report_enter_each', { unit: t('w_unit_set') })}
           </p>
           {scoreDraft.map((s, i) => (
             <div className="row" key={i}>
               <Input
                 type="number"
                 min={0}
-                placeholder="شما"
+                placeholder={t('w_you')}
                 value={s.you}
                 onChange={(e) => setScoreDraft((prev) => prev.map((row, idx) => (idx === i ? { ...row, you: e.target.value } : row)))}
               />
@@ -312,7 +305,7 @@ export default function Chat() {
               <Input
                 type="number"
                 min={0}
-                placeholder="حریف"
+                placeholder={t('w_opponent')}
                 value={s.opp}
                 onChange={(e) => setScoreDraft((prev) => prev.map((row, idx) => (idx === i ? { ...row, opp: e.target.value } : row)))}
               />
@@ -320,16 +313,16 @@ export default function Chat() {
           ))}
           <div className="row">
             <Button size="sm" kind="ghost" onClick={() => setScoreDraft((prev) => [...prev, { you: '', opp: '' }])}>
-              + ست
+              {t('w_add_unit', { unit: t('w_unit_set') })}
             </Button>
             {scoreDraft.length > 1 && (
               <Button size="sm" kind="ghost" onClick={() => setScoreDraft((prev) => prev.slice(0, -1))}>
-                حذف آخرین ست
+                {t('w_remove_last_unit', { unit: t('w_unit_set') })}
               </Button>
             )}
           </div>
           <Button kind="accent" block disabled={busy} onClick={submitScore}>
-            {busy ? '...' : 'ثبت نتیجه'}
+            {busy ? '...' : t('w_report_title')}
           </Button>
           </CardBody>
         </Card>

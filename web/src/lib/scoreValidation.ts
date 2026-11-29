@@ -15,13 +15,13 @@ export interface SetScore {
   b: number;
 }
 
-// Local, dependency-free Persian-digit formatter — every numeral in this
-// app renders via fa-IR digits (src/components/ui.tsx's fmtNum), but this
-// lib module deliberately has no import from components/ so it stays a
-// plain, framework-free mirror of the backend's own engine file.
-function fa(n: number): string {
-  return new Intl.NumberFormat('fa-IR').format(n);
-}
+import { fmtNum, t } from "../i18n";
+
+// Messages are i18n keys rendered in the active locale; numerals go through
+// fmtNum so they follow the locale's digits.
+const fa = fmtNum;
+const sc = (a: number, b: number): string => `${fmtNum(a)}-${fmtNum(b)}`;
+const unitWord = (rules: { model: string }): string => t(rules.model === "sets" ? "w_unit_set" : "w_unit_game");
 
 export type ScoringModel = 'sets' | 'points';
 
@@ -84,28 +84,26 @@ function isValidPointsGame(game: SetScore, rules: ResolvedScoringRules): boolean
 /** Every specific way a single set/game can be invalid, so the form can
  * point at exactly what's wrong rather than a generic "invalid score". */
 export function describeInvalidUnit(set: SetScore, rules: ResolvedScoringRules): string | null {
-  const unit = rules.model === 'sets' ? 'ست' : 'گیم';
+  const unit = unitWord(rules);
   if (rules.model === 'points') {
     if (isValidPointsGame(set, rules)) return null;
     const max = Math.max(set.a, set.b);
-    if (max < rules.pointsToWin) return `این ${unit} کامل نشده — برنده باید حداقل ${fa(rules.pointsToWin)} امتیاز بگیره`;
-    return rules.winBy2
-      ? `این ${unit} با اختلاف حداقل ۲ امتیاز باید تموم بشه`
-      : `امتیاز ${unit} نامعتبره`;
+    if (max < rules.pointsToWin) return t('w_sv_points_incomplete', { unit, n: fa(rules.pointsToWin) });
+    return rules.winBy2 ? t('w_sv_win_by_two', { unit, n: fa(2) }) : t('w_sv_invalid_unit', { unit });
   }
   if (isValidSetScore(set, rules)) return null;
   const max = Math.max(set.a, set.b);
   const min = Math.min(set.a, set.b);
   if (rules.isProSet) {
-    return 'امتیاز پروست باید ۸-X (با اختلاف حداقل ۲) یا در تای‌بریک ۱۰-X باشه';
+    return t('w_sv_proset', { a: fa(8), b: fa(10), d: fa(2) });
   }
-  if (max < 6) return `این ${unit} کامل نشده — برنده باید حداقل ۶ گیم ببره`;
-  if (max === 6 && min >= 5) return 'با نتیجه ۶-۵ ست تموم نمی‌شه — یا ۷-۵ می‌شه یا تای‌بریک (۷-۶)';
-  if (max === 7 && min < 5) return 'امتیاز ۷ گیم فقط با ۷-۵ یا ۷-۶ (تای‌بریک) معتبره';
-  if (max > 7 && !rules.matchTiebreakDecider) return `امتیاز ${fa(max)}-${fa(min)} برای این ست معتبر نیست`;
-  if (max > 7 && rules.matchTiebreakDecider && max < 10) return 'بعد از ۷-۶ فقط تای‌بریک تعیین‌کننده (حداقل تا ۱۰ امتیاز) معتبره';
-  if (max > 7 && rules.matchTiebreakDecider && max - min < 2) return 'تای‌بریک تعیین‌کننده باید با اختلاف حداقل ۲ امتیاز تموم بشه';
-  return `امتیاز ${unit} نامعتبره`;
+  if (max < 6) return t('w_sv_set_incomplete', { unit, n: fa(6) });
+  if (max === 6 && min >= 5) return t('w_sv_six_five', { s65: sc(6, 5), s75: sc(7, 5), s76: sc(7, 6) });
+  if (max === 7 && min < 5) return t('w_sv_seven_games', { n: fa(7), s75: sc(7, 5), s76: sc(7, 6) });
+  if (max > 7 && !rules.matchTiebreakDecider) return t('w_sv_not_valid_for_set', { score: sc(max, min) });
+  if (max > 7 && rules.matchTiebreakDecider && max < 10) return t('w_sv_after_tiebreak', { s76: sc(7, 6), n: fa(10) });
+  if (max > 7 && rules.matchTiebreakDecider && max - min < 2) return t('w_sv_tiebreak_by_two', { n: fa(2) });
+  return t('w_sv_invalid_unit', { unit });
 }
 
 export interface ScoreValidationResult {
@@ -126,10 +124,10 @@ export function validateReporterScore(
   config: Record<string, unknown> | undefined,
 ): ScoreValidationResult {
   if (units.length === 0) {
-    return { valid: false, error: 'حداقل یک ست وارد کن' };
+    return { valid: false, error: t('w_report_one_set') };
   }
   const rules = resolveScoringRules(sportId, config);
-  const unitLabel = rules.model === 'sets' ? 'ست' : 'گیم';
+  const unitLabel = unitWord(rules);
   const isValid = rules.model === 'sets' ? isValidSetScore : isValidPointsGame;
 
   let unitsA = 0; // "you"
@@ -140,7 +138,12 @@ export function validateReporterScore(
       const detail = describeInvalidUnit(unit, rules);
       return {
         valid: false,
-        error: `${unitLabel} ${fa(i + 1)} (${fa(unit.a)}-${fa(unit.b)}): ${detail ?? 'امتیاز نامعتبره'}`,
+        error: t('w_sv_unit_error', {
+          unit: unitLabel,
+          i: fa(i + 1),
+          score: sc(unit.a, unit.b),
+          detail: detail ?? t('w_sv_invalid_score'),
+        }),
       };
     }
     if (unit.a > unit.b) unitsA++;
@@ -149,7 +152,7 @@ export function validateReporterScore(
   if (unitsA !== rules.unitsToWin && unitsB !== rules.unitsToWin) {
     return {
       valid: false,
-      error: `بازی هنوز تموم نشده — برنده باید ${fa(rules.unitsToWin)} ${unitLabel} ببره (فعلاً ${fa(unitsA)}-${fa(unitsB)})`,
+      error: t('w_sv_not_finished', { n: fa(rules.unitsToWin), unit: unitLabel, score: sc(unitsA, unitsB) }),
     };
   }
   return { valid: true, winner: unitsA === rules.unitsToWin ? 'you' : 'opp' };

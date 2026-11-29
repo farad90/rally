@@ -3,6 +3,7 @@ import { Route, Switch, useLocation } from 'wouter';
 import { useAuthStore } from './store/auth';
 import { connectRealtime, disconnectRealtime } from './lib/realtime';
 import { CenterSpinner } from './components/ui';
+import { t } from './i18n';
 import { BottomNav, MobileTopBar, Sidebar } from './components/Nav';
 
 import Login from './pages/Login';
@@ -88,7 +89,7 @@ export default function App() {
                   <Route path="/profile/edit" component={EditProfile} />
                   <Route path="/players/:userId" component={PlayerProfile} />
                   <Route path="/chat/:id" component={Chat} />
-                  <Route>صفحه پیدا نشد</Route>
+                  <Route>{t('w_not_found')}</Route>
                 </Switch>
               </main>
             </div>

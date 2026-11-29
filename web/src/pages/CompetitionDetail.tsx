@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/auth';
 import { getChallengeableEntryIds, getCompetition, joinCompetition } from '../api/competitions';
 import { issueChallenge } from '../api/challenges';
 import { ApiError } from '../api/client';
+import { t } from '../i18n';
 import type { Entry, UserSearchResult } from '../api/types';
 import { useUserProfiles } from '../hooks/useUserProfiles';
 import { PlayerLink } from '../components/activity-cards';
@@ -31,7 +32,7 @@ import {
 function entryDisplayName(entry: Entry, profiles: ReturnType<typeof useUserProfiles>): string {
   if (entry.name) return entry.name;
   const names = entry.memberUserIds.map((id) => profiles[id]?.name).filter((n): n is string => !!n);
-  return names.length > 0 ? names.join(' + ') : 'بازیکن';
+  return names.length > 0 ? names.join(' + ') : t('w_player');
 }
 
 export default function CompetitionDetail() {
@@ -72,7 +73,7 @@ export default function CompetitionDetail() {
     setError(null);
     const chosen = joinPartners.filter((p): p is UserSearchResult => !!p);
     if (chosen.length !== requiredPartnerCount) {
-      setError('باید همه‌ی هم‌تیمی‌هات رو انتخاب کنی');
+      setError(t('w_join_pick_teammates'));
       return;
     }
     setJoining(true);
@@ -83,7 +84,7 @@ export default function CompetitionDetail() {
       );
       qc.invalidateQueries({ queryKey: ['competition', id] });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در پیوستن به لیگ');
+      setError(e instanceof ApiError ? e.message : t('w_join_league_failed'));
     } finally {
       setJoining(false);
     }
@@ -98,14 +99,14 @@ export default function CompetitionDetail() {
       qc.invalidateQueries({ queryKey: ['challengeable', stage.id, myEntry.id] });
       qc.invalidateQueries({ queryKey: ['my-challenges'] });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ارسال چالش');
+      setError(e instanceof ApiError ? e.message : t('w_challenge_send_failed'));
     } finally {
       setBusyEntryId(null);
     }
   }
 
   if (competition.isLoading) return <CenterSpinner />;
-  if (competition.error || !competition.data || !stage) return <ErrorBox message="لیگ پیدا نشد" />;
+  if (competition.error || !competition.data || !stage) return <ErrorBox message={t('w_league_not_found')} />;
   const c = competition.data;
 
   const standings = [...stage.standingEntries].sort((a, b) => a.rank - b.rank);
@@ -129,13 +130,11 @@ export default function CompetitionDetail() {
         <p className="title">{c.name}</p>
         <div className="row row--wrap" style={{ marginTop: 6 }}>
           <Tag kind="neutral">{SPORT_LABELS[c.sportId] ?? c.sportId}</Tag>
-          <Tag kind="neutral">{isTeam ? 'مسابقه تیمی' : isPair ? 'لیگ دبل' : 'لیگ رده‌بندی'}</Tag>
+          <Tag kind="neutral">{isTeam ? t('w_type_team') : isPair ? t('w_type_doubles_league') : t('w_type_ladder_league')}</Tag>
         </div>
       </div>
       {isTeam && (
-        <p className="muted">
-          نمایش کامل جدول تیم‌ها/بازی‌های داخلی هنوز ساخته نشده — این صفحه فقط پیوستن رو پشتیبانی می‌کنه.
-        </p>
+        <p className="muted">{t('w_team_view_unbuilt')}</p>
       )}
 
       {error && <ErrorBox message={error} />}
@@ -143,11 +142,11 @@ export default function CompetitionDetail() {
       {!myEntry && (
         <Card>
           <CardBody>
-          <p className="subtitle">هنوز عضو این {isTeam ? 'مسابقه' : 'لیگ'} نیستی</p>
+          <p className="subtitle">{isTeam ? t('w_not_member_team') : t('w_not_member_league')}</p>
           {requiredPartnerCount > 0 && (
             <div className="stack">
               <span className="subtitle">
-                {isTeam ? `هم‌تیمی‌هات (${fmtNum(requiredPartnerCount)} نفر)` : 'پارتنر تو'}
+                {isTeam ? t('w_teammates_count', { n: fmtNum(requiredPartnerCount) }) : t('w_your_partner')}
               </span>
               {Array.from({ length: requiredPartnerCount }).map((_, i) => (
                 <UserPicker
@@ -155,24 +154,24 @@ export default function CompetitionDetail() {
                   selected={joinPartners[i] ?? null}
                   onSelect={(u) => setJoinPartnerAt(i, u)}
                   onClear={() => setJoinPartnerAt(i, null)}
-                  placeholder="اسم یا یوزرنیم رو جستجو کن"
+                  placeholder={t('w_picker_ph')}
                 />
               ))}
             </div>
           )}
           <Button kind="accent" block disabled={joining} onClick={() => join(requiredPartnerCount)}>
-            {joining ? '...' : isTeam ? 'پیوستن با تیمت' : requiredPartnerCount > 0 ? 'پیوستن با پارتنر' : 'پیوستن به لیگ'}
+            {joining ? '...' : isTeam ? t('w_join_with_team') : requiredPartnerCount > 0 ? t('w_join_with_partner') : t('w_join_league')}
           </Button>
           </CardBody>
         </Card>
       )}
 
       <div className="stack">
-        <span className="section-title">جدول رده‌بندی</span>
+        <span className="section-title">{t('w_standings')}</span>
         {standings.length === 0 ? (
           <Card>
             <CardBody>
-              <EmptyState title="هنوز رتبه‌بندی‌ای نیست" />
+              <EmptyState title={t('w_no_standings')} />
             </CardBody>
           </Card>
         ) : (
@@ -187,10 +186,10 @@ export default function CompetitionDetail() {
                   label={
                     <PlayerLink userId={entry?.type === 'player' ? entry.memberUserIds[0] : undefined}>
                       {entry ? entryDisplayName(entry, profiles) : '—'}
-                      {isMe && <span className="muted"> (خودت)</span>}
+                      {isMe && <span className="muted"> {t('w_you_suffix')}</span>}
                     </PlayerLink>
                   }
-                  value={`${fmtNum(se.points)} امتیاز`}
+                  value={t('w_points_value', { n: fmtNum(se.points) })}
                 />
               );
             })}
@@ -200,13 +199,13 @@ export default function CompetitionDetail() {
 
       {myEntry && (
         <div className="stack">
-          <span className="section-title">چالش‌پذیرها</span>
+          <span className="section-title">{t('w_challengeable')}</span>
           {challengeable.isLoading ? (
             <CenterSpinner />
           ) : challengeableEntries.length === 0 ? (
             <Card>
               <CardBody>
-                <EmptyState title="فعلاً کسی چالش‌پذیر نیست" />
+                <EmptyState title={t('w_challengeable_none')} />
               </CardBody>
             </Card>
           ) : (
@@ -219,13 +218,13 @@ export default function CompetitionDetail() {
                     key={entry.id}
                     avatar={
                       <PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>
-                        <Avatar initials={profile?.initials ?? '؟'} tone={profile?.tone ?? 'a1'} avatarUrl={profile?.avatarUrl} />
+                        <Avatar initials={profile?.initials ?? '?'} tone={profile?.tone ?? 'a1'} avatarUrl={profile?.avatarUrl} />
                       </PlayerLink>
                     }
                     label={<PlayerLink userId={entry.type === 'player' ? entry.memberUserIds[0] : undefined}>{entryDisplayName(entry, profiles)}</PlayerLink>}
                     trailing={
                       <Button size="sm" kind="primary" disabled={busyEntryId === entry.id} onClick={() => challenge(entry.id)}>
-                        {busyEntryId === entry.id ? '...' : 'چالش بده'}
+                        {busyEntryId === entry.id ? '...' : t('w_challenge_btn')}
                       </Button>
                     }
                   />
@@ -237,7 +236,7 @@ export default function CompetitionDetail() {
       )}
 
       <Button kind="ghost" block onClick={() => navigate('/challenges')}>
-        چالش‌های من
+        {t('w_challenges_title')}
       </Button>
     </div>
   );

@@ -22,6 +22,7 @@ export function updateMe(
     city: string;
     sports: SportLevel[];
     age: number;
+    locale: string;
   }>,
 ): Promise<SessionUser> {
   return apiFetch('/me', { method: 'PATCH', body: input });

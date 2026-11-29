@@ -4,6 +4,7 @@ import { useLocation } from 'wouter';
 import { cancelChallenge, getMyChallenges, respondToChallenge } from '../api/challenges';
 import { getCompetition } from '../api/competitions';
 import { ApiError } from '../api/client';
+import i18n, { t } from '../i18n';
 import type { Competition, MyChallenge } from '../api/types';
 import { useUserProfiles } from '../hooks/useUserProfiles';
 import { PlayerLink } from '../components/activity-cards';
@@ -75,12 +76,9 @@ function useOpponentInfo(items: MyChallenge[]): Record<string, OpponentInfo> {
   return info;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: 'در انتظار پاسخ',
-  accepted: 'پذیرفته‌شده',
-  declined: 'رد شده',
-  expired: 'منقضی شده',
-  cancelled: 'لغو شده',
+const statusLabel = (status: string): string => {
+  const key = `w_challenge_status_${status}`;
+  return i18n.exists(key) ? t(key) : status;
 };
 
 export default function Challenges() {
@@ -109,7 +107,7 @@ export default function Challenges() {
       const competitionId = data?.find((ch) => ch.id === id)?.competitionId;
       if (competitionId) qc.invalidateQueries({ queryKey: ['competition', competitionId] });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در پاسخ به چالش');
+      setError(e instanceof ApiError ? e.message : t('w_challenge_respond_failed'));
     } finally {
       setBusyId(null);
     }
@@ -122,7 +120,7 @@ export default function Challenges() {
       await cancelChallenge(id);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در لغو چالش');
+      setError(e instanceof ApiError ? e.message : t('w_challenge_cancel_failed'));
     } finally {
       setBusyId(null);
     }
@@ -135,9 +133,9 @@ export default function Challenges() {
 
   return (
     <div className="stack">
-      <p className="title">چالش‌های من</p>
+      <p className="title">{t('w_challenges_title')}</p>
       {error && <ErrorBox message={error} />}
-      {items.length === 0 && <EmptyState title="چالشی نداری" hint="از صفحه یک لیگ، به حریف چالش بده" />}
+      {items.length === 0 && <EmptyState title={t('w_challenges_empty')} hint={t('w_challenges_empty_hint')} />}
       {items.map((ch: MyChallenge) => {
         const opp = opponentInfo[ch.id];
         return (
@@ -145,34 +143,34 @@ export default function Challenges() {
           <CardHead
             avatar={
               <PlayerLink userId={opp?.userId}>
-                <Avatar initials={opp?.initials ?? '؟'} tone={opp?.tone ?? 'a1'} avatarUrl={opp?.avatarUrl} />
+                <Avatar initials={opp?.initials ?? '?'} tone={opp?.tone ?? 'a1'} avatarUrl={opp?.avatarUrl} />
               </PlayerLink>
             }
-            name={<PlayerLink userId={opp?.userId}>{opp?.name ?? 'حریف'}</PlayerLink>}
+            name={<PlayerLink userId={opp?.userId}>{opp?.name ?? t('w_opponent')}</PlayerLink>}
             role="player"
-            meta={`${ch.direction === 'incoming' ? 'چالش دریافتی' : 'چالش ارسالی'} · ${fmtRelative(ch.createdAt)}`}
+            meta={`${ch.direction === 'incoming' ? t('w_challenge_incoming') : t('w_challenge_outgoing')} · ${fmtRelative(ch.createdAt)}`}
             ctx={ch.competitionName}
           />
           <CardBody>
           <div>
             <Tag kind={ch.status === 'accepted' ? 'win' : ch.status === 'pending' ? 'amber' : 'neutral'}>
-              {STATUS_LABELS[ch.status] ?? ch.status}
+              {statusLabel(ch.status)}
             </Tag>
           </div>
 
           {ch.status === 'pending' && ch.direction === 'incoming' && (
             <div className="row">
               <Button size="sm" kind="accent" disabled={busyId === ch.id} onClick={() => accept(ch.id, true)}>
-                پذیرفتن
+                {t('w_accept')}
               </Button>
               <Button size="sm" kind="ghost" disabled={busyId === ch.id} onClick={() => accept(ch.id, false)}>
-                رد کردن
+                {t('w_decline')}
               </Button>
             </div>
           )}
           {ch.status === 'pending' && ch.direction === 'outgoing' && (
             <Button size="sm" kind="ghost" disabled={busyId === ch.id} onClick={() => cancel(ch.id)}>
-              لغو چالش
+              {t('w_challenge_cancel_btn')}
             </Button>
           )}
           {ch.status === 'accepted' && opponentInfo[ch.id]?.fixtureId && (
@@ -181,7 +179,7 @@ export default function Challenges() {
               kind="primary"
               onClick={() => navigate(`/report/${ch.competitionId}/${opponentInfo[ch.id]!.fixtureId}`)}
             >
-              ثبت / مشاهده نتیجه
+              {t('w_report_or_view')}
             </Button>
           )}
           </CardBody>

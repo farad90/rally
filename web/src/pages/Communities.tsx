@@ -6,6 +6,7 @@ import { createCommunity, listCommunities } from '../api/communities';
 import { getMyCommunities } from '../api/users';
 import type { Sport } from '../api/types';
 import { ApiError } from '../api/client';
+import { t } from '../i18n';
 import {
   Avatar,
   Button,
@@ -24,7 +25,7 @@ import {
 } from '../components/ui';
 
 const SPORTS: Sport[] = ['tennis', 'padel', 'pickleball'];
-const ROLE_LABELS: Record<string, string> = { founder: 'مؤسس', admin: 'ادمین', member: 'عضو' };
+const roleLabel = (role: string): string => t(`w_role_${role}`);
 
 export default function Communities() {
   const [, navigate] = useLocation();
@@ -58,7 +59,7 @@ export default function Communities() {
   async function submitCreate() {
     setError(null);
     if (!name.trim() || sports.length === 0) {
-      setError('نام و حداقل یک ورزش لازمه');
+      setError(t('w_community_need_name_sport'));
       return;
     }
     setBusy(true);
@@ -68,7 +69,7 @@ export default function Communities() {
       qc.invalidateQueries({ queryKey: ['my-communities'] });
       navigate(`/communities/${community.id}`);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ساخت جامعه');
+      setError(e instanceof ApiError ? e.message : t('w_community_create_failed'));
     } finally {
       setBusy(false);
     }
@@ -77,9 +78,9 @@ export default function Communities() {
   return (
     <div className="stack">
       <div className="row row--between">
-        <p className="title">جامعه‌ها</p>
+        <p className="title">{t('w_communities_title')}</p>
         <Button size="sm" kind="accent" onClick={() => setShowCreate((v) => !v)}>
-          {showCreate ? 'بستن' : '+ جدید'}
+          {showCreate ? t('w_close') : t('w_new')}
         </Button>
       </div>
 
@@ -87,10 +88,10 @@ export default function Communities() {
         <Card>
           <CardBody>
           {error && <ErrorBox message={error} />}
-          <Field label="نام جامعه">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="باشگاه تنیس ولیعصر" />
+          <Field label={t('w_community_name_label')}>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('w_community_name_ph')} />
           </Field>
-          <Field label="ورزش‌ها">
+          <Field label={t('w_sports_label')}>
             <div className="row row--wrap">
               {SPORTS.map((s) => (
                 <Chip key={s} selected={sports.includes(s)} onClick={() => toggleSport(s)}>
@@ -100,18 +101,18 @@ export default function Communities() {
             </div>
           </Field>
           <Button kind="primary" block disabled={busy} onClick={submitCreate}>
-            {busy ? '...' : 'ساخت جامعه'}
+            {busy ? '...' : t('w_community_create_btn')}
           </Button>
           </CardBody>
         </Card>
       )}
 
-      <Input placeholder="جستجوی جامعه..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      <Input placeholder={t('w_community_search_ph')} value={search} onChange={(e) => setSearch(e.target.value)} />
 
       {list.isLoading ? (
         <CenterSpinner />
       ) : list.data?.length === 0 ? (
-        <EmptyState title="جامعه‌ای پیدا نشد" />
+        <EmptyState title={t('w_community_none')} />
       ) : (
         <ListCard>
           {list.data?.map((c) => (
@@ -120,7 +121,7 @@ export default function Communities() {
               avatar={<Avatar initials={c.name.slice(0, 2).toUpperCase()} tone="a3" />}
               label={c.name}
               meta={c.sports.map((s) => SPORT_LABELS[s] ?? s).join(' · ')}
-              trailing={myRoleFor(c.id) && <Tag kind="amber">{ROLE_LABELS[myRoleFor(c.id)!]}</Tag>}
+              trailing={myRoleFor(c.id) && <Tag kind="amber">{roleLabel(myRoleFor(c.id)!)}</Tag>}
               onClick={() => navigate(`/communities/${c.id}`)}
             />
           ))}

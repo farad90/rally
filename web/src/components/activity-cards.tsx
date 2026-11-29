@@ -1,20 +1,18 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { FiCalendar, FiClock, FiGlobe, FiMapPin, FiNavigation, FiVolume2, FiZap } from 'react-icons/fi';
 import { likeActivity, unlikeActivity } from '../api/activities';
 import { rsvpEvent, votePoll } from '../api/posts';
 import { listVenues } from '../api/venues';
+import { CommentsSheet } from './CommentsSheet';
 import type { ActivityCardData } from '../api/types';
 import { ActionBar, Avatar, Button, Card, CardBody, CardHead, Kicker, Tag, fmtNum, fmtRelative } from './ui';
+import i18n, { fmtDate, fmtDateTime, fmtTime, t } from '../i18n';
 
-export const TYPE_LABELS: Record<string, string> = {
-  matchResult: 'نتیجه بازی',
-  challengeIssued: 'چالش جدید',
-  challengeAccepted: 'چالش پذیرفته شد',
-  tournamentRegistration: 'ثبت‌نام مسابقه',
-  fixtureScheduled: 'زمان‌بندی بازی',
-  rankingChanged: 'تغییر رتبه',
+export const typeLabel = (type: string): string => {
+  const key = `w_type_${type}`;
+  return i18n.exists(key) ? t(key) : type;
 };
 
 /**
@@ -74,7 +72,27 @@ function useLikeToggle(activityId: string | undefined, initialLikes: number, ini
  * activityId (every card type built from a real Activity does). */
 function CardEngagement({ item }: { item: ActivityCardData }) {
   const { likes, liked, toggle } = useLikeToggle(item.id, item.likesCount ?? 0, item.likedByMe ?? false);
-  return <ActionBar likes={likes} comments={item.commentsCount ?? 0} liked={liked} onToggleLike={toggle} />;
+  const [comments, setComments] = useState(item.commentsCount ?? 0);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  useEffect(() => setComments(item.commentsCount ?? 0), [item.commentsCount]);
+  const open = () => setCommentsOpen(true);
+  return (
+    <>
+      <ActionBar likes={likes} comments={comments} liked={liked} onToggleLike={toggle} onOpenComments={open} />
+      {comments > 0 && (
+        <button type="button" className="comments-view-all" onClick={open}>
+          {t('view_all_comments_row', { n: fmtNum(comments) })}
+        </button>
+      )}
+      {commentsOpen && (
+        <CommentsSheet
+          activityId={item.id}
+          onClose={() => setCommentsOpen(false)}
+          onCountChange={(delta) => setComments((n) => Math.max(0, n + delta))}
+        />
+      )}
+    </>
+  );
 }
 
 function metaLine(item: ActivityCardData, extra?: string | null): string {
@@ -106,16 +124,16 @@ export function MatchResultCard({ item }: { item: ActivityCardData }) {
               <Avatar initials={item.winner.initials} tone={item.winner.tone} avatarUrl={item.winner.avatarUrl} ring="win" size={40} />
               <span className="match-side__name">{item.winner.name}</span>
               {item.winnerPartner && <span className="match-side__partner">{item.winnerPartner.name}</span>}
-              <Tag kind="win">برد</Tag>
+              <Tag kind="win">{t('winner')}</Tag>
             </div>
           </PlayerLink>
-          <div className="match-vs">VS</div>
+          <div className="match-vs">{t('vs')}</div>
           <PlayerLink userId={item.loser.userId}>
             <div className="match-side match-side--lose">
               <Avatar initials={item.loser.initials} tone={item.loser.tone} avatarUrl={item.loser.avatarUrl} size={40} />
               <span className="match-side__name">{item.loser.name}</span>
               {item.loserPartner && <span className="match-side__partner">{item.loserPartner.name}</span>}
-              <Tag kind="loss">باخت</Tag>
+              <Tag kind="loss">{t('defeated')}</Tag>
             </div>
           </PlayerLink>
         </div>
@@ -140,10 +158,10 @@ export function ChallengeCard({ item }: { item: ActivityCardData }) {
   const { challenger, challenged } = item;
   return (
     <Card>
-      <Kicker icon={FiZap} label="چالش جدید" />
+      <Kicker icon={FiZap} label={t('kicker_challenge')} />
       <CardHead
         avatar={<Avatar initials={challenger.initials} tone={challenger.tone} avatarUrl={challenger.avatarUrl} />}
-        name={`${challenger.name} به ${challenged.name} چالش داد`}
+        name={t('challenge_line', { a: challenger.name, b: challenged.name })}
         meta={metaLine(item, item.competitionName)}
       />
       <CardBody>
@@ -152,7 +170,7 @@ export function ChallengeCard({ item }: { item: ActivityCardData }) {
             <div className="duel-player">
               <Avatar initials={challenger.initials} tone={challenger.tone} avatarUrl={challenger.avatarUrl} size={54} />
               <span className="match-side__name">{challenger.name}</span>
-              {challenger.rank != null && <span className="muted">رتبه {fmtNum(challenger.rank)}</span>}
+              {challenger.rank != null && <span className="muted">{t('rank_no', { n: fmtNum(challenger.rank) })}</span>}
             </div>
           </PlayerLink>
           <div className="duel-bolt">
@@ -162,14 +180,14 @@ export function ChallengeCard({ item }: { item: ActivityCardData }) {
             <div className="duel-player">
               <Avatar initials={challenged.initials} tone={challenged.tone} avatarUrl={challenged.avatarUrl} size={54} />
               <span className="match-side__name">{challenged.name}</span>
-              {challenged.rank != null && <span className="muted">رتبه {fmtNum(challenged.rank)}</span>}
+              {challenged.rank != null && <span className="muted">{t('rank_no', { n: fmtNum(challenged.rank) })}</span>}
             </div>
           </PlayerLink>
         </div>
         {item.respondBy && (
           <div className="countdown-strip">
             <FiClock size={14} />
-            <span>مهلت پاسخ تا {new Date(item.respondBy).toLocaleString('fa-IR')}</span>
+            <span>{t('w_respond_by_when', { date: fmtDateTime(item.respondBy) })}</span>
           </div>
         )}
       </CardBody>
@@ -187,14 +205,14 @@ export function AcceptedCard({ item }: { item: ActivityCardData }) {
     <Card>
       <CardHead
         avatar={<Avatar initials={challenged.initials} tone={challenged.tone} avatarUrl={challenged.avatarUrl} />}
-        name={`${challenged.name} چالش ${challenger.name} رو پذیرفت`}
+        name={t('accepted_line', { a: challenged.name, b: challenger.name })}
         role="player"
         meta={metaLine(item, item.competitionName)}
       />
       <CardBody>
         <div className="waiting-strip">
           <span className="waiting-strip__dot" style={{ background: 'var(--amber)' }} />
-          <span className="waiting-strip__text">در انتظار زمان‌بندی بازی</span>
+          <span className="waiting-strip__text">{t('w_waiting_scheduling')}</span>
         </div>
       </CardBody>
       <CardEngagement item={item} />
@@ -209,7 +227,7 @@ export function TournamentRegistrationCard({ item }: { item: ActivityCardData })
     <Card>
       <CardHead
         avatar={<Avatar initials={joined.initials} tone={joined.tone} avatarUrl={joined.avatarUrl} />}
-        name={`${joined.name} به مسابقه پیوست`}
+        name={t('registration_joined_line', { name: joined.name })}
         role="player"
         meta={metaLine(item, item.competitionName)}
         ctx={item.competitionName ?? undefined}
@@ -260,10 +278,10 @@ export function ScheduledCard({ item }: { item: ActivityCardData }) {
 
   return (
     <Card>
-      <Kicker icon={FiCalendar} label="زمان‌بندی بازی" />
+      <Kicker icon={FiCalendar} label={t('w_fixture_kicker')} />
       <CardHead
         avatar={<Avatar initials={entryA.initials} tone={entryA.tone} avatarUrl={entryA.avatarUrl} />}
-        name={`${entryA.name} برابر ${entryB.name}`}
+        name={t('w_fixture_vs', { a: entryA.name, b: entryB.name })}
         meta={metaLine(item, [locationLine, item.competitionName].filter(Boolean).join(' · '))}
         ctx={item.competitionName ?? undefined}
       />
@@ -272,10 +290,10 @@ export function ScheduledCard({ item }: { item: ActivityCardData }) {
           <div className="fixture__top">
             <div>
               <div className="fixture__day">
-                {when.toLocaleDateString('fa-IR', { weekday: 'short', day: 'numeric', month: 'long' })}
+                {fmtDate(when, { weekday: 'short', day: 'numeric', month: 'long' })}
               </div>
               <div className="fixture__time">
-                {when.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', hour12: false })}
+                {fmtTime(when)}
               </div>
             </div>
           </div>
@@ -290,12 +308,12 @@ export function ScheduledCard({ item }: { item: ActivityCardData }) {
           <div className="fixture__actions">
             <button type="button" className="fixture__btn" onClick={addToCalendar}>
               <FiCalendar size={14} />
-              افزودن به تقویم
+              {t('add_cal')}
             </button>
             <div className="fixture__divider" />
             <button type="button" className="fixture__btn" onClick={openDirections}>
               <FiNavigation size={14} />
-              مسیریابی
+              {t('directions')}
             </button>
           </div>
         </div>
@@ -337,7 +355,7 @@ export function EventCard({ item }: { item: ActivityCardData }) {
         avatar={<Avatar initials={orgInitials} tone="a3" avatarUrl={null} />}
         name={item.communityName ?? ''}
         role="org"
-        meta={`${fmtRelative(item.createdAt)} · رویداد جدید`}
+        meta={t('w_event_new_meta', { when: fmtRelative(item.createdAt) })}
       />
       <CardBody>
         <div className="event-hero">
@@ -346,7 +364,7 @@ export function EventCard({ item }: { item: ActivityCardData }) {
           <div className="event-hero__details">
             <div className="event-hero__detail">
               <FiCalendar size={12} />
-              {start.toLocaleString('fa-IR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}
+              {fmtDateTime(start)}
             </div>
             {venueName && (
               <div className="event-hero__detail">
@@ -357,15 +375,15 @@ export function EventCard({ item }: { item: ActivityCardData }) {
           </div>
         </div>
         <p className="muted" style={{ marginTop: 10 }}>
-          {item.eventCapacity != null ? `${fmtNum(going)} از ${fmtNum(item.eventCapacity)} ظرفیت پر شده` : `${fmtNum(going)} نفر میان`}
+          {item.eventCapacity != null ? t('w_event_capacity', { going: fmtNum(going), cap: fmtNum(item.eventCapacity) }) : t('w_event_going_count', { going: fmtNum(going) })}
         </p>
         {rsvp == null ? (
           <div className="row" style={{ marginTop: 12 }}>
             <Button size="sm" kind="primary" disabled={busy} onClick={() => setRsvpStatus('going')}>
-              میام
+              {t('w_rsvp_going')}
             </Button>
             <Button size="sm" kind="ghost" disabled={busy} onClick={() => setRsvpStatus('notGoing')}>
-              نمیام
+              {t('w_rsvp_not_going')}
             </Button>
           </div>
         ) : (
@@ -375,7 +393,7 @@ export function EventCard({ item }: { item: ActivityCardData }) {
             onClick={() => !busy && setRsvpStatus(rsvp === 'going' ? 'notGoing' : 'going')}
           >
             <span className="waiting-strip__dot" style={{ background: rsvp === 'going' ? 'var(--win)' : 'var(--ink3)' }} />
-            <span className="waiting-strip__text">{rsvp === 'going' ? 'میای — برای تغییر بزن' : 'گفتی نمیای — برای تغییر بزن'}</span>
+            <span className="waiting-strip__text">{rsvp === 'going' ? t('w_rsvp_you_going') : t('w_rsvp_you_not_going')}</span>
           </div>
         )}
       </CardBody>
@@ -413,7 +431,7 @@ export function PollCard({ item }: { item: ActivityCardData }) {
         avatar={<Avatar initials={orgInitials} tone="a1" avatarUrl={null} />}
         name={item.communityName ?? ''}
         role="org"
-        meta={`${fmtRelative(item.createdAt)} · نظرسنجی`}
+        meta={t('w_poll_meta', { when: fmtRelative(item.createdAt) })}
       />
       <CardBody>
         <p className="poll-question">{item.pollQuestion}</p>
@@ -433,14 +451,14 @@ export function PollCard({ item }: { item: ActivityCardData }) {
                   {label}
                   {myVote === i ? ' ✓' : ''}
                 </span>
-                {myVote != null && <span className="poll-option__pct">{fmtNum(Math.round(pct * 100))}٪</span>}
+                {myVote != null && <span className="poll-option__pct">{fmtNum(pct, { style: 'percent', maximumFractionDigits: 0 })}</span>}
               </button>
             );
           })}
         </div>
         <p className="muted" style={{ marginTop: 6 }}>
-          {fmtNum(total)} رأی
-          {item.pollEndsAt ? ` · پایان ${new Date(item.pollEndsAt).toLocaleString('fa-IR', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}
+          {t('w_votes_count', { n: fmtNum(total) })}
+          {item.pollEndsAt ? ` · ${t('w_poll_ends', { when: fmtDateTime(item.pollEndsAt, { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) })}` : ''}
         </p>
       </CardBody>
       <CardEngagement item={item} />
@@ -453,12 +471,12 @@ export function AnnouncementCard({ item }: { item: ActivityCardData }) {
   const author = item.announcementAuthor;
   return (
     <Card railColor="var(--amber)">
-      <Kicker icon={FiVolume2} label="اطلاعیه" />
+      <Kicker icon={FiVolume2} label={t('w_announcement')} />
       <CardHead
         avatar={<Avatar initials={author?.initials ?? '?'} tone={author?.tone ?? 'a3'} avatarUrl={author?.avatarUrl} />}
         name={item.communityName ?? author?.name ?? ''}
         role="club"
-        meta={`${fmtRelative(item.createdAt)} · به اعضا`}
+        meta={t('w_announcement_meta', { when: fmtRelative(item.createdAt) })}
       />
       <CardBody>
         {item.announcementTitle && <p style={{ fontWeight: 700 }}>{item.announcementTitle}</p>}
@@ -474,7 +492,7 @@ export function NewsCard({ item }: { item: ActivityCardData }) {
   const thumbStyle = item.newsImageUrl ? { backgroundImage: `url(${item.newsImageUrl})` } : undefined;
   return (
     <Card railColor="#4A6FA5">
-      <Kicker icon={FiGlobe} label="اخبار" />
+      <Kicker icon={FiGlobe} label={t('w_news')} />
       <CardBody>
         <div
           className="news-thumb"
@@ -486,7 +504,7 @@ export function NewsCard({ item }: { item: ActivityCardData }) {
         {item.newsBody && <p style={{ marginTop: 8 }}>{item.newsBody}</p>}
         <div className="news-note">
           <FiGlobe size={12} />
-          <span>این خبر توسط یکی از مدیران جامعه‌ها منتشر شده</span>
+          <span>{t('w_news_note')}</span>
         </div>
       </CardBody>
       <CardEngagement item={item} />
@@ -499,7 +517,7 @@ export function GenericActivityCard({ item }: { item: ActivityCardData }) {
     <Card>
       <CardBody>
         <div className="row row--between">
-          <span style={{ fontWeight: 700 }}>{TYPE_LABELS[item.type] ?? item.type}</span>
+          <span style={{ fontWeight: 700 }}>{typeLabel(item.type)}</span>
           <span className="muted">{fmtRelative(item.createdAt)}</span>
         </div>
         {(item.competitionName || item.communityName) && (

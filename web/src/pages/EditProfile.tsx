@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
+import { fmtNum, t, useLocale } from '../i18n';
 import type { Sport } from '../api/types';
 import { Button, Card, CardBody, Chip, ErrorBox, Field, Input, Select, Textarea, SPORT_LABELS } from '../components/ui';
 
@@ -12,6 +13,7 @@ export default function EditProfile() {
   const [, navigate] = useLocation();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useAuthStore((s) => s.updateProfile);
+  const locale = useLocale();
 
   const [name, setName] = useState(user?.name ?? '');
   const [username, setUsername] = useState(user?.username ?? '');
@@ -36,17 +38,17 @@ export default function EditProfile() {
   async function submit() {
     setError(null);
     if (!name.trim()) {
-      setError('نام رو وارد کن');
+      setError(t('w_name_required'));
       return;
     }
     const lowerUsername = username.trim().toLowerCase();
     if (lowerUsername && !USERNAME_PATTERN.test(lowerUsername)) {
-      setError('نام کاربری فقط می‌تونه حروف انگلیسی کوچک، عدد و _ باشه (۳ تا ۳۰ کاراکتر)');
+      setError(t('w_signup_username_rule'));
       return;
     }
     const parsedAge = age.trim() ? Number(age) : undefined;
     if (parsedAge !== undefined && (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 120)) {
-      setError('سن باید عددی بین ۱۳ تا ۱۲۰ باشه');
+      setError(t('w_onb_age_error'));
       return;
     }
     setBusy(true);
@@ -62,9 +64,9 @@ export default function EditProfile() {
       navigate(`/players/${user!.id}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        setError('این نام کاربری قبلاً گرفته شده');
+        setError(t('w_signup_username_taken'));
       } else {
-        setError(e instanceof ApiError ? e.message : 'خطا در ذخیره پروفایل');
+        setError(e instanceof ApiError ? e.message : t('w_onb_save_failed'));
       }
     } finally {
       setBusy(false);
@@ -76,35 +78,35 @@ export default function EditProfile() {
   return (
     <Card>
       <CardBody>
-      <p className="title">ویرایش پروفایل</p>
+      <p className="title">{t('w_edit_profile_title')}</p>
       {error && <ErrorBox message={error} />}
 
-      <Field label="نام">
+      <Field label={t('w_name')}>
         <Input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
 
-      <Field label="نام کاربری" hint="فقط حروف انگلیسی کوچک، عدد و _">
+      <Field label={t('w_username')} hint={t('w_username_hint')}>
         <Input
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          style={{ direction: 'ltr', textAlign: 'right' }}
+          style={{ direction: 'ltr', textAlign: locale.dir === 'rtl' ? 'right' : 'left' }}
           placeholder="username"
         />
       </Field>
 
-      <Field label="شهر">
+      <Field label={t('w_city')}>
         <Input value={city} onChange={(e) => setCity(e.target.value)} />
       </Field>
 
-      <Field label="بیوگرافی">
+      <Field label={t('w_bio')}>
         <Textarea value={bio} onChange={(e) => setBio(e.target.value)} />
       </Field>
 
-      <Field label="سن">
-        <Input value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" placeholder="مثلاً ۲۸" />
+      <Field label={t('w_age')}>
+        <Input value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" placeholder={t('w_age_ph', { n: fmtNum(28) })} />
       </Field>
 
-      <Field label="ورزش‌ها">
+      <Field label={t('w_sports_label')}>
         <div className="row row--wrap">
           {SPORTS.map((s) => (
             <Chip key={s} selected={s in sports} onClick={() => toggleSport(s)}>
@@ -117,7 +119,7 @@ export default function EditProfile() {
       {Object.keys(sports).length > 0 && (
         <div className="stack">
           {Object.entries(sports).map(([sport, level]) => (
-            <Field key={sport} label={`سطح در ${SPORT_LABELS[sport]}`}>
+            <Field key={sport} label={t('w_onb_level_in', { sport: SPORT_LABELS[sport] })}>
               <Select
                 value={level}
                 onChange={(e) => setSports((prev) => ({ ...prev, [sport]: Number(e.target.value) }))}
@@ -135,10 +137,10 @@ export default function EditProfile() {
 
       <div className="row">
         <Button kind="accent" disabled={busy} onClick={submit}>
-          {busy ? '...' : 'ذخیره'}
+          {busy ? '...' : t('w_save')}
         </Button>
         <Button kind="ghost" onClick={() => navigate(`/players/${user.id}`)}>
-          انصراف
+          {t('w_cancel')}
         </Button>
       </div>
       </CardBody>

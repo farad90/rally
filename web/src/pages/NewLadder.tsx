@@ -4,6 +4,7 @@ import { useLocation, useRoute } from 'wouter';
 import { getCommunity } from '../api/communities';
 import { createLadder } from '../api/competitions';
 import { ApiError } from '../api/client';
+import { t } from '../i18n';
 import type { Sport } from '../api/types';
 import { Button, Card, CardBody, CenterSpinner, Chip, ErrorBox, Field, Input, Select, SPORT_LABELS } from '../components/ui';
 
@@ -27,7 +28,7 @@ export default function NewLadder() {
   async function submit() {
     setError(null);
     if (!name.trim() || !sportId) {
-      setError('نام و ورزش رو مشخص کن');
+      setError(t('w_ladder_need_name_sport'));
       return;
     }
     setBusy(true);
@@ -36,7 +37,7 @@ export default function NewLadder() {
       qc.invalidateQueries({ queryKey: ['competitions', { communityId }] });
       navigate(`/competitions/${competition.id}`);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ساخت لیگ');
+      setError(e instanceof ApiError ? e.message : t('w_ladder_create_failed'));
     } finally {
       setBusy(false);
     }
@@ -45,15 +46,15 @@ export default function NewLadder() {
   return (
     <Card>
       <CardBody>
-      <p className="title">لیگ رده‌بندی جدید</p>
-      <p className="subtitle">داخل {community.data?.name}</p>
+      <p className="title">{t('w_ladder_new_title')}</p>
+      <p className="subtitle">{t('w_ladder_inside', { name: community.data?.name ?? '' })}</p>
       {error && <ErrorBox message={error} />}
-      <Field label="نام لیگ">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="لیگ تابستانه ۱۴۰۴" />
+      <Field label={t('w_ladder_name_label')}>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('w_ladder_name_ph')} />
       </Field>
-      <Field label="ورزش">
+      <Field label={t('w_sport_label')}>
         <Select value={sportId} onChange={(e) => setSportId(e.target.value as Sport)}>
-          <option value="">انتخاب کن</option>
+          <option value="">{t('w_choose')}</option>
           {availableSports.map((s) => (
             <option key={s} value={s}>
               {SPORT_LABELS[s] ?? s}
@@ -61,18 +62,18 @@ export default function NewLadder() {
           ))}
         </Select>
       </Field>
-      <Field label="نوع بازی" hint="مثلا پدل معمولاً کاملاً دبله">
+      <Field label={t('w_entry_format_label')} hint={t('w_entry_format_hint')}>
         <div className="row row--wrap">
           <Chip selected={entryFormat === 'player'} onClick={() => setEntryFormat('player')}>
-            تک‌نفره
+            {t('w_singles')}
           </Chip>
           <Chip selected={entryFormat === 'pair'} onClick={() => setEntryFormat('pair')}>
-            دونفره (دبل)
+            {t('w_doubles')}
           </Chip>
         </div>
       </Field>
       <Button kind="accent" block disabled={busy} onClick={submit}>
-        {busy ? '...' : 'ساخت لیگ'}
+        {busy ? '...' : t('w_ladder_create_btn')}
       </Button>
       </CardBody>
     </Card>

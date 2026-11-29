@@ -11,8 +11,12 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.0",
+    "i18next": "^27.2.10",
+    "i18next-icu": "^2.7.1",
+    "intl-messageformat": "^12.2.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-i18next": "^18.0.3",
     "react-icons": "^5.7.0",
     "socket.io-client": "^4.8.3",
     "wouter": "^3.3.5",

@@ -5,14 +5,16 @@ import { useAuthStore } from '../store/auth';
 import { getCompetition } from '../api/competitions';
 import { confirmResult, disputeResult, reportResult } from '../api/results';
 import { ApiError } from '../api/client';
+import { fmtNum, t } from '../i18n';
 import { resolveScoringRules, validateReporterScore } from '../lib/scoreValidation';
 import { Button, Card, CardBody, CenterSpinner, ErrorBox, Input } from '../components/ui';
 
-const TENNIS_PRESET_LABELS: Record<string, string> = {
-  standardBestOf3: 'دو ست از سه ست، ست سوم کامل',
-  bestOf3MatchTiebreak: 'دو ست از سه ست، ست سوم تای‌بریک تعیین‌کننده (تا ۱۰ امتیاز)',
-  proSet: 'پرو‌ست (یک ست تا ۸ یا ۱۰ گیم)',
-};
+function presetLabel(key: string): string | undefined {
+  if (key === 'standardBestOf3') return t('w_preset_standard');
+  if (key === 'bestOf3MatchTiebreak') return t('w_preset_match_tiebreak', { n: fmtNum(10) });
+  if (key === 'proSet') return t('w_preset_pro_set', { a: fmtNum(8), b: fmtNum(10) });
+  return undefined;
+}
 
 /**
  * Addressed by fixtureId (not an entry pair) — this is what
@@ -56,7 +58,7 @@ export default function ReportResult() {
 
     const rows = sets.filter((s) => s.you !== '' || s.opp !== '');
     if (rows.length === 0) {
-      setError('حداقل یک ست وارد کن');
+      setError(t('w_report_one_set'));
       return;
     }
     const parsed: Array<{ you: number; opp: number }> = [];
@@ -64,7 +66,7 @@ export default function ReportResult() {
       const you = Number(rows[i].you);
       const opp = Number(rows[i].opp);
       if (rows[i].you === '' || rows[i].opp === '' || !Number.isInteger(you) || !Number.isInteger(opp) || you < 0 || opp < 0) {
-        setError(`ست ${i + 1}: هر دو امتیاز باید عدد صحیح و غیرمنفی باشن`);
+        setError(t('w_report_integers', { i: fmtNum(i + 1) }));
         return;
       }
       parsed.push({ you, opp });
@@ -76,7 +78,7 @@ export default function ReportResult() {
       competition.data.scoringFormatConfig,
     );
     if (!validation.valid) {
-      setError(validation.error ?? 'امتیاز واردشده معتبر نیست');
+      setError(validation.error ?? t('w_report_invalid'));
       return;
     }
 
@@ -85,7 +87,7 @@ export default function ReportResult() {
       await reportResult(fixture.id, parsed);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ثبت نتیجه');
+      setError(e instanceof ApiError ? e.message : t('w_report_failed'));
     } finally {
       setBusy(false);
     }
@@ -99,7 +101,7 @@ export default function ReportResult() {
       await confirmResult(fixture.id);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در تأیید نتیجه');
+      setError(e instanceof ApiError ? e.message : t('w_confirm_failed'));
     } finally {
       setBusy(false);
     }
@@ -113,7 +115,7 @@ export default function ReportResult() {
       await disputeResult(fixture.id);
       invalidate();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ثبت اعتراض');
+      setError(e instanceof ApiError ? e.message : t('w_dispute_failed'));
     } finally {
       setBusy(false);
     }
@@ -124,7 +126,7 @@ export default function ReportResult() {
     return (
       <Card>
         <CardBody>
-        <ErrorBox message="بازی پیدا نشد" />
+        <ErrorBox message={t('w_match_not_found')} />
         </CardBody>
       </Card>
     );
@@ -145,26 +147,26 @@ export default function ReportResult() {
   }
 
   const rules = resolveScoringRules(competition.data.sportId, competition.data.scoringFormatConfig);
-  const unitLabel = rules.model === 'sets' ? 'ست' : 'گیم';
+  const unitLabel = t(rules.model === 'sets' ? 'w_unit_set' : 'w_unit_game');
   const presetKey = competition.data.sportId === 'tennis' ? String(competition.data.scoringFormatConfig?.preset ?? '') : '';
-  const formatHint = TENNIS_PRESET_LABELS[presetKey];
+  const formatHint = presetLabel(presetKey);
 
   return (
     <Card>
       <CardBody>
-      <p className="title">ثبت نتیجه</p>
+      <p className="title">{t('w_report_title')}</p>
       {error && <ErrorBox message={error} />}
 
       {!result && mySide && (
         <div className="stack">
-          <p className="subtitle">امتیاز هر {unitLabel} رو وارد کن (شما - حریف)</p>
-          {formatHint && <p className="muted">فرمت: {formatHint}</p>}
+          <p className="subtitle">{t('w_report_enter_each', { unit: unitLabel })}</p>
+          {formatHint && <p className="muted">{t('w_report_format', { hint: formatHint })}</p>}
           {sets.map((s, i) => (
             <div className="row" key={i}>
               <Input
                 type="number"
                 min={0}
-                placeholder="شما"
+                placeholder={t('w_you')}
                 value={s.you}
                 onChange={(e) => updateSet(i, 'you', e.target.value)}
               />
@@ -172,7 +174,7 @@ export default function ReportResult() {
               <Input
                 type="number"
                 min={0}
-                placeholder="حریف"
+                placeholder={t('w_opponent')}
                 value={s.opp}
                 onChange={(e) => updateSet(i, 'opp', e.target.value)}
               />
@@ -180,42 +182,42 @@ export default function ReportResult() {
           ))}
           <div className="row">
             <Button size="sm" kind="ghost" onClick={() => setSets((prev) => [...prev, { you: '', opp: '' }])}>
-              + {unitLabel}
+              {t('w_add_unit', { unit: unitLabel })}
             </Button>
             {sets.length > 1 && (
               <Button size="sm" kind="ghost" onClick={() => setSets((prev) => prev.slice(0, -1))}>
-                حذف آخرین {unitLabel}
+                {t('w_remove_last_unit', { unit: unitLabel })}
               </Button>
             )}
           </div>
           <Button kind="accent" block disabled={busy} onClick={submitReport}>
-            {busy ? '...' : 'ثبت نتیجه'}
+            {busy ? '...' : t('w_report_title')}
           </Button>
         </div>
       )}
 
-      {!result && !mySide && <p className="muted">این بازی مال تو نیست</p>}
+      {!result && !mySide && <p className="muted">{t('w_not_your_match')}</p>}
 
       {result && !result.confirmedByUserId && (
         <div className="stack">
           <p className="subtitle">
-            امتیاز ثبت‌شده:{' '}
+            {t('w_reported_score')}{' '}
             {result.scoreJson.sets.map((s, i) => (
               <span className="numeral" key={i}>
-                {i > 0 && '، '}
+                {i > 0 && t('w_list_sep')}
                 {formatSet(s)}
               </span>
             ))}
           </p>
           {result.reportedByUserId === user?.id ? (
-            <p className="muted">منتظر تأیید حریف هستیم</p>
+            <p className="muted">{t('w_waiting_opponent_confirm')}</p>
           ) : mySide ? (
             <div className="row">
               <Button kind="accent" disabled={busy} onClick={doConfirm}>
-                تأیید نتیجه
+                {t('w_confirm_result')}
               </Button>
               <Button kind="ghost" disabled={busy} onClick={doDispute}>
-                اعتراض
+                {t('w_dispute')}
               </Button>
             </div>
           ) : null}
@@ -225,16 +227,16 @@ export default function ReportResult() {
       {result?.confirmedByUserId && (
         <div className="stack">
           <p className="subtitle">
-            نتیجه نهایی:{' '}
+            {t('w_final_score')}{' '}
             {result.scoreJson.sets.map((s, i) => (
               <span className="numeral" key={i}>
-                {i > 0 && '، '}
+                {i > 0 && t('w_list_sep')}
                 {formatSet(s)}
               </span>
             ))}
           </p>
           <Button kind="ghost" block onClick={() => navigate(`/competitions/${competitionId}`)}>
-            مشاهده رده‌بندی
+            {t('w_view_standings')}
           </Button>
         </div>
       )}

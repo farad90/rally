@@ -2,23 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { getNotifications, markNotificationRead } from '../api/notifications';
 import type { NotificationEvent } from '../api/types';
+import i18n, { t } from '../i18n';
 import { CenterSpinner, EmptyState, ErrorBox, ListCard, ListRow, fmtRelative } from '../components/ui';
-
-const NOTIF_LABELS: Record<string, string> = {
-  notif_challenge_received: 'یک چالش جدید دریافت کردی',
-  notif_challenge_accepted: 'حریف چالشت رو پذیرفت',
-  notif_fixture_scheduled: 'زمان بازی مشخص شد',
-  notif_result_awaiting_confirmation: 'حریف نتیجه رو ثبت کرد — منتظر تأیید توئه',
-  notif_match_result_confirmed: 'نتیجه‌ی بازی نهایی شد',
-  notif_fixture_needs_review: 'یک بازی نیاز به بررسی داره',
-  notif_result_disputed: 'به نتیجه‌ی یک بازی اعتراض شد',
-  notif_registration_joined: 'یک بازیکن به مسابقه‌ات پیوست',
-  notif_registration_requested: 'یک درخواست عضویت جدید داری',
-  notif_friendly_match_proposed: 'یک چالش دوستانه دریافت کردی',
-  notif_friendly_match_accepted: 'حریف چالش دوستانه‌ات رو پذیرفت',
-  notif_friendly_match_declined: 'حریف چالش دوستانه‌ات رو رد کرد',
-  notif_friendly_match_expired: 'چالش دوستانه‌ات منقضی شد',
-};
 
 function targetFor(n: NotificationEvent): string | null {
   const p = n.params;
@@ -48,6 +33,12 @@ function targetFor(n: NotificationEvent): string | null {
   }
 }
 
+/** Backend sends a template KEY + params; the copy lives in the catalog
+ *  (name-free `notif_*` keys, all five locales). */
+function notificationText(n: NotificationEvent): string {
+  return i18n.exists(n.templateKey) ? t(n.templateKey) : n.templateKey;
+}
+
 export default function Alerts() {
   const [, navigate] = useLocation();
   const qc = useQueryClient();
@@ -72,22 +63,20 @@ export default function Alerts() {
   }
 
   if (isLoading) return <CenterSpinner />;
-  if (error) return <ErrorBox message="خطا در بارگذاری هشدارها" />;
+  if (error) return <ErrorBox message={t('w_alerts_load_error')} />;
   const items = data ?? [];
 
   return (
     <div className="stack">
-      <p className="title">هشدارها</p>
-      {items.length === 0 && <EmptyState title="هشداری نداری" />}
+      <p className="title">{t('w_alerts_title')}</p>
+      {items.length === 0 && <EmptyState title={t('w_alerts_empty')} />}
       {items.length > 0 && (
         <ListCard>
           {items.map((n) => (
             <ListRow
               key={n.id}
               avatar={!n.readAt ? <span className="topnav__ball" /> : <span style={{ width: 10 }} />}
-              label={
-                <span style={{ fontWeight: n.readAt ? 500 : 700 }}>{NOTIF_LABELS[n.templateKey] ?? n.templateKey}</span>
-              }
+              label={<span style={{ fontWeight: n.readAt ? 500 : 700 }}>{notificationText(n)}</span>}
               meta={fmtRelative(n.createdAt)}
               onClick={() => open(n)}
             />

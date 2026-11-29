@@ -3,6 +3,8 @@ import { Link, useLocation } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { requestOtp, emailHasAccount, verifyOtp } from '../api/auth';
 import { ApiError } from '../api/client';
+import { t, useLocale } from '../i18n';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { Button, Card, CardBody, ErrorBox, Field, Input } from '../components/ui';
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
@@ -12,6 +14,7 @@ type Step = 'email' | 'code' | 'details';
 export default function Signup() {
   const [, navigate] = useLocation();
   const signup = useAuthStore((s) => s.signup);
+  const locale = useLocale();
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -37,7 +40,7 @@ export default function Signup() {
       await requestOtp(email);
       setStep('code');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ارسال کد');
+      setError(e instanceof ApiError ? e.message : t('w_signup_send_failed'));
     } finally {
       setBusy(false);
     }
@@ -52,7 +55,7 @@ export default function Signup() {
       await verifyOtp(email, code);
       setStep('details');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'کد وارد شده نادرست است');
+      setError(e instanceof ApiError ? e.message : t('w_signup_code_wrong'));
     } finally {
       setBusy(false);
     }
@@ -65,7 +68,7 @@ export default function Signup() {
     setError(null);
     const lowerUsername = username.trim().toLowerCase();
     if (!USERNAME_PATTERN.test(lowerUsername)) {
-      setError('نام کاربری فقط می‌تونه حروف انگلیسی کوچک، عدد و _ باشه (۳ تا ۳۰ کاراکتر)');
+      setError(t('w_signup_username_rule'));
       return;
     }
     setBusy(true);
@@ -82,11 +85,11 @@ export default function Signup() {
       if (e instanceof ApiError && e.status === 409) {
         setError(
           e.message.includes('username')
-            ? 'این نام کاربری قبلاً گرفته شده'
-            : 'این ایمیل قبلاً ثبت شده — وارد شو',
+            ? t('w_signup_username_taken')
+            : t('w_signup_email_taken'),
         );
       } else {
-        setError(e instanceof ApiError ? e.message : 'خطا در ثبت‌نام');
+        setError(e instanceof ApiError ? e.message : t('w_signup_failed'));
       }
     } finally {
       setBusy(false);
@@ -98,12 +101,15 @@ export default function Signup() {
       <div style={{ width: '100%', maxWidth: 380, padding: 16 }}>
         <Card>
           <CardBody>
-            <p className="title">ساخت حساب رالی</p>
+            <div className="row row--between">
+              <p className="title">{t('w_signup_title')}</p>
+              <LanguageSwitcher />
+            </div>
             {error && <ErrorBox message={error} />}
 
             {step === 'email' && (
               <div className="stack">
-                <Field label="ایمیل">
+                <Field label={t('w_email')}>
                   <Input
                     type="email"
                     value={email}
@@ -113,15 +119,15 @@ export default function Signup() {
                   />
                 </Field>
                 <Button kind="accent" block disabled={busy || !email} onClick={continueFromEmail}>
-                  {busy ? '...' : 'ادامه'}
+                  {busy ? '...' : t('w_continue')}
                 </Button>
               </div>
             )}
 
             {step === 'code' && (
               <div className="stack">
-                <p className="subtitle">کد ۶ رقمی ارسال‌شده به {email} را وارد کنید</p>
-                <Field label="کد تأیید">
+                <p className="subtitle">{t('w_signup_code_sent', { email })}</p>
+                <Field label={t('w_signup_code_label')}>
                   <Input
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
@@ -130,31 +136,31 @@ export default function Signup() {
                   />
                 </Field>
                 <Button kind="accent" block disabled={busy || code.length !== 6} onClick={confirmCode}>
-                  {busy ? '...' : 'تأیید کد'}
+                  {busy ? '...' : t('w_signup_confirm_code')}
                 </Button>
                 <Button kind="ghost" block onClick={() => setStep('email')}>
-                  بازگشت
+                  {t('w_back')}
                 </Button>
               </div>
             )}
 
             {step === 'details' && (
               <div className="stack">
-                <Field label="نام">
+                <Field label={t('w_first_name')}>
                   <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} />
                 </Field>
-                <Field label="نام خانوادگی">
+                <Field label={t('w_last_name')}>
                   <Input value={lastName} onChange={(e) => setLastName(e.target.value)} />
                 </Field>
-                <Field label="نام کاربری" hint="فقط حروف انگلیسی کوچک، عدد و _">
+                <Field label={t('w_username')} hint={t('w_username_hint')}>
                   <Input
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    style={{ direction: 'ltr', textAlign: 'right' }}
+                    style={{ direction: 'ltr', textAlign: locale.dir === 'rtl' ? 'right' : 'left' }}
                     placeholder="username"
                   />
                 </Field>
-                <Field label="رمز عبور" hint="حداقل ۸ کاراکتر، شامل حرف بزرگ، کوچک، عدد و نماد">
+                <Field label={t('w_password')} hint={t('w_password_hint')}>
                   <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </Field>
                 <Button
@@ -163,13 +169,13 @@ export default function Signup() {
                   disabled={busy || !username || !password || !firstName || !lastName}
                   onClick={submit}
                 >
-                  {busy ? '...' : 'ساخت حساب'}
+                  {busy ? '...' : t('w_signup_submit')}
                 </Button>
               </div>
             )}
 
             <p className="muted" style={{ textAlign: 'center' }}>
-              حساب داری؟ <Link href="/login">وارد شو</Link>
+              {t('w_signup_have_account')} <Link href="/login">{t('w_signup_login_link')}</Link>
             </p>
           </CardBody>
         </Card>

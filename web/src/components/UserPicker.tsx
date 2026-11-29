@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { searchUsers } from '../api/users';
 import type { UserSearchResult } from '../api/types';
 import { Avatar, Button, Input, Spinner } from './ui';
+import { t } from '../i18n';
 
 /**
  * Debounced name/@username search-and-select, used wherever a specific
@@ -54,7 +55,7 @@ export function UserPicker({
           <span>{selected.name}</span>
         </div>
         <Button size="sm" kind="ghost" onClick={onClear}>
-          تغییر
+          {t('w_change')}
         </Button>
       </div>
     );
@@ -88,7 +89,7 @@ export function UserPicker({
           ))}
         </div>
       )}
-      {!loading && query.trim() && results.length === 0 && <span className="muted">کسی پیدا نشد</span>}
+      {!loading && query.trim() && results.length === 0 && <span className="muted">{t('w_user_none_found')}</span>}
     </div>
   );
 }

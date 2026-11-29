@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
+import { fmtNum, t } from '../i18n';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import type { Sport } from '../api/types';
 import { Button, Card, CardBody, Chip, ErrorBox, Field, Input, Select, SPORT_LABELS } from '../components/ui';
 
@@ -34,7 +36,7 @@ export default function Onboarding() {
     setError(null);
     const parsedAge = age.trim() ? Number(age) : undefined;
     if (parsedAge !== undefined && (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 120)) {
-      setError('سن باید عددی بین ۱۳ تا ۱۲۰ باشه');
+      setError(t('w_onb_age_error'));
       return;
     }
     setBusy(true);
@@ -48,7 +50,7 @@ export default function Onboarding() {
       });
       navigate('/');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در ذخیره پروفایل');
+      setError(e instanceof ApiError ? e.message : t('w_onb_save_failed'));
     } finally {
       setBusy(false);
     }
@@ -61,7 +63,7 @@ export default function Onboarding() {
       await completeOnboarding({});
       navigate('/');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا — دوباره امتحان کن');
+      setError(e instanceof ApiError ? e.message : t('w_try_again'));
     } finally {
       setBusy(false);
     }
@@ -72,14 +74,14 @@ export default function Onboarding() {
       <div style={{ width: '100%', maxWidth: 420, padding: 16 }}>
         <Card>
           <CardBody>
-            <p className="title">رالی را برای شما شخصی‌سازی کنیم</p>
-            <p className="subtitle">
-              این اطلاعات برای پیدا کردن حریف و ساخت لیگ استفاده می‌شه — هر وقت خواستی می‌تونی این کار رو انجام
-              بدی
-            </p>
+            <div className="row row--between">
+              <p className="title">{t('w_onb_title')}</p>
+              <LanguageSwitcher />
+            </div>
+            <p className="subtitle">{t('w_onb_sub')}</p>
             {error && <ErrorBox message={error} />}
 
-            <Field label="ورزش مورد علاقه">
+            <Field label={t('w_onb_sports_label')}>
               <div className="row row--wrap">
                 {SPORTS.map((s) => (
                   <Chip key={s} selected={s in sports} onClick={() => toggleSport(s)}>
@@ -92,7 +94,7 @@ export default function Onboarding() {
             {Object.keys(sports).length > 0 && (
               <div className="stack">
                 {Object.entries(sports).map(([sport, level]) => (
-                  <Field key={sport} label={`سطح در ${SPORT_LABELS[sport]}`}>
+                  <Field key={sport} label={t('w_onb_level_in', { sport: SPORT_LABELS[sport] })}>
                     <Select
                       value={level}
                       onChange={(e) =>
@@ -110,25 +112,25 @@ export default function Onboarding() {
               </div>
             )}
 
-            <Field label="شهر">
-              <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="تهران" />
+            <Field label={t('w_city')}>
+              <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder={t('w_city_ph')} />
             </Field>
 
-            <Field label="سن">
+            <Field label={t('w_age')}>
               <Input
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
                 inputMode="numeric"
-                placeholder="مثلاً ۲۸"
+                placeholder={t('w_age_ph', { n: fmtNum(28) })}
               />
             </Field>
 
             <div className="row">
               <Button kind="accent" disabled={busy} onClick={submit}>
-                {busy ? '...' : 'ادامه'}
+                {busy ? '...' : t('w_continue')}
               </Button>
               <Button kind="ghost" disabled={busy} onClick={skip}>
-                فعلاً رد کن
+                {t('w_skip_now')}
               </Button>
             </div>
           </CardBody>

@@ -6,18 +6,20 @@ import { FiBell, FiHome, FiLogOut, FiPlus, FiSearch, FiUsers, FiX, FiZap } from 
 import { useAuthStore } from '../store/auth';
 import { getNotifications } from '../api/notifications';
 import { Avatar, fmtNum } from './ui';
+import { t } from '../i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface NavItem {
   href: string;
-  label: string;
+  labelKey: string;
   icon: IconType;
 }
 
 // The two primary destinations that earn a permanent slot in mobile's
 // tight 5-slot bottom bar (Feed/Communities + the raised "+" + Alerts/Me).
 const MAIN_ITEMS: NavItem[] = [
-  { href: '/', label: 'فید', icon: FiHome },
-  { href: '/communities', label: 'جامعه‌ها', icon: FiUsers },
+  { href: '/', labelKey: 'w_nav_feed', icon: FiHome },
+  { href: '/communities', labelKey: 'w_nav_communities', icon: FiUsers },
 ];
 
 // Reached through the "+" quick-create menu on mobile (where a 6th/7th tab
@@ -25,8 +27,8 @@ const MAIN_ITEMS: NavItem[] = [
 // destination on both platforms, just a different point of entry per
 // platform's own interaction pattern, not a smaller feature set.
 const EXTRA_ITEMS: NavItem[] = [
-  { href: '/challenges', label: 'چالش‌های من', icon: FiZap },
-  { href: '/partner-finder', label: 'پیدا کردن هم‌بازی', icon: FiSearch },
+  { href: '/challenges', labelKey: 'w_nav_challenges', icon: FiZap },
+  { href: '/partner-finder', labelKey: 'w_nav_partner_finder', icon: FiSearch },
 ];
 
 function useUnreadCount(): number {
@@ -46,7 +48,7 @@ function CreateMenuList({ onNavigate }: { onNavigate: (href: string) => void }) 
       {EXTRA_ITEMS.map((item) => (
         <button key={item.href} type="button" className="create-menu__item" onClick={() => onNavigate(item.href)}>
           <item.icon size={18} />
-          <span>{item.label}</span>
+          <span>{t(item.labelKey)}</span>
         </button>
       ))}
     </div>
@@ -63,10 +65,13 @@ export function MobileTopBar() {
     <header className="mobile-topbar">
       <div className="mobile-topbar__brand" onClick={() => navigate('/')}>
         <span className="topnav__ball" />
-        رالی
+        {t('w_brand')}
+      </div>
+      <div style={{ marginInlineStart: "auto", marginInlineEnd: 8 }}>
+        <LanguageSwitcher compact />
       </div>
       <button type="button" className="mobile-topbar__logout" onClick={() => logout()}>
-        خروج
+        {t('w_logout')}
       </button>
     </header>
   );
@@ -101,12 +106,12 @@ export function BottomNav() {
             onClick={() => go(item.href)}
           >
             <item.icon size={21} />
-            <span>{item.label}</span>
+            <span>{t(item.labelKey)}</span>
           </button>
         ))}
 
         <div className="bottom-nav__fab-slot">
-          <button type="button" className="bottom-nav__fab" onClick={() => setMenuOpen(true)} aria-label="ایجاد">
+          <button type="button" className="bottom-nav__fab" onClick={() => setMenuOpen(true)} aria-label={t('w_create')}>
             <FiPlus size={26} />
           </button>
         </div>
@@ -120,7 +125,7 @@ export function BottomNav() {
             <FiBell size={21} />
             {unreadCount > 0 && <span className="bottom-nav__badge">{fmtNum(unreadCount)}</span>}
           </span>
-          <span>هشدارها</span>
+          <span>{t('w_nav_alerts')}</span>
         </button>
 
         {user && profileHref && (
@@ -130,7 +135,7 @@ export function BottomNav() {
             onClick={() => go(profileHref)}
           >
             <Avatar initials={user.initials} tone={user.tone} avatarUrl={user.avatarUrl} size={22} />
-            <span>من</span>
+            <span>{t('w_nav_me')}</span>
           </button>
         )}
       </nav>
@@ -140,8 +145,8 @@ export function BottomNav() {
           <div className="create-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="create-sheet__handle" />
             <div className="row row--between" style={{ padding: '0 4px 10px' }}>
-              <span style={{ fontWeight: 700 }}>ایجاد</span>
-              <button type="button" className="create-menu__item" style={{ padding: 6 }} onClick={() => setMenuOpen(false)} aria-label="بستن">
+              <span style={{ fontWeight: 700 }}>{t('w_create')}</span>
+              <button type="button" className="create-menu__item" style={{ padding: 6 }} onClick={() => setMenuOpen(false)} aria-label={t('w_close')}>
                 <FiX size={18} />
               </button>
             </div>
@@ -169,7 +174,7 @@ export function Sidebar() {
   const items: Array<NavItem & { badge?: number }> = [
     ...MAIN_ITEMS,
     ...EXTRA_ITEMS,
-    { href: '/alerts', label: 'هشدارها', icon: FiBell, badge: unreadCount },
+    { href: '/alerts', labelKey: 'w_nav_alerts', icon: FiBell, badge: unreadCount },
   ];
 
   const profileHref = user ? `/players/${user.id}` : null;
@@ -178,13 +183,13 @@ export function Sidebar() {
     <aside className="sidebar">
       <div className="sidebar__brand" onClick={() => navigate('/')}>
         <span className="topnav__ball" />
-        رالی
+        {t('w_brand')}
       </div>
 
       <div className="sidebar__create">
         <button type="button" className="sidebar__create-btn" onClick={() => setMenuOpen((v) => !v)}>
           <FiPlus size={18} />
-          ایجاد
+          {t('w_create')}
         </button>
         {menuOpen && (
           <>
@@ -201,6 +206,10 @@ export function Sidebar() {
         )}
       </div>
 
+      <div style={{ padding: "0 12px 8px" }}>
+        <LanguageSwitcher />
+      </div>
+
       <nav className="sidebar__nav">
         {items.map((item) => (
           <a
@@ -213,7 +222,7 @@ export function Sidebar() {
             }}
           >
             <item.icon size={18} />
-            <span>{item.label}</span>
+            <span>{t(item.labelKey)}</span>
             {!!item.badge && <span className="sidebar__badge">{fmtNum(item.badge)}</span>}
           </a>
         ))}
@@ -225,7 +234,7 @@ export function Sidebar() {
             <Avatar initials={user.initials} tone={user.tone} avatarUrl={user.avatarUrl} size={32} />
             <span className="sidebar__footer-name">{user.name}</span>
           </button>
-          <button type="button" className="sidebar__logout" onClick={() => logout()} aria-label="خروج">
+          <button type="button" className="sidebar__logout" onClick={() => logout()} aria-label={t('w_logout')}>
             <FiLogOut size={17} />
           </button>
         </div>

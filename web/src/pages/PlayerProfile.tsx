@@ -6,6 +6,7 @@ import { createFollow, getFollowers, getFollowing, unfollow } from '../api/follo
 import { openDm, proposeFriendlyMatch } from '../api/chat';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
+import i18n, { fmtDate, t } from '../i18n';
 import type { ActivityCardData, Follow, UserSearchResult } from '../api/types';
 import { UserPicker } from '../components/UserPicker';
 import {
@@ -25,17 +26,15 @@ import {
 } from '../components/ui';
 
 const DEADLINE_OPTIONS = [
-  { hours: 6, label: '۶ ساعت' },
-  { hours: 24, label: '۲۴ ساعت' },
-  { hours: 72, label: '۳ روز' },
-  { hours: 168, label: '۷ روز' },
+  { hours: 6, label: () => t('w_hours_n', { n: fmtNum(6) }) },
+  { hours: 24, label: () => t('w_hours_n', { n: fmtNum(24) }) },
+  { hours: 72, label: () => t('w_days_n', { n: fmtNum(3) }) },
+  { hours: 168, label: () => t('w_days_n', { n: fmtNum(7) }) },
 ];
 
-const STAGE_TYPE_LABELS: Record<string, string> = {
-  ladder: 'لیگ رده‌بندی',
-  bracket: 'براکت',
-  pool: 'استخر',
-  swiss: 'سوئیسی',
+const stageTypeLabel = (stageType: string): string => {
+  const key = `w_stage_${stageType}`;
+  return i18n.exists(key) ? t(key) : stageType;
 };
 
 function FollowRow({ follow, kind }: { follow: Follow; kind: 'follower' | 'following' }) {
@@ -59,12 +58,12 @@ function MatchRow({ item, profileUserId }: { item: ActivityCardData; profileUser
   const scoreText = (item.sets ?? []).map((s) => `${s.a}-${s.b}`).join(', ');
   return (
     <div className="match-row match-row--static">
-      <span className={`match-badge ${won ? 'match-badge--win' : 'match-badge--loss'}`}>{won ? 'W' : 'L'}</span>
+      <span className={`match-badge ${won ? 'match-badge--win' : 'match-badge--loss'}`}>{won ? t('w_badge_win') : t('w_badge_loss')}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="match-row__opponent">{opponent.name}</div>
         <div className="match-row__meta">
           {item.competitionName ? `${item.competitionName} · ` : ''}
-          {new Date(item.createdAt).toLocaleDateString('fa-IR', { month: 'short', day: 'numeric' })}
+          {fmtDate(item.createdAt)}
         </div>
       </div>
       {scoreText && <span className="match-row__score">{scoreText}</span>}
@@ -115,7 +114,7 @@ export default function PlayerProfile() {
   async function sendFriendlyMatch() {
     setFmError(null);
     if (fmFormat === 'doubles' && !fmPartner) {
-      setFmError('برای بازی دبل باید پارتنرت رو انتخاب کنی');
+      setFmError(t('w_fm_doubles_need_partner'));
       return;
     }
     setFmBusy(true);
@@ -124,7 +123,7 @@ export default function PlayerProfile() {
       await proposeFriendlyMatch(conversation.id, fmFormat, fmDeadlineHours, fmPartner?.id);
       navigate(`/chat/${conversation.id}`);
     } catch (e) {
-      setFmError(e instanceof ApiError ? e.message : 'خطا در ارسال دعوت');
+      setFmError(e instanceof ApiError ? e.message : t('w_fm_send_failed'));
     } finally {
       setFmBusy(false);
     }
@@ -143,7 +142,7 @@ export default function PlayerProfile() {
       qc.invalidateQueries({ queryKey: ['followers', userId] });
       qc.invalidateQueries({ queryKey: ['profile', userId] });
     } catch (e) {
-      setFollowError(e instanceof ApiError ? e.message : 'خطا در دنبال‌کردن');
+      setFollowError(e instanceof ApiError ? e.message : t('w_follow_failed'));
     } finally {
       setFollowBusy(false);
     }
@@ -183,7 +182,7 @@ export default function PlayerProfile() {
   }
 
   if (profile.isLoading) return <CenterSpinner />;
-  if (profile.error || !profile.data) return <ErrorBox message="پروفایل پیدا نشد" />;
+  if (profile.error || !profile.data) return <ErrorBox message={t('w_profile_not_found')} />;
   const p = profile.data;
   const isPrivate = p.tier === 'none';
 
@@ -208,7 +207,7 @@ export default function PlayerProfile() {
             <span className="profile-name">{p.name}</span>
             {myId === p.id ? (
               <Button size="sm" kind="ghost" onClick={() => navigate('/profile/edit')}>
-                ویرایش
+                {t('w_edit')}
               </Button>
             ) : myId ? (
               <Button
@@ -221,9 +220,9 @@ export default function PlayerProfile() {
                   ? '...'
                   : myFollowRow
                     ? myFollowRow.status === 'pending'
-                      ? 'درخواست ارسال‌شده'
-                      : 'دنبال می‌کنی'
-                    : 'دنبال کردن'}
+                      ? t('w_follow_requested')
+                      : t('w_following_state')
+                    : t('w_follow')}
               </Button>
             ) : null}
           </div>
@@ -237,7 +236,7 @@ export default function PlayerProfile() {
               onClick={() => setOpenList((v) => (v === 'followers' ? null : 'followers'))}
             >
               <span className="profile-count-num">{fmtNum(followers.data?.length ?? 0)}</span>
-              <span className="profile-count-label">دنبال‌کننده</span>
+              <span className="profile-count-label">{t('w_followers')}</span>
             </button>
             <button
               type="button"
@@ -245,13 +244,13 @@ export default function PlayerProfile() {
               onClick={() => setOpenList((v) => (v === 'following' ? null : 'following'))}
             >
               <span className="profile-count-num">{fmtNum(profileFollowing.data?.length ?? 0)}</span>
-              <span className="profile-count-label">دنبال‌شونده</span>
+              <span className="profile-count-label">{t('w_following_label')}</span>
             </button>
           </div>
 
           {!isPrivate && p.city && <p className="profile-city">{p.city}</p>}
           {!isPrivate && p.bio && <p className="profile-bio">{p.bio}</p>}
-          {isPrivate && <p className="muted" style={{ marginTop: 8 }}>این پروفایل خصوصی است — بخش کامل با دنبال‌کردن نمایش داده می‌شود</p>}
+          {isPrivate && <p className="muted" style={{ marginTop: 8 }}>{t('w_profile_private')}</p>}
 
           {p.sports.length > 0 && (
             <div className="profile-sports-row">
@@ -276,34 +275,34 @@ export default function PlayerProfile() {
           {myId && myId !== p.id && (
             <div className="stack" style={{ marginTop: 14 }}>
               <Button size="sm" kind="ghost" onClick={() => setShowFriendlyComposer((v) => !v)}>
-                {showFriendlyComposer ? 'بستن' : 'چالش دوستانه'}
+                {showFriendlyComposer ? t('w_close') : t('w_friendly_challenge')}
               </Button>
               {showFriendlyComposer && (
                 <div className="stack">
                   {fmError && <ErrorBox message={fmError} />}
                   <div className="row row--wrap">
                     <Chip selected={fmFormat === 'singles'} onClick={() => setFmFormat('singles')}>
-                      تک‌نفره
+                      {t('w_singles')}
                     </Chip>
                     <Chip selected={fmFormat === 'doubles'} onClick={() => setFmFormat('doubles')}>
-                      دونفره (دبل)
+                      {t('w_doubles')}
                     </Chip>
                   </div>
                   {fmFormat === 'doubles' && (
                     <div className="stack">
-                      <span className="subtitle">پارتنر تو</span>
+                      <span className="subtitle">{t('w_your_partner')}</span>
                       <UserPicker
                         selected={fmPartner}
                         onSelect={setFmPartner}
                         onClear={() => setFmPartner(null)}
-                        placeholder="اسم یا یوزرنیم پارتنرت رو جستجو کن"
+                        placeholder={t('w_fm_partner_ph')}
                       />
                     </div>
                   )}
                   <Select value={fmDeadlineHours} onChange={(e) => setFmDeadlineHours(Number(e.target.value))}>
                     {DEADLINE_OPTIONS.map((o) => (
                       <option key={o.hours} value={o.hours}>
-                        مهلت پاسخ: {o.label}
+                        {t('w_fm_deadline', { label: o.label() })}
                       </option>
                     ))}
                   </Select>
@@ -313,7 +312,7 @@ export default function PlayerProfile() {
                     disabled={fmBusy || (fmFormat === 'doubles' && !fmPartner)}
                     onClick={sendFriendlyMatch}
                   >
-                    {fmBusy ? '...' : 'ارسال دعوت'}
+                    {fmBusy ? '...' : t('w_fm_send')}
                   </Button>
                 </div>
               )}
@@ -330,7 +329,7 @@ export default function PlayerProfile() {
             ))
           ) : (
             <div style={{ padding: 16 }}>
-              <EmptyState title={openList === 'followers' ? 'دنبال‌کننده‌ای نداره' : 'کسی رو دنبال نمی‌کنه'} />
+              <EmptyState title={openList === 'followers' ? t('w_no_followers') : t('w_no_following')} />
             </div>
           )}
         </ListCard>
@@ -339,18 +338,18 @@ export default function PlayerProfile() {
       {!isPrivate && (
         <>
           <div className="stack">
-            <span className="section-title">لیگ‌های رده‌بندی فعال</span>
+            <span className="section-title">{t('w_active_ladders')}</span>
             {activeCompetitions.isLoading ? (
               <CenterSpinner />
             ) : ladders.length === 0 ? (
-              <EmptyState title="در هیچ لیگی فعال نیست" />
+              <EmptyState title={t('w_no_active_ladders')} />
             ) : (
               <ListCard>
                 {ladders.map((c) => (
                   <ListRow
                     key={c.entryId}
                     label={c.competitionName}
-                    value={c.rank != null ? `رتبه ${fmtNum(c.rank)}` : undefined}
+                    value={c.rank != null ? t('w_rank_n', { n: fmtNum(c.rank) }) : undefined}
                     onClick={() => navigate(`/competitions/${c.competitionId}`)}
                   />
                 ))}
@@ -360,13 +359,13 @@ export default function PlayerProfile() {
 
           {others.length > 0 && (
             <div className="stack">
-              <span className="section-title">مسابقات فعال دیگر</span>
+              <span className="section-title">{t('w_other_active')}</span>
               <ListCard>
                 {others.map((c) => (
                   <ListRow
                     key={c.entryId}
                     label={c.competitionName}
-                    value={STAGE_TYPE_LABELS[c.stageType] ?? c.stageType}
+                    value={stageTypeLabel(c.stageType)}
                     onClick={() => navigate(`/competitions/${c.competitionId}`)}
                   />
                 ))}
@@ -375,11 +374,11 @@ export default function PlayerProfile() {
           )}
 
           <div className="stack">
-            <span className="section-title">تاریخچه بازی‌ها</span>
+            <span className="section-title">{t('w_match_history')}</span>
             {firstPage.isLoading ? (
               <CenterSpinner />
             ) : matches.length === 0 ? (
-              <EmptyState title="هنوز بازی‌ای ثبت نشده" />
+              <EmptyState title={t('w_no_matches')} />
             ) : (
               <>
                 <ListCard>
@@ -389,7 +388,7 @@ export default function PlayerProfile() {
                 </ListCard>
                 {nextBefore && (
                   <Button kind="ghost" disabled={loadingMore} onClick={loadMore}>
-                    {loadingMore ? '...' : 'بارگذاری بیشتر'}
+                    {loadingMore ? '...' : t('w_load_more')}
                   </Button>
                 )}
               </>

@@ -6,6 +6,7 @@ import { getCommunity, getCommunityMembers, joinCommunity } from '../api/communi
 import { listCompetitions } from '../api/competitions';
 import { getMyCommunities, getMyManagedCommunities } from '../api/users';
 import { ApiError } from '../api/client';
+import { fmtNum, t } from '../i18n';
 import { Button, Card, CardBody, CenterSpinner, EmptyState, ErrorBox, Tag, SPORT_LABELS } from '../components/ui';
 
 export default function CommunityDetail() {
@@ -47,14 +48,14 @@ export default function CommunityDetail() {
       qc.invalidateQueries({ queryKey: ['my-communities'] });
       qc.invalidateQueries({ queryKey: ['community-members', id] });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'خطا در پیوستن');
+      setError(e instanceof ApiError ? e.message : t('w_community_join_failed'));
     } finally {
       setJoining(false);
     }
   }
 
   if (community.isLoading) return <CenterSpinner />;
-  if (community.error || !community.data) return <ErrorBox message="جامعه پیدا نشد" />;
+  if (community.error || !community.data) return <ErrorBox message={t('w_community_not_found')} />;
   const c = community.data;
 
   return (
@@ -68,12 +69,12 @@ export default function CommunityDetail() {
                 {SPORT_LABELS[s] ?? s}
               </Tag>
             ))}
-            <span className="muted">{members.data?.length ?? 0} عضو</span>
+            <span className="muted">{t('w_members_count', { n: fmtNum(members.data?.length ?? 0) })}</span>
           </div>
         </div>
         {!myMembership && (
           <Button size="sm" kind="accent" disabled={joining} onClick={join}>
-            {joining ? '...' : 'پیوستن'}
+            {joining ? '...' : t('w_join')}
           </Button>
         )}
       </div>
@@ -81,10 +82,10 @@ export default function CommunityDetail() {
       {error && <ErrorBox message={error} />}
 
       <div className="row row--between">
-        <p style={{ fontWeight: 700 }}>لیگ‌ها</p>
+        <p style={{ fontWeight: 700 }}>{t('w_leagues')}</p>
         {canCreateCompetition && (
           <Button size="sm" kind="ghost" onClick={() => navigate(`/communities/${id}/new-ladder`)}>
-            + لیگ رده‌بندی جدید
+            {t('w_new_ladder_btn')}
           </Button>
         )}
       </div>
@@ -92,7 +93,7 @@ export default function CommunityDetail() {
       {competitions.isLoading ? (
         <CenterSpinner />
       ) : competitions.data?.length === 0 ? (
-        <EmptyState title="هنوز لیگی ساخته نشده" />
+        <EmptyState title={t('w_leagues_none')} />
       ) : (
         <div className="stack">
           {competitions.data?.map((comp) => (
