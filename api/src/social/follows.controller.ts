@@ -49,6 +49,13 @@ export class FollowsController {
     return this.follows.unfollow(id, user.userId);
   }
 
+  // The caller's own incoming requests — no userId param by design.
+  @UseGuards(JwtAuthGuard)
+  @Get('requests')
+  listRequests(@CurrentUser() user: RequestUser) {
+    return this.follows.listPendingRequests(user.userId);
+  }
+
   // Rally UX/Product PRD Phase 4 — `userId` optionally names a DIFFERENT
   // target (the new Following screen viewing someone else's list); omitted,
   // this is unchanged from before (the caller's own following list, no

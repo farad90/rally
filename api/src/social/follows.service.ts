@@ -142,6 +142,33 @@ export class FollowsService {
     });
   }
 
+  /** Requests awaiting the caller's approval (private profiles). Only public
+   *  identity fields of each requester are selected. */
+  async listPendingRequests(userId: string) {
+    return this.prisma.follow.findMany({
+      where: {
+        followeeType: 'user',
+        followeeUserId: userId,
+        status: 'pending',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        createdAt: true,
+        follower: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
+        },
+      },
+    });
+  }
+
   private async getOrThrow(id: string) {
     const follow = await this.prisma.follow.findUnique({ where: { id } });
     if (!follow) throw new NotFoundException('Follow not found');

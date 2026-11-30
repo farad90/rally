@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import type { IconType } from 'react-icons';
-import { FiBell, FiHome, FiLogOut, FiPlus, FiSearch, FiUsers, FiX, FiZap } from 'react-icons/fi';
+import { FiBell, FiHome, FiLogOut, FiPlus, FiSearch, FiSettings, FiUsers, FiX, FiZap } from 'react-icons/fi';
 import { useAuthStore } from '../store/auth';
 import { getNotifications } from '../api/notifications';
 import { Avatar, fmtNum } from './ui';
@@ -233,6 +233,9 @@ export function Sidebar() {
           <button type="button" className="sidebar__footer-account" onClick={() => navigate(profileHref)}>
             <Avatar initials={user.initials} tone={user.tone} avatarUrl={user.avatarUrl} size={32} />
             <span className="sidebar__footer-name">{user.name}</span>
+          </button>
+          <button type="button" className="sidebar__logout" onClick={() => navigate('/settings')} aria-label={t('settings_title')}>
+            <FiSettings size={17} />
           </button>
           <button type="button" className="sidebar__logout" onClick={() => logout()} aria-label={t('w_logout')}>
             <FiLogOut size={17} />

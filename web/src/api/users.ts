@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { ManagedCommunity, MyCommunityRef, SessionUser, SportLevel, UserSearchResult } from './types';
+import type { NotificationCategory, ManagedCommunity, MyCommunityRef, SessionUser, SportLevel, UserSearchResult } from './types';
 
 export function getMe(): Promise<SessionUser> {
   return apiFetch('/me');
@@ -23,6 +23,8 @@ export function updateMe(
     sports: SportLevel[];
     age: number;
     locale: string;
+    profileVisibility: 'public' | 'private';
+    notifications: Partial<Record<NotificationCategory, boolean>>;
   }>,
 ): Promise<SessionUser> {
   return apiFetch('/me', { method: 'PATCH', body: input });

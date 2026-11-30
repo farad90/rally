@@ -206,9 +206,14 @@ export default function PlayerProfile() {
           <div className="profile-name-row">
             <span className="profile-name">{p.name}</span>
             {myId === p.id ? (
-              <Button size="sm" kind="ghost" onClick={() => navigate('/profile/edit')}>
-                {t('w_edit')}
-              </Button>
+              <div className="row">
+                <Button size="sm" kind="ghost" onClick={() => navigate('/profile/edit')}>
+                  {t('w_edit')}
+                </Button>
+                <Button size="sm" kind="ghost" onClick={() => navigate('/settings')}>
+                  {t('settings_title')}
+                </Button>
+              </div>
             ) : myId ? (
               <Button
                 size="sm"

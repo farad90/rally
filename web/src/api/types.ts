@@ -22,6 +22,8 @@ export interface UserSearchResult {
   sports: SportLevel[];
 }
 
+export type NotificationCategory = 'challenges' | 'messages' | 'competitions' | 'community';
+
 export interface SessionUser {
   id: string;
   name: string;
@@ -36,6 +38,9 @@ export interface SessionUser {
   accountStatus: string;
   onboarded: boolean;
   profileVisibility: 'public' | 'private';
+  notifications: Record<NotificationCategory, boolean>;
+  authMethods: Array<{ type: 'email' | 'mobile' | 'telegram'; identifier: string }>;
+  deletionScheduledAt: string | null;
   sports: SportLevel[];
   city: string | null;
   bio: string | null;

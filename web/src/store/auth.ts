@@ -8,7 +8,9 @@ import {
 } from '../api/client';
 import * as authApi from '../api/auth';
 import * as usersApi from '../api/users';
-import type { SessionUser, SportLevel } from '../api/types';
+import type { NotificationCategory, SessionUser, SportLevel } from '../api/types';
+import * as accountApi from '../api/account';
+import { queryClient } from '../lib/queryClient';
 import { isLocaleId, setLocale, type LocaleId } from '../i18n';
 
 type Status = 'loading' | 'guest' | 'authed';
@@ -43,6 +45,15 @@ interface AuthState {
   }) => Promise<void>;
   /** Persist the chosen UI language to the account (no-op while signed out). */
   saveLocale: (locale: LocaleId) => Promise<void>;
+  /* Settings. All of these let errors propagate so the screen can show them. */
+  updateSettings: (input: {
+    profileVisibility?: 'public' | 'private';
+    notifications?: Partial<Record<NotificationCategory, boolean>>;
+  }) => Promise<void>;
+  /** Deactivates, then signs this browser out (the server revokes all sessions). */
+  deactivateAccount: () => Promise<void>;
+  requestAccountDeletion: (confirmationText: string) => Promise<void>;
+  cancelAccountDeletion: () => Promise<void>;
 }
 
 /** The browser's own saved choice wins; only adopt the account's language
@@ -98,6 +109,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     const refreshToken = getRefreshToken();
     clearTokens();
+    // The next person to sign in on this browser must not see cached data.
+    queryClient.clear();
     set({ status: 'guest', user: null });
     if (refreshToken) {
       try {
@@ -132,8 +145,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // best-effort — the local choice already applied
     }
   },
+
+  updateSettings: async (input) => {
+    set({ user: await usersApi.updateMe(input) });
+  },
+
+  deactivateAccount: async () => {
+    await accountApi.deactivateAccount();
+    clearTokens();
+    queryClient.clear();
+    set({ status: 'guest', user: null });
+  },
+
+  requestAccountDeletion: async (confirmationText) => {
+    set({ user: await accountApi.requestDeletion(confirmationText) });
+  },
+
+  cancelAccountDeletion: async () => {
+    set({ user: await accountApi.cancelDeletion() });
+  },
 }));
 
 registerAuthFailureHandler(() => {
+  queryClient.clear();
   useAuthStore.setState({ status: 'guest', user: null });
 });

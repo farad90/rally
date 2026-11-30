@@ -13,6 +13,16 @@ export function declineFollow(id: string): Promise<{ ok: true }> {
   return apiFetch(`/follows/${id}/decline`, { method: 'POST' });
 }
 
+export interface FollowRequest {
+  id: string;
+  createdAt: string;
+  follower: { id: string; name: string; username: string; initials: string; tone: string; avatarUrl: string | null };
+}
+
+export function getFollowRequests(): Promise<FollowRequest[]> {
+  return apiFetch('/follows/requests');
+}
+
 export function unfollow(id: string): Promise<{ ok: true }> {
   return apiFetch(`/follows/${id}`, { method: 'DELETE' });
 }

@@ -5,6 +5,10 @@ export const play: StringTable = {
   /* ---- shared small words ---- */
   w_comments_load_error: { fa: 'نظرها بارگذاری نشدند — دوباره امتحان کن', en: 'Could not load comments — try again', ar: 'تعذّر تحميل التعليقات — حاول مجددًا', tr: 'Yorumlar yüklenemedi — tekrar dene', de: 'Kommentare konnten nicht geladen werden — erneut versuchen' },
   w_action_failed: { fa: 'انجام نشد — دوباره امتحان کن', en: 'That didn’t work — try again', ar: 'لم تتم العملية — حاول مجددًا', tr: 'İşlem başarısız — tekrar dene', de: 'Das hat nicht geklappt — bitte erneut versuchen' },
+  w_private_profile: { fa: 'پروفایل خصوصی', en: 'Private profile', ar: 'ملف شخصي خاص', tr: 'Gizli profil', de: 'Privates Profil' },
+  w_follow_requests: { fa: 'درخواست‌های دنبال‌کردن', en: 'Follow requests', ar: 'طلبات المتابعة', tr: 'Takip istekleri', de: 'Follower-Anfragen' },
+  w_follow_requests_none: { fa: 'درخواستی در انتظار نیست', en: 'No pending requests', ar: 'لا توجد طلبات معلّقة', tr: 'Bekleyen istek yok', de: 'Keine offenen Anfragen' },
+  w_follow_requests_error: { fa: 'درخواست‌ها بارگذاری نشدند — دوباره امتحان کن', en: 'Could not load requests — try again', ar: 'تعذّر تحميل الطلبات — حاول مجددًا', tr: 'İstekler yüklenemedi — tekrar dene', de: 'Anfragen konnten nicht geladen werden — erneut versuchen' },
   w_save: { fa: 'ذخیره', en: 'Save', ar: 'حفظ', tr: 'Kaydet', de: 'Speichern' },
   w_cancel: { fa: 'انصراف', en: 'Cancel', ar: 'إلغاء', tr: 'İptal', de: 'Abbrechen' },
   w_change: { fa: 'تغییر', en: 'Change', ar: 'تغيير', tr: 'Değiştir', de: 'Ändern' },

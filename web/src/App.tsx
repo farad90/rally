@@ -21,6 +21,15 @@ import EditProfile from './pages/EditProfile';
 import Alerts from './pages/Alerts';
 import Chat from './pages/Chat';
 import PartnerFinder from './pages/PartnerFinder';
+import Settings, {
+  About,
+  LanguageSettings,
+  NotificationSettings,
+  PrivacyPolicyPage,
+  PrivacySettings,
+  TermsPage,
+} from './pages/Settings';
+import DeleteAccount from './pages/DeleteAccount';
 
 // Onboarding (sport/level/city/age) is optional and skippable — progressive
 // profiling, not a gate. Signup navigates a fresh account to /onboarding
@@ -85,6 +94,14 @@ export default function App() {
                   <Route path="/challenges" component={Challenges} />
                   <Route path="/partner-finder" component={PartnerFinder} />
                   <Route path="/alerts" component={Alerts} />
+                  <Route path="/settings" component={Settings} />
+                  <Route path="/settings/privacy" component={PrivacySettings} />
+                  <Route path="/settings/notifications" component={NotificationSettings} />
+                  <Route path="/settings/language" component={LanguageSettings} />
+                  <Route path="/settings/about" component={About} />
+                  <Route path="/settings/terms" component={TermsPage} />
+                  <Route path="/settings/privacy-policy" component={PrivacyPolicyPage} />
+                  <Route path="/settings/delete-account" component={DeleteAccount} />
                   <Route path="/report/:competitionId/:fixtureId" component={ReportResult} />
                   <Route path="/profile/edit" component={EditProfile} />
                   <Route path="/players/:userId" component={PlayerProfile} />

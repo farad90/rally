@@ -1829,3 +1829,59 @@ textarea.input {
   font-size: 13px;
   cursor: pointer;
 }
+
+/* ---- Settings ---- */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: var(--ink3);
+  cursor: pointer;
+}
+.switch[aria-checked='true'] {
+  background: var(--court);
+}
+.switch:disabled {
+  opacity: 0.6;
+}
+.switch__knob {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transition: inset-inline-start 0.15s;
+}
+.switch[aria-checked='true'] .switch__knob {
+  inset-inline-start: 21px;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.choice--on {
+  border-color: var(--court);
+  background: var(--court-soft);
+}
