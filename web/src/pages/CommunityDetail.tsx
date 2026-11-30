@@ -69,7 +69,8 @@ export default function CommunityDetail() {
                 {SPORT_LABELS[s] ?? s}
               </Tag>
             ))}
-            <span className="muted">{t('w_members_count', { n: fmtNum(members.data?.length ?? 0) })}</span>
+            {/* No data for outsiders of a private community (403). */}
+            {members.data && <span className="muted">{t('w_members_count', { n: fmtNum(members.data.length) })}</span>}
           </div>
         </div>
         {!myMembership && (

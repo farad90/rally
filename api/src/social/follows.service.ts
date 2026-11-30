@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { FolloweeType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PUBLIC_USER_SELECT } from '../common/public-user';
 
 /**
  * Follow — v2.3 §1.2, asymmetric (two independent one-directional edges,
@@ -126,24 +127,25 @@ export class FollowsService {
               followeeCommunityId: followeeId,
               status: 'active',
             },
-      include: { follower: true },
+      include: { follower: { select: PUBLIC_USER_SELECT } },
     });
   }
 
-  // Rally UX/Product PRD Phase 4 — `followeeUser`/`followeeCommunity`
-  // included so the new Following screen can render names/avatars without
-  // a second round trip; purely additive on the wire, existing consumers
-  // (the Follow-button check, TourProvider's migration-signal check) only
-  // ever read `followeeUserId`/`migratedFromRelationshipId`, unaffected.
+  // `followeeUser`/`followeeCommunity` are nested so the Following screen can
+  // render names without a second round trip. The Follow row's own columns
+  // stay: the Follow button reads `followeeUserId`, the tour trigger reads
+  // `migratedFromRelationshipId`.
   async listFollowing(followerId: string) {
     return this.prisma.follow.findMany({
       where: { followerId, status: 'active' },
-      include: { followeeUser: true, followeeCommunity: true },
+      include: {
+        followeeUser: { select: PUBLIC_USER_SELECT },
+        followeeCommunity: { select: { id: true, name: true } },
+      },
     });
   }
 
-  /** Requests awaiting the caller's approval (private profiles). Only public
-   *  identity fields of each requester are selected. */
+  /** Requests awaiting the caller's approval (private profiles). */
   async listPendingRequests(userId: string) {
     return this.prisma.follow.findMany({
       where: {
@@ -155,16 +157,7 @@ export class FollowsService {
       select: {
         id: true,
         createdAt: true,
-        follower: {
-          select: {
-            id: true,
-            name: true,
-            username: true,
-            initials: true,
-            tone: true,
-            avatarUrl: true,
-          },
-        },
+        follower: { select: PUBLIC_USER_SELECT },
       },
     });
   }

@@ -10,7 +10,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { OptionalCurrentUser } from '../auth/optional-current-user.decorator';
 import type { RequestUser } from '../auth/current-user.decorator';
 import { CommunitiesService } from './communities.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
@@ -38,12 +40,14 @@ export class CommunitiesController {
     return this.communities.getById(id);
   }
 
+  @UseGuards(OptionalJwtAuthGuard)
   @Get(':id/members')
   listMembers(
     @Param('id') id: string,
     @Query('status') status?: 'requested' | 'active' | 'left' | 'removed',
+    @OptionalCurrentUser() user?: RequestUser,
   ) {
-    return this.communities.listMembers(id, status);
+    return this.communities.listMembers(id, user?.userId ?? null, status);
   }
 
   @UseGuards(JwtAuthGuard)

@@ -133,7 +133,7 @@ export interface Membership {
   userId: string;
   status: 'requested' | 'active' | 'left' | 'removed';
   role: MembershipRole;
-  user?: SessionUser;
+  user?: { id: string; name: string; username: string; initials: string; tone: string; avatarUrl: string | null };
 }
 
 export interface MyCommunityRef {

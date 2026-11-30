@@ -93,6 +93,86 @@ describe('Social graph (e2e)', () => {
     return { userId: res.body.user.id, token: res.body.tokens.accessToken };
   }
 
+  describe('Other users in list responses', () => {
+    it('followers, following and members carry public identity fields only', async () => {
+      const owner = await signUpPlayer('LeakOwner');
+      const fan = await signUpPlayer('LeakFan');
+      for (const who of [owner, fan]) {
+        await request(server())
+          .patch('/me')
+          .set('Authorization', `Bearer ${who.token}`)
+          .send({ telegramUsername: 'leak_check' })
+          .expect(200);
+      }
+      const community = await request(server())
+        .post('/communities')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ name: 'Leak Club', sports: ['tennis'], joinPolicy: 'open' })
+        .expect(201);
+      const communityId = community.body.id as string;
+      await request(server())
+        .post(`/communities/${communityId}/join`)
+        .set('Authorization', `Bearer ${fan.token}`)
+        .expect(201);
+      for (const [followeeType, followeeId] of [
+        ['user', owner.userId],
+        ['community', communityId],
+      ]) {
+        await request(server())
+          .post('/follows')
+          .set('Authorization', `Bearer ${fan.token}`)
+          .send({ followeeType, followeeId })
+          .expect(201);
+      }
+
+      const publicKeys = [
+        'avatarUrl',
+        'id',
+        'initials',
+        'name',
+        'tone',
+        'username',
+      ];
+      const keys = (value: object) => Object.keys(value).sort();
+
+      // Anonymous on purpose: these three need no session.
+      for (const query of [
+        `followeeType=user&followeeId=${owner.userId}`,
+        `followeeType=community&followeeId=${communityId}`,
+      ]) {
+        const followers = await request(server())
+          .get(`/follows/followers?${query}`)
+          .expect(200);
+        expect(followers.body).toHaveLength(1);
+        expect(keys(followers.body[0].follower)).toEqual(publicKeys);
+      }
+
+      const members = await request(server())
+        .get(`/communities/${communityId}/members`)
+        .expect(200);
+      expect(members.body).toHaveLength(2);
+      for (const member of members.body as Array<{ user: object }>) {
+        expect(keys(member.user)).toEqual(publicKeys);
+      }
+
+      const following = await request(server())
+        .get('/follows/following')
+        .set('Authorization', `Bearer ${fan.token}`)
+        .expect(200);
+      const rows = following.body as Array<{
+        followeeType: string;
+        followeeUserId: string | null;
+        followeeUser: object | null;
+        followeeCommunity: object | null;
+      }>;
+      const userRow = rows.find((r) => r.followeeType === 'user')!;
+      expect(userRow.followeeUserId).toBe(owner.userId);
+      expect(keys(userRow.followeeUser!)).toEqual(publicKeys);
+      const communityRow = rows.find((r) => r.followeeType === 'community')!;
+      expect(keys(communityRow.followeeCommunity!)).toEqual(['id', 'name']);
+    });
+  });
+
   describe('Communities & Membership', () => {
     it('open join policy: joining is instant active', async () => {
       const manager = await signUpPlayer('CommMgr1');
@@ -173,6 +253,51 @@ describe('Social graph (e2e)', () => {
         .send({ userId: outsider.userId })
         .expect(201);
       expect(added.body.status).toBe('active');
+    });
+
+    it('private community: member lists are readable by its active members only', async () => {
+      const founder = await signUpPlayer('CommMgrPriv');
+      const member = await signUpPlayer('CommMemPriv');
+      const pending = await signUpPlayer('CommPendPriv');
+      const outsider = await signUpPlayer('CommOutPriv');
+
+      const community = await request(server())
+        .post('/communities')
+        .set('Authorization', `Bearer ${founder.token}`)
+        .send({
+          name: 'Private Club',
+          sports: ['tennis'],
+          visibility: 'private',
+          joinPolicy: 'request_approval',
+        })
+        .expect(201);
+      const base = `/communities/${community.body.id}`;
+      await request(server())
+        .post(`${base}/members`)
+        .set('Authorization', `Bearer ${founder.token}`)
+        .send({ userId: member.userId })
+        .expect(201);
+      await request(server())
+        .post(`${base}/join`)
+        .set('Authorization', `Bearer ${pending.token}`)
+        .expect(201);
+
+      for (const status of ['active', 'requested', 'left', 'removed']) {
+        const url = `${base}/members?status=${status}`;
+        await request(server()).get(url).expect(403);
+        for (const who of [outsider, pending]) {
+          await request(server())
+            .get(url)
+            .set('Authorization', `Bearer ${who.token}`)
+            .expect(403);
+        }
+        for (const who of [founder, member]) {
+          await request(server())
+            .get(url)
+            .set('Authorization', `Bearer ${who.token}`)
+            .expect(200);
+        }
+      }
     });
 
     it('Telegram bridge: unverified stub does not grant membership, even for invite-only', async () => {

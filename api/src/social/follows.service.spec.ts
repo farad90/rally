@@ -1,24 +1,69 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { FollowsService } from './follows.service';
 
-describe('FollowsService.listPendingRequests', () => {
-  it("returns only the caller's pending requests, with public requester fields", async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const prisma = { follow: { findMany } } as unknown as PrismaService;
+// Spelled out rather than imported, so widening the shared select fails here.
+const PUBLIC_FIELDS = {
+  id: true,
+  name: true,
+  username: true,
+  initials: true,
+  tone: true,
+  avatarUrl: true,
+};
 
-    await new FollowsService(prisma).listPendingRequests('user-1');
+function makeService() {
+  const findMany = jest.fn().mockResolvedValue([]);
+  const prisma = { follow: { findMany } } as unknown as PrismaService;
+  return { service: new FollowsService(prisma), findMany };
+}
 
-    const calls = findMany.mock.calls as Array<
-      [{ where: unknown; select: { follower: { select: object } } }]
-    >;
-    const [args] = calls[0];
-    expect(args.where).toEqual({
-      followeeType: 'user',
-      followeeUserId: 'user-1',
-      status: 'pending',
+describe('FollowsService list endpoints', () => {
+  it("listPendingRequests returns only the caller's pending requests, with public requester fields", async () => {
+    const { service, findMany } = makeService();
+
+    await service.listPendingRequests('user-1');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        followeeType: 'user',
+        followeeUserId: 'user-1',
+        status: 'pending',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        createdAt: true,
+        follower: { select: PUBLIC_FIELDS },
+      },
     });
-    expect(Object.keys(args.select.follower.select).sort()).toEqual(
-      ['avatarUrl', 'id', 'initials', 'name', 'tone', 'username'].sort(),
-    );
+  });
+
+  it.each(['user', 'community'] as const)(
+    'listFollowers (%s target) selects only public follower fields',
+    async (followeeType) => {
+      const { service, findMany } = makeService();
+
+      await service.listFollowers(followeeType, 'target-1');
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: { follower: { select: PUBLIC_FIELDS } },
+        }),
+      );
+    },
+  );
+
+  it('listFollowing selects only public fields of the followed user and community', async () => {
+    const { service, findMany } = makeService();
+
+    await service.listFollowing('user-1');
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { followerId: 'user-1', status: 'active' },
+      include: {
+        followeeUser: { select: PUBLIC_FIELDS },
+        followeeCommunity: { select: { id: true, name: true } },
+      },
+    });
   });
 });

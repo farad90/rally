@@ -2,7 +2,17 @@
 
 _A living snapshot, not a history. For the full chronological build log (every stage/phase/roadmap task with its own verification notes), see `CLAUDE.md`. For decision rationale, see `docs/adr/`. For product vision/systems detail, see `PRODUCT BIBLE.docx`._
 
-**Last updated:** 2026-08-04
+**Last updated:** 2026-11-30
+
+## Current direction (2026-11-30) — read this first
+
+The product is **web-only**: `web/` (Vite + React PWA) is the frontend; the Expo app (`app/`, `src/`) is being retired (ADR-0008). Sections below that describe Expo as the frontend are historical.
+
+- `web/` is multilingual (fa/en/ar/tr/de) and has: auth, feed, communities, ladders, challenges, chat, Friendly Match, Partner Finder, profiles, alerts, comments, settings and account deletion.
+- Remaining gaps and the Telegram card-render dependency: `WEB-PARITY-REPORT.md`.
+- Hosting moved off Liara to a self-hosted VPS runbook (`deploy/RUNBOOK-VPS.md`); the "Deployment" section below is outdated.
+- Local dev note: a bare `docker compose up -d` currently fails because the Caddy service requires `DOMAIN`/`API_DOMAIN`.
+- Follower, following and community-member responses return only public identity fields of other users (ADR-0009). A private community's member lists are readable by its active members only (ADR-0010). Open: a public community's pending, left and removed lists are readable by anyone.
 
 ---
 

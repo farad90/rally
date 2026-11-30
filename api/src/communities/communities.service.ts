@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { CommunityPermission, Membership, RoleType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PUBLIC_USER_SELECT } from '../common/public-user';
 import { TelegramVerifier } from './telegram-verifier';
 import { CreateCommunityDto } from './dto/create-community.dto';
 import { ActivityService } from '../activity/activity.service';
@@ -151,14 +152,18 @@ export class CommunitiesService {
     throw new ForbiddenException('This content belongs to a private community');
   }
 
+  /** A private community's member lists (every status, pending requests
+   *  included) are readable by its active members only. Public communities'
+   *  lists stay readable by anyone. */
   async listMembers(
     communityId: string,
+    viewerUserId: string | null,
     status: 'requested' | 'active' | 'left' | 'removed' = 'active',
   ) {
-    await this.getById(communityId);
+    await this.assertCommunityViewable(communityId, viewerUserId);
     return this.prisma.membership.findMany({
       where: { communityId, status },
-      include: { user: true },
+      include: { user: { select: PUBLIC_USER_SELECT } },
     });
   }
 

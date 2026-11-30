@@ -48,6 +48,16 @@ function makeService(prismaOverrides: Record<string, unknown> = {}) {
   };
 }
 
+// Spelled out rather than imported, so widening the shared select fails here.
+const PUBLIC_FIELDS = {
+  id: true,
+  name: true,
+  username: true,
+  initials: true,
+  tone: true,
+  avatarUrl: true,
+};
+
 const activeMembership = (
   role: 'member' | 'admin' | 'founder',
   adminPermissions: string[] = [],
@@ -58,6 +68,57 @@ const activeMembership = (
   status: 'active',
   role,
   adminPermissions,
+});
+
+describe('CommunitiesService.listMembers', () => {
+  function setup(visibility: 'public' | 'private') {
+    const made = makeService();
+    (made.prisma.community.findUnique as jest.Mock).mockResolvedValue({
+      visibility,
+    });
+    return made;
+  }
+
+  it("selects only members' public identity fields", async () => {
+    const { service, prisma } = setup('public');
+
+    await service.listMembers('community-1', null);
+
+    expect(prisma.membership.findMany as jest.Mock).toHaveBeenCalledWith({
+      where: { communityId: 'community-1', status: 'active' },
+      include: { user: { select: PUBLIC_FIELDS } },
+    });
+  });
+
+  it.each([null, 'outsider'])(
+    'rejects a private community for viewer %s',
+    async (viewer) => {
+      const { service, prisma } = setup('private');
+
+      await expect(
+        service.listMembers('community-1', viewer, 'requested'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.membership.findMany as jest.Mock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets an active member of a private community read it', async () => {
+    const { service, prisma } = setup('private');
+    (prisma.membership.findFirst as jest.Mock).mockResolvedValue(
+      activeMembership('member'),
+    );
+
+    await service.listMembers('community-1', 'user-1');
+
+    expect(prisma.membership.findFirst as jest.Mock).toHaveBeenCalledWith({
+      where: {
+        communityId: 'community-1',
+        userId: 'user-1',
+        status: 'active',
+      },
+    });
+    expect(prisma.membership.findMany as jest.Mock).toHaveBeenCalled();
+  });
 });
 
 describe('CommunitiesService.create', () => {
