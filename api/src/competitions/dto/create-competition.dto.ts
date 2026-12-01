@@ -1,14 +1,36 @@
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsIn,
+  IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { EntryType, FormatType, StageType } from '@prisma/client';
+
+/** A participant without an account: either one of the organizer's saved
+ *  guests (`guestPlayerId`) or a new one (`name`, optional `phone`). */
+class GuestRefDto {
+  @IsOptional()
+  @IsString()
+  guestPlayerId?: string;
+
+  @ValidateIf((o: GuestRefDto) => !o.guestPlayerId)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+}
 
 class EntryInputDto {
   @IsIn(['player', 'pair', 'team'])
@@ -17,6 +39,12 @@ class EntryInputDto {
   @IsArray()
   @IsString({ each: true })
   memberUserIds!: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GuestRefDto)
+  guests?: GuestRefDto[];
 
   @IsOptional()
   @IsString()
@@ -67,6 +95,12 @@ export class CreateCompetitionDto {
 
   @IsString()
   name!: string;
+
+  /** false = "link only", left out of discovery. Defaults to true inside a
+   *  community and false for a standalone competition. */
+  @IsOptional()
+  @IsBoolean()
+  listed?: boolean;
 
   @IsIn([
     'ladder',

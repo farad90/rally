@@ -30,6 +30,7 @@ import { AdminModule } from './admin/admin.module';
 import { PartnerRequestsModule } from './partner-requests/partner-requests.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { GuestPlayersModule } from './guest-players/guest-players.module';
 import { PlayerTraitsModule } from './player-traits/player-traits.module';
 
 @Module({
@@ -88,6 +89,7 @@ import { PlayerTraitsModule } from './player-traits/player-traits.module';
     PartnerRequestsModule,
     FeatureFlagsModule,
     ReviewsModule,
+    GuestPlayersModule,
     PlayerTraitsModule,
     HealthModule,
   ],

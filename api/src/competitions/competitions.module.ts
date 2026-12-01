@@ -15,6 +15,7 @@ import { RegistrationModule } from './registration/registration.module';
 import { SocialModule } from '../social/social.module';
 import { CommunitiesModule } from '../communities/communities.module';
 import { MatchesController } from './matches.controller';
+import { GuestPlayersModule } from '../guest-players/guest-players.module';
 
 @Module({
   imports: [
@@ -33,6 +34,8 @@ import { MatchesController } from './matches.controller';
     // entirely. No cycle: CommunitiesModule imports nothing from
     // competitions/, same shape as the SocialModule import above.
     CommunitiesModule,
+    // Competition entries may name participants who have no account.
+    GuestPlayersModule,
   ],
   controllers: [
     CompetitionsController,

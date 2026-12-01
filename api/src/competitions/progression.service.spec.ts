@@ -113,9 +113,13 @@ function makeService(
         return Promise.resolve(undefined);
       }),
     },
+    $transaction: jest.fn((run: (tx: unknown) => unknown) => run({})),
   } as unknown as PrismaService;
 
-  const seeding = {} as unknown as SeedingService;
+  const createShells = jest.fn().mockResolvedValue({});
+  const seeding = {
+    createSingleEliminationShells: createShells,
+  } as unknown as SeedingService;
   const standings = {} as unknown as StandingsService;
   const activity = {} as unknown as ActivityService;
   const notifications = {} as unknown as NotificationsService;
@@ -135,6 +139,7 @@ function makeService(
     ruleCreateCalls,
     ruleUpdateCalls,
     entryCreateCalls,
+    createShells,
   };
 }
 
@@ -225,7 +230,8 @@ describe('ProgressionService — Custom composition placeholder reuse (B5)', () 
     });
 
     it('standalone pool (no Custom placeholder): creates a brand-new bracket stage, unchanged regression behavior', async () => {
-      const { service, stageCreateCalls, ruleCreateCalls } = makeService();
+      const { service, stageCreateCalls, ruleCreateCalls, createShells } =
+        makeService();
 
       const bracketStageId = await service.advancePoolToKnockout(
         POOL_STAGE_ID,
@@ -236,6 +242,14 @@ describe('ProgressionService — Custom composition placeholder reuse (B5)', () 
       expect(stageCreateCalls).toHaveLength(1);
       expect(ruleCreateCalls).toHaveLength(1);
       expect(bracketStageId).toBe('stage-new-bracket');
+      // the shared builder (which resolves byes) draws the knockout
+      expect(createShells).toHaveBeenCalledWith(
+        expect.anything(),
+        'stage-new-bracket',
+        ['copy-1'],
+        1,
+        'topSeedsFirst',
+      );
     });
   });
 });

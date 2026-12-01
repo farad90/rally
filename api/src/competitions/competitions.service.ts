@@ -21,6 +21,7 @@ import { BoxRolloverService } from './box-rollover/box-rollover.service';
 import { BoxLeagueRules } from './format-rules/box-league-rules';
 import { ProfileVisibilityService } from '../social/profile-visibility.service';
 import { CommunitiesService } from '../communities/communities.service';
+import { GuestPlayersService } from '../guest-players/guest-players.service';
 import { ActivityCardData } from '../activity/activity.service';
 
 @Injectable()
@@ -33,6 +34,7 @@ export class CompetitionsService {
     private readonly boxRollover: BoxRolloverService,
     private readonly profileVisibility: ProfileVisibilityService,
     private readonly communities: CommunitiesService,
+    private readonly guestPlayers: GuestPlayersService,
   ) {}
 
   async create(userId: string, dto: CreateCompetitionDto) {
@@ -78,9 +80,15 @@ export class CompetitionsService {
       ...(dto.scoringFormatConfig as Partial<ScoringFormatConfig> | undefined),
     } as ScoringFormatConfig;
 
+    // A ladder is player-driven (each side sends/accepts its own
+    // challenge), which someone without an account cannot do.
+    if (dto.formatType === 'ladder') this.assertNoGuests(dto);
+    const entries = await this.guestPlayers.resolveEntries(userId, dto.entries);
+
     const competition = await this.prisma.competition.create({
       data: {
         communityId: dto.communityId,
+        listed: dto.listed ?? Boolean(dto.communityId),
         sportId: dto.sportId,
         name: dto.name,
         formatType: dto.formatType,
@@ -104,25 +112,25 @@ export class CompetitionsService {
     if (dto.formatType === 'ladder') {
       stageId = await this.seeding.seedLadder(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else if (dto.formatType === 'bracket') {
       stageId = await this.seeding.seedBracket(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else if (dto.formatType === 'league') {
       stageId = await this.seeding.seedLeague(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else if (dto.formatType === 'box') {
       const stageIds = await this.seeding.seedBoxLeague(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
       stageId = stageIds[0];
@@ -135,13 +143,13 @@ export class CompetitionsService {
     } else if (dto.formatType === 'team') {
       stageId = await this.seeding.seedTeam(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else {
       stageId = await this.seeding.seedPool(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     }
@@ -163,6 +171,14 @@ export class CompetitionsService {
     );
 
     return this.getById(competition.id, stageId);
+  }
+
+  private assertNoGuests(dto: CreateCompetitionDto) {
+    if (dto.entries.some((e) => e.guests?.length)) {
+      throw new BadRequestException(
+        'Ladder competitions need every player to have an account — players send and accept their own challenges',
+      );
+    }
   }
 
   /**
@@ -191,9 +207,13 @@ export class CompetitionsService {
       ...(dto.scoringFormatConfig as Partial<ScoringFormatConfig> | undefined),
     } as ScoringFormatConfig;
 
+    if (dto.stages.some((s) => s.type === 'ladder')) this.assertNoGuests(dto);
+    const entries = await this.guestPlayers.resolveEntries(userId, dto.entries);
+
     const competition = await this.prisma.competition.create({
       data: {
         communityId: dto.communityId,
+        listed: dto.listed ?? Boolean(dto.communityId),
         sportId: dto.sportId,
         name: dto.name,
         formatType: 'custom',
@@ -232,19 +252,19 @@ export class CompetitionsService {
     if (first.type === 'ladder') {
       firstStageId = await this.seeding.seedLadder(
         competition.id,
-        dto.entries,
+        entries,
         firstConfig as never,
       );
     } else if (first.type === 'bracket') {
       firstStageId = await this.seeding.seedBracket(
         competition.id,
-        dto.entries,
+        entries,
         firstConfig as never,
       );
     } else {
       firstStageId = await this.seeding.seedPool(
         competition.id,
-        dto.entries,
+        entries,
         firstConfig as never,
       );
     }
@@ -447,6 +467,15 @@ export class CompetitionsService {
           ...(myCommunityIds.length
             ? [{ communityId: { in: myCommunityIds } }]
             : []),
+        ],
+        // "Link only" competitions are discoverable by their organizer alone.
+        AND: [
+          {
+            OR: [
+              { listed: true },
+              ...(viewerUserId ? [{ createdByUserId: viewerUserId }] : []),
+            ],
+          },
         ],
       },
       select: {

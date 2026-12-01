@@ -181,3 +181,117 @@ describe('ResultsService.scheduleFixture (v2.4 §1 organizer-scheduled fixtures)
     );
   });
 });
+
+describe('ResultsService.organizerOverride — correcting a confirmed result', () => {
+  const sets = [
+    { a: 3, b: 6 },
+    { a: 4, b: 6 },
+  ]; // entry-b wins; the stored result says entry-a
+
+  function setup(
+    stage: { type?: string; config?: Record<string, unknown> } = {},
+    next: Record<string, unknown> = {},
+    downstreamFixtures = 0,
+  ) {
+    const base = makeFixture();
+    const ctx = makeService({
+      status: 'played',
+      round: 1,
+      stageId: 'stage-1',
+      result: { winnerEntryId: 'entry-a', confirmedByUserId: ORGANIZER_ID },
+      stage: {
+        ...base.stage,
+        type: stage.type ?? 'bracket',
+        config: stage.config ?? {},
+        competition: {
+          createdByUserId: ORGANIZER_ID,
+          scoringFormatConfig: {
+            sport: 'tennis',
+            preset: 'standardBestOf3',
+            noAd: false,
+          },
+        },
+      },
+    });
+    const prisma = ctx.prisma as unknown as Record<string, any>;
+    prisma.fixture.count = jest.fn().mockResolvedValue(downstreamFixtures);
+    prisma.fixture.findMany = jest.fn(
+      ({ where }: { where: { round: number } }) =>
+        Promise.resolve(
+          where.round === 1
+            ? [{ id: FIXTURE_ID }, { id: 'fixture-2' }]
+            : [{ id: 'final', result: null, childFixtures: [], ...next }],
+        ),
+    );
+    prisma.result = {
+      update: jest.fn(),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({}),
+    };
+    prisma.activity = {
+      findMany: jest.fn().mockResolvedValue([{ id: 'EVT-1' }]),
+      update: jest.fn(),
+    };
+    prisma.$transaction = jest.fn((run: (tx: unknown) => unknown) =>
+      run(prisma),
+    );
+    return { ...ctx, db: prisma };
+  }
+
+  const override = (service: ResultsService) =>
+    service.organizerOverride(FIXTURE_ID, ORGANIZER_ID, sets);
+
+  it('moves the new winner into the next, unplayed match and rewrites the card', async () => {
+    const { service, db, activity } = setup();
+
+    await override(service);
+
+    expect(db.fixture.update).toHaveBeenCalledWith({
+      where: { id: 'final' },
+      data: { entryAId: 'entry-b' },
+    });
+    expect(db.activity.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'EVT-1' } }),
+    );
+    expect(activity.create).not.toHaveBeenCalled(); // not a new match
+  });
+
+  it.each([
+    [
+      'the next match was played',
+      { type: 'bracket' },
+      { result: { id: 'r' } },
+      0,
+      /already been played/,
+    ],
+    [
+      'the next stage was drawn',
+      { type: 'pool' },
+      {},
+      3,
+      /next stage has already been drawn/,
+    ],
+    [
+      'the bracket also routes losers',
+      { type: 'bracket', config: { bracketSection: 'winners' } },
+      {},
+      0,
+      /only the score/,
+    ],
+    [
+      'ladder positions moved',
+      { type: 'ladder', config: { variant: 'standard' } },
+      {},
+      0,
+      /Ladder positions/,
+    ],
+  ])(
+    'refuses a winner change when %s, writing nothing',
+    async (_label, stage, next, downstream, message) => {
+      const { service, db } = setup(stage, next, downstream);
+
+      await expect(override(service)).rejects.toThrow(message);
+      expect(db.result.update).not.toHaveBeenCalled();
+      expect(db.fixture.update).not.toHaveBeenCalled();
+    },
+  );
+});

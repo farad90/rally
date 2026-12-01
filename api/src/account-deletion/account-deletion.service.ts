@@ -203,6 +203,12 @@ export class AccountDeletionService implements OnModuleInit {
   async anonymizeUser(userId: string): Promise<void> {
     await this.sessions.revokeAllForUser(userId);
     await this.prisma.authMethod.deleteMany({ where: { userId } });
+    // Other people's numbers this user had saved. Names stay, so past
+    // competition results remain readable.
+    await this.prisma.guestPlayer.updateMany({
+      where: { ownerUserId: userId },
+      data: { phone: null },
+    });
     await this.prisma.user.update({
       where: { id: userId },
       data: {

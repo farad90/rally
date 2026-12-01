@@ -5,12 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, StageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  buildFirstRoundPairings,
-  nextPowerOfTwo,
-  nextSlot,
-  totalRounds,
-} from './engine/bracket-seeding';
+import { nextPowerOfTwo, nextSlot } from './engine/bracket-seeding';
 import {
   backdrawEntryFor,
   backdrawNextSlot,
@@ -536,6 +531,7 @@ export class ProgressionService {
           stageId: bracketStageId,
           type: original.type,
           memberUserIds: original.memberUserIds as object,
+          guestPlayerIds: original.guestPlayerIds as object,
           seed: i + 1,
           name: original.name,
           rating: original.rating,
@@ -545,27 +541,17 @@ export class ProgressionService {
     }
 
     const drawSize = 2 ** Math.ceil(Math.log2(Math.max(entryIds.length, 1)));
-    const rounds = totalRounds(drawSize);
-    const round1 = buildFirstRoundPairings(entryIds, drawSize, 'topSeedsFirst');
-    for (const pairing of round1) {
-      await this.prisma.fixture.create({
-        data: {
-          stageId: bracketStageId,
-          round: 1,
-          entryAId: pairing.slotA.entryId,
-          entryBId: pairing.slotB.entryId,
-          status: 'pending',
-        },
-      });
-    }
-    for (let round = 2; round <= rounds; round++) {
-      const matches = drawSize / 2 ** round;
-      for (let i = 0; i < matches; i++) {
-        await this.prisma.fixture.create({
-          data: { stageId: bracketStageId, round, status: 'pending' },
-        });
-      }
-    }
+    // The shared builder also resolves round-1 byes; building the rounds
+    // by hand here left a non-power-of-two field stuck on its byes.
+    await this.prisma.$transaction((tx) =>
+      this.seeding.createSingleEliminationShells(
+        tx,
+        bracketStageId,
+        entryIds,
+        drawSize,
+        'topSeedsFirst',
+      ),
+    );
   }
 
   /**

@@ -21,6 +21,7 @@ import { assignGroups, buildRoundRobinPairings } from './engine/round-robin';
 export interface EntryInput {
   type: EntryType;
   memberUserIds: string[];
+  guestPlayerIds?: string[];
   name?: string;
   rating?: number;
   seed?: number;
@@ -72,6 +73,7 @@ export class SeedingService {
             stageId,
             type: e.type,
             memberUserIds: e.memberUserIds,
+            guestPlayerIds: e.guestPlayerIds ?? [],
             seed: i + 1,
             name: e.name,
             rating: e.rating,
@@ -722,6 +724,7 @@ export class SeedingService {
           stageId: stage.id,
           type: original.type,
           memberUserIds: original.memberUserIds as object,
+          guestPlayerIds: original.guestPlayerIds as object,
           seed: original.seed,
           name: original.name,
           rating: original.rating,
