@@ -6,5 +6,5 @@
     "paths": { "@/*": ["src/*"] }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "api/**", "bot/**", "admin/**", "dist/**"]
+  "exclude": ["node_modules", "api/**", "bot/**", "admin/**", "web/**", "dist/**"]
 }
