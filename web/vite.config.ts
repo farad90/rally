@@ -11,8 +11,8 @@ export default defineConfig({
       includeAssets: ['favicon.svg'],
       manifest: {
         id: '/',
-        name: 'Rally',
-        short_name: 'Rally',
+        name: 'My Court',
+        short_name: 'My Court',
         description: 'رقابت رده‌بندی‌شده در ورزش‌های راکتی',
         lang: 'fa',
         dir: 'rtl',

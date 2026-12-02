@@ -40,17 +40,15 @@ export function isLocaleId(v: unknown): v is LocaleId {
   return typeof v === 'string' && (LOCALE_IDS as string[]).includes(v);
 }
 
-/** Saved choice → browser language → Persian (primary market). */
+/** Saved choice → Persian (the primary market). The browser language is
+ *  deliberately NOT consulted: new visitors always start in Persian and can
+ *  switch from the language picker. */
 export function detectInitialLocale(): LocaleId {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (isLocaleId(saved)) return saved;
   } catch {
     /* storage blocked — fall through */
-  }
-  for (const l of navigator.languages ?? [navigator.language]) {
-    const short = l?.split('-')[0]?.toLowerCase();
-    if (isLocaleId(short)) return short;
   }
   return 'fa';
 }

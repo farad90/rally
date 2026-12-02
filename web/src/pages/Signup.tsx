@@ -4,8 +4,8 @@ import { useAuthStore } from '../store/auth';
 import { requestOtp, emailHasAccount, verifyOtp } from '../api/auth';
 import { ApiError } from '../api/client';
 import { t, useLocale } from '../i18n';
-import { LanguageSwitcher } from '../components/LanguageSwitcher';
-import { Button, Card, CardBody, ErrorBox, Field, Input } from '../components/ui';
+import { AuthLayout } from '../components/AuthLayout';
+import { Button, ErrorBox, Field, Input } from '../components/ui';
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 
@@ -97,14 +97,7 @@ export default function Signup() {
   }
 
   return (
-    <div className="center-page">
-      <div style={{ width: '100%', maxWidth: 380, padding: 16 }}>
-        <Card>
-          <CardBody>
-            <div className="row row--between">
-              <p className="title">{t('w_signup_title')}</p>
-              <LanguageSwitcher />
-            </div>
+    <AuthLayout title={t('w_signup_title')}>
             {error && <ErrorBox message={error} />}
 
             {step === 'email' && (
@@ -177,9 +170,6 @@ export default function Signup() {
             <p className="muted" style={{ textAlign: 'center' }}>
               {t('w_signup_have_account')} <Link href="/login">{t('w_signup_login_link')}</Link>
             </p>
-          </CardBody>
-        </Card>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }

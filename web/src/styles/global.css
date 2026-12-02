@@ -2183,3 +2183,15 @@ textarea.input {
   align-items: center;
   gap: 6px;
 }
+
+/* ---- Brand logo + login backdrop ------------------------------------
+   The logo mark is chartreuse, which disappears on the white app chrome,
+   so it always sits on a dark tile (same treatment as the app icon). */
+.brand-logo {
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #0f172a;
+  flex-shrink: 0;
+}

@@ -5,6 +5,7 @@ import { queryClient } from './lib/queryClient';
 import { useTranslation } from './i18n';
 import App from './App';
 import './styles/global.css';
+import './styles/landing.css';
 
 /** Remounts the tree when the language changes, so every plain
  *  fmtNum()/fmtDate() call (which isn't a hook) re-evaluates in the new

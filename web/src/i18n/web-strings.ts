@@ -6,10 +6,11 @@ import { profile } from './strings/profile';
 import { social } from './strings/social';
 import { cards } from './strings/cards';
 import { tournament } from './strings/tournament';
+import { landing } from './strings/landing';
 
 /** All web-only strings, one table per domain. Add a new table file and
  *  list it here; every key must carry all five locales (enforced by Tr). */
-const tables: StringTable[] = [core, community, play, profile, social, cards, tournament];
+const tables: StringTable[] = [core, community, play, profile, social, cards, tournament, landing];
 
 type LocaleKey = 'fa' | 'en' | 'ar' | 'tr' | 'de';
 

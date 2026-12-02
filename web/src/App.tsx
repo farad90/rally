@@ -8,6 +8,7 @@ import { BottomNav, MobileTopBar, Sidebar } from './components/Nav';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { loginPathFor } from './lib/loginNext';
 
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import Onboarding from './pages/Onboarding';
@@ -61,7 +62,7 @@ function PublicCompetition({ path }: { path: string }) {
     <div className="app-shell">
       <header className="public-topbar">
         <div className="row" style={{ gap: 8 }}>
-          <div className="topnav__ball" />
+          <img src="/logo.svg" alt="" className="brand-logo" />
           <strong>{t('w_brand')}</strong>
         </div>
         <div className="row" style={{ gap: 12 }}>
@@ -97,6 +98,14 @@ export default function App() {
 
   if (status === 'guest' && /^\/competitions\/(?!new$)[^/]+$/.test(location)) {
     return <PublicCompetition path={location} />;
+  }
+
+  if (status === 'guest' && location === '/') {
+    return (
+      <div className="app-shell">
+        <Landing />
+      </div>
+    );
   }
 
   return (

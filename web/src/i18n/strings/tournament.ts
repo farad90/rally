@@ -37,7 +37,7 @@ export const tournament: StringTable = {
   w_t_players_label: { fa: 'شرکت‌کنندگان', en: 'Participants', ar: 'المشاركون', tr: 'Katılımcılar', de: 'Teilnehmer' },
   w_t_players_count: { fa: '{n} بازیکن', en: '{n} players', ar: '{n} لاعبين', tr: '{n} oyuncu', de: '{n} Spieler' },
   w_t_teams_count: { fa: '{n} تیم', en: '{n} teams', ar: '{n} فرق', tr: '{n} takım', de: '{n} Teams' },
-  w_t_add_member: { fa: 'افزودن عضو رالی', en: 'Add a Rally member', ar: 'إضافة عضو في رالي', tr: 'Rally üyesi ekle', de: 'Rally-Mitglied hinzufügen' },
+  w_t_add_member: { fa: 'افزودن عضو مای کورت', en: 'Add a My Court member', ar: 'إضافة عضو في ماي كورت', tr: 'My Court üyesi ekle', de: 'My Court-Mitglied hinzufügen' },
   w_t_add_me: { fa: 'خودم هم بازی می‌کنم', en: 'Add me', ar: 'أضفني', tr: 'Beni ekle', de: 'Mich hinzufügen' },
   w_t_add_guest: { fa: 'افزودن بازیکن غیرعضو', en: 'Add someone without an account', ar: 'إضافة لاعب بلا حساب', tr: 'Hesabı olmayan oyuncu ekle', de: 'Spieler ohne Konto hinzufügen' },
   w_t_guest_name: { fa: 'نام بازیکن', en: 'Player name', ar: 'اسم اللاعب', tr: 'Oyuncu adı', de: 'Name des Spielers' },

@@ -3,7 +3,7 @@ import type { StringTable } from './types';
 /** Shell: brand, navigation, shared controls, auth, onboarding. */
 export const core: StringTable = {
   /* ---- common ---- */
-  w_brand: { fa: 'رالی', en: 'Rally', ar: 'رالي', tr: 'Rally', de: 'Rally' },
+  w_brand: { fa: 'مای کورت', en: 'My Court', ar: 'ماي كورت', tr: 'My Court', de: 'My Court' },
   w_not_found: { fa: 'صفحه پیدا نشد', en: 'Page not found', ar: 'الصفحة غير موجودة', tr: 'Sayfa bulunamadı', de: 'Seite nicht gefunden' },
   w_continue: { fa: 'ادامه', en: 'Continue', ar: 'متابعة', tr: 'Devam', de: 'Weiter' },
   w_back: { fa: 'بازگشت', en: 'Back', ar: 'رجوع', tr: 'Geri', de: 'Zurück' },
@@ -36,7 +36,7 @@ export const core: StringTable = {
   w_login_create_link: { fa: 'بساز', en: 'Create one', ar: 'أنشئ حسابًا', tr: 'Oluştur', de: 'Erstellen' },
 
   /* ---- signup ---- */
-  w_signup_title: { fa: 'ساخت حساب رالی', en: 'Create your Rally account', ar: 'أنشئ حسابك في رالي', tr: 'Rally hesabını oluştur', de: 'Rally-Konto erstellen' },
+  w_signup_title: { fa: 'ساخت حساب مای کورت', en: 'Create your My Court account', ar: 'أنشئ حسابك في ماي كورت', tr: 'My Court hesabını oluştur', de: 'My Court-Konto erstellen' },
   w_signup_send_failed: { fa: 'خطا در ارسال کد', en: 'Could not send the code', ar: 'تعذّر إرسال الرمز', tr: 'Kod gönderilemedi', de: 'Code konnte nicht gesendet werden' },
   w_signup_code_wrong: { fa: 'کد وارد شده نادرست است', en: 'That code is incorrect', ar: 'الرمز المُدخل غير صحيح', tr: 'Girilen kod yanlış', de: 'Der Code ist falsch' },
   w_signup_username_rule: {
@@ -63,7 +63,7 @@ export const core: StringTable = {
   w_signup_login_link: { fa: 'وارد شو', en: 'Log in', ar: 'سجّل الدخول', tr: 'Giriş yap', de: 'Anmelden' },
 
   /* ---- onboarding ---- */
-  w_onb_title: { fa: 'رالی را برای شما شخصی‌سازی کنیم', en: 'Let’s personalize Rally for you', ar: 'لنخصّص رالي لك', tr: 'Rally’yi senin için kişiselleştirelim', de: 'Rally für dich personalisieren' },
+  w_onb_title: { fa: 'مای کورت را برای شما شخصی‌سازی کنیم', en: 'Let’s personalize My Court for you', ar: 'لنخصّص ماي كورت لك', tr: 'My Court’u senin için kişiselleştirelim', de: 'My Court für dich personalisieren' },
   w_onb_sub: {
     fa: 'این اطلاعات برای پیدا کردن حریف و ساخت لیگ استفاده می‌شه — هر وقت خواستی می‌تونی این کار رو انجام بدی',
     en: 'This is used to find opponents and build leagues — you can do it any time later',

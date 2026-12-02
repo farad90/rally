@@ -65,7 +65,7 @@ export function MobileTopBar() {
   return (
     <header className="mobile-topbar">
       <div className="mobile-topbar__brand" onClick={() => navigate('/')}>
-        <span className="topnav__ball" />
+        <img src="/logo.svg" alt="" className="brand-logo" />
         {t('w_brand')}
       </div>
       <div style={{ marginInlineStart: "auto", marginInlineEnd: 8 }}>
@@ -183,7 +183,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar__brand" onClick={() => navigate('/')}>
-        <span className="topnav__ball" />
+        <img src="/logo.svg" alt="" className="brand-logo" />
         {t('w_brand')}
       </div>
 
