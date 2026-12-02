@@ -21,7 +21,9 @@ import { BoxRolloverService } from './box-rollover/box-rollover.service';
 import { BoxLeagueRules } from './format-rules/box-league-rules';
 import { ProfileVisibilityService } from '../social/profile-visibility.service';
 import { CommunitiesService } from '../communities/communities.service';
+import { GuestPlayersService } from '../guest-players/guest-players.service';
 import { ActivityCardData } from '../activity/activity.service';
+import { initialsFor } from '../common/user-derived';
 
 @Injectable()
 export class CompetitionsService {
@@ -33,6 +35,7 @@ export class CompetitionsService {
     private readonly boxRollover: BoxRolloverService,
     private readonly profileVisibility: ProfileVisibilityService,
     private readonly communities: CommunitiesService,
+    private readonly guestPlayers: GuestPlayersService,
   ) {}
 
   async create(userId: string, dto: CreateCompetitionDto) {
@@ -78,9 +81,15 @@ export class CompetitionsService {
       ...(dto.scoringFormatConfig as Partial<ScoringFormatConfig> | undefined),
     } as ScoringFormatConfig;
 
+    // A ladder is player-driven (each side sends/accepts its own
+    // challenge), which someone without an account cannot do.
+    if (dto.formatType === 'ladder') this.assertNoGuests(dto);
+    const entries = await this.guestPlayers.resolveEntries(userId, dto.entries);
+
     const competition = await this.prisma.competition.create({
       data: {
         communityId: dto.communityId,
+        listed: dto.listed ?? Boolean(dto.communityId),
         sportId: dto.sportId,
         name: dto.name,
         formatType: dto.formatType,
@@ -104,25 +113,25 @@ export class CompetitionsService {
     if (dto.formatType === 'ladder') {
       stageId = await this.seeding.seedLadder(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else if (dto.formatType === 'bracket') {
       stageId = await this.seeding.seedBracket(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else if (dto.formatType === 'league') {
       stageId = await this.seeding.seedLeague(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else if (dto.formatType === 'box') {
       const stageIds = await this.seeding.seedBoxLeague(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
       stageId = stageIds[0];
@@ -135,13 +144,13 @@ export class CompetitionsService {
     } else if (dto.formatType === 'team') {
       stageId = await this.seeding.seedTeam(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     } else {
       stageId = await this.seeding.seedPool(
         competition.id,
-        dto.entries,
+        entries,
         formatRulesConfig as never,
       );
     }
@@ -163,6 +172,14 @@ export class CompetitionsService {
     );
 
     return this.getById(competition.id, stageId);
+  }
+
+  private assertNoGuests(dto: CreateCompetitionDto) {
+    if (dto.entries.some((e) => e.guests?.length)) {
+      throw new BadRequestException(
+        'Ladder competitions need every player to have an account — players send and accept their own challenges',
+      );
+    }
   }
 
   /**
@@ -191,9 +208,13 @@ export class CompetitionsService {
       ...(dto.scoringFormatConfig as Partial<ScoringFormatConfig> | undefined),
     } as ScoringFormatConfig;
 
+    if (dto.stages.some((s) => s.type === 'ladder')) this.assertNoGuests(dto);
+    const entries = await this.guestPlayers.resolveEntries(userId, dto.entries);
+
     const competition = await this.prisma.competition.create({
       data: {
         communityId: dto.communityId,
+        listed: dto.listed ?? Boolean(dto.communityId),
         sportId: dto.sportId,
         name: dto.name,
         formatType: 'custom',
@@ -232,19 +253,19 @@ export class CompetitionsService {
     if (first.type === 'ladder') {
       firstStageId = await this.seeding.seedLadder(
         competition.id,
-        dto.entries,
+        entries,
         firstConfig as never,
       );
     } else if (first.type === 'bracket') {
       firstStageId = await this.seeding.seedBracket(
         competition.id,
-        dto.entries,
+        entries,
         firstConfig as never,
       );
     } else {
       firstStageId = await this.seeding.seedPool(
         competition.id,
-        dto.entries,
+        entries,
         firstConfig as never,
       );
     }
@@ -306,8 +327,13 @@ export class CompetitionsService {
       include: {
         stages: {
           include: {
-            entries: true,
-            fixtures: { include: { result: true } },
+            entries: { orderBy: [{ seed: 'asc' }, { createdAt: 'asc' }] },
+            // The same order the progression engine uses, so a client can
+            // draw a bracket from the array as it arrives.
+            fixtures: {
+              include: { result: true },
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            },
             standingEntries: { orderBy: { rank: 'asc' } },
           },
           orderBy: { order: 'asc' },
@@ -318,7 +344,92 @@ export class CompetitionsService {
     if (viewerUserId !== undefined) {
       await this.redactFixtureResultsForPrivacy(competition, viewerUserId);
     }
+    await this.attachPeople(competition);
     return { ...competition, initialStageId: highlightStageId };
+  }
+
+  /**
+   * `entry.people`: who is in each entry, in display order (members first,
+   * then guests), so a viewer who only has the entry — a share link, no
+   * account — can still show names and photos. Public basics only: a guest's
+   * phone number is never selected here.
+   */
+  private async attachPeople(competition: {
+    stages: Array<{ entries: Array<Record<string, unknown>> }>;
+  }) {
+    const ids = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value.filter((v): v is string => typeof v === 'string')
+        : [];
+    const entries = competition.stages.flatMap((s) => s.entries);
+    const userIds = [...new Set(entries.flatMap((e) => ids(e.memberUserIds)))];
+    const guestIds = [
+      ...new Set(entries.flatMap((e) => ids(e.guestPlayerIds))),
+    ];
+    const [users, guests] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: {
+          id: true,
+          name: true,
+          initials: true,
+          tone: true,
+          avatarUrl: true,
+        },
+      }),
+      this.prisma.guestPlayer.findMany({
+        where: { id: { in: guestIds } },
+        select: { id: true, name: true, avatarUrl: true },
+      }),
+    ]);
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const guestById = new Map(guests.map((g) => [g.id, g]));
+    for (const entry of entries) {
+      entry.people = [
+        ...ids(entry.memberUserIds).flatMap((id) => {
+          const u = userById.get(id);
+          return u
+            ? [
+                {
+                  name: u.name,
+                  initials: u.initials,
+                  tone: u.tone,
+                  avatarUrl: u.avatarUrl,
+                  guest: false,
+                },
+              ]
+            : [];
+        }),
+        ...ids(entry.guestPlayerIds).flatMap((id) => {
+          const g = guestById.get(id);
+          return g
+            ? [
+                {
+                  name: g.name,
+                  initials: initialsFor(g.name),
+                  tone: 'guest',
+                  avatarUrl: g.avatarUrl,
+                  guest: true,
+                  guestPlayerId: g.id,
+                },
+              ]
+            : [];
+        }),
+      ];
+    }
+  }
+
+  /** Whoever entered or confirmed a score already knows it. */
+  private wroteResult(result: unknown, viewerUserId: string | null) {
+    if (!viewerUserId) return false;
+    const r = result as {
+      reportedByUserId?: string | null;
+      confirmedByUserId?: string | null;
+    };
+    return (
+      r.reportedByUserId === viewerUserId ||
+      r.confirmedByUserId === viewerUserId
+    );
   }
 
   /**
@@ -401,6 +512,7 @@ export class CompetitionsService {
     for (const stage of competition.stages) {
       for (const fixture of stage.fixtures) {
         if (!fixture.result) continue;
+        if (this.wroteResult(fixture.result, viewerUserId)) continue;
         const memberIds = [fixture.entryAId, fixture.entryBId]
           .filter((v): v is string => Boolean(v))
           .flatMap((entryId) => entryMembers.get(entryId) ?? []);
@@ -447,6 +559,15 @@ export class CompetitionsService {
           ...(myCommunityIds.length
             ? [{ communityId: { in: myCommunityIds } }]
             : []),
+        ],
+        // "Link only" competitions are discoverable by their organizer alone.
+        AND: [
+          {
+            OR: [
+              { listed: true },
+              ...(viewerUserId ? [{ createdByUserId: viewerUserId }] : []),
+            ],
+          },
         ],
       },
       select: {

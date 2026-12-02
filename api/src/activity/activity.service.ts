@@ -273,19 +273,21 @@ export class ActivityService {
     // Singles player entries (the only kind matchResult/Challenge cards
     // exist for today) resolve name/initials/tone from the one real User —
     // Entry.name (UGC, set for pair/team entries — v2.4) wins if present.
-    const user =
-      memberUserIds.length === 1
-        ? await this.prisma.user.findUnique({
-            where: { id: memberUserIds[0] },
-            select: {
-              name: true,
-              username: true,
-              initials: true,
-              tone: true,
-              avatarUrl: true,
-            },
-          })
-        : null;
+    // An entry that also holds a guest is not one person: no profile link.
+    const guestIds = (entry.guestPlayerIds ?? []) as string[];
+    const isSoloUser = memberUserIds.length === 1 && guestIds.length === 0;
+    const user = isSoloUser
+      ? await this.prisma.user.findUnique({
+          where: { id: memberUserIds[0] },
+          select: {
+            name: true,
+            username: true,
+            initials: true,
+            tone: true,
+            avatarUrl: true,
+          },
+        })
+      : null;
     const name = entry.name ?? user?.name ?? 'Unknown';
     return {
       name,
@@ -294,7 +296,7 @@ export class ActivityService {
       tone: user?.tone ?? 'a1',
       avatarUrl: user?.avatarUrl ?? null,
       rank: entry.standingEntry?.rank,
-      userId: memberUserIds.length === 1 ? memberUserIds[0] : undefined,
+      userId: isSoloUser ? memberUserIds[0] : undefined,
     };
   }
 

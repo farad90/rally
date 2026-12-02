@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ProgressionService } from '../progression.service';
 import { validateScore, SetScore } from '../engine/score-validation';
+import { nextSlot } from '../engine/bracket-seeding';
 
 export interface ReporterSetScore {
   you: number;
@@ -238,8 +239,14 @@ export class ResultsService {
     const opponentEntry = await this.prisma.entry.findUnique({
       where: { id: opponentEntryId },
     });
-    for (const memberUserId of (opponentEntry?.memberUserIds as
-      string[] | undefined) ?? []) {
+    const opponentUserIds =
+      (opponentEntry?.memberUserIds as string[] | undefined) ?? [];
+    // An opponent made of guests has nobody to confirm — that falls to the
+    // organizer.
+    const confirmers = opponentUserIds.length
+      ? opponentUserIds
+      : [fixture.stage.competition.createdByUserId];
+    for (const memberUserId of confirmers) {
       await this.notifications.notify(
         memberUserId,
         'competitions',
@@ -299,13 +306,41 @@ export class ResultsService {
       loserEntryId,
     );
 
+    const loserEntry = await this.prisma.entry.findUniqueOrThrow({
+      where: { id: loserEntryId },
+    });
+    await this.publishConfirmedResult({
+      stage,
+      fixtureId,
+      winnerEntryId,
+      loserEntryId,
+      scoreJson: fixture.result.scoreJson,
+      actorUserId: userId,
+      notifyUserIds: loserEntry.memberUserIds as string[],
+    });
+
+    return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
+  }
+
+  /** Everything a newly confirmed result announces: the feed/match-history
+   *  activity, the ladder's rank narrative, and the players' notifications. */
+  private async publishConfirmedResult(input: {
+    stage: { type: string; competitionId: string };
+    fixtureId: string;
+    winnerEntryId: string;
+    loserEntryId: string;
+    scoreJson: unknown;
+    actorUserId: string;
+    notifyUserIds: string[];
+  }) {
+    const { stage, fixtureId, winnerEntryId, loserEntryId } = input;
     const matchResultActivity = await this.activity.create({
       type: 'matchResult',
       payload: {
         fixtureId,
         winnerEntryId,
         loserEntryId,
-        scoreJson: fixture.result.scoreJson,
+        scoreJson: input.scoreJson,
       },
       competitionId: stage.competitionId,
     });
@@ -321,11 +356,8 @@ export class ResultsService {
       });
     }
 
-    const loserEntry = await this.prisma.entry.findUniqueOrThrow({
-      where: { id: loserEntryId },
-    });
-    for (const memberUserId of loserEntry.memberUserIds as string[]) {
-      if (memberUserId === userId) continue; // the confirmer already knows
+    for (const memberUserId of input.notifyUserIds) {
+      if (memberUserId === input.actorUserId) continue; // already knows
       await this.notifications.notify(
         memberUserId,
         'competitions',
@@ -333,8 +365,6 @@ export class ResultsService {
         { fixtureId, winnerEntryId, competitionId: stage.competitionId },
       );
     }
-
-    return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
   }
 
   async disputeResult(fixtureId: string, userId: string) {
@@ -375,13 +405,11 @@ export class ResultsService {
   }
 
   /**
-   * Organizer-only result override — for walkovers, no-shows, and
-   * disputes, bypassing the two-sided confirm entirely. Scoped
-   * boundary: only while the fixture has no result yet, or an
-   * unconfirmed/disputed one — a genuinely confirmed result has already
-   * propagated forward (standings/bracket), and reversing that cascade
-   * is out of this stage's scope (disputeResult enforces the same
-   * boundary, above). Takes canonical entryA/entryB-relative sets, not
+   * Organizer-only result entry — walkovers, no-shows, disputes, and any
+   * match involving players without an account — bypassing the two-sided
+   * confirm. If the result already took effect this becomes a correction,
+   * allowed only while nothing built on it has been played (see
+   * `correctResult`). Takes canonical entryA/entryB-relative sets, not
    * reporter-relative `{you,opp}` — there's no "reporter" for an
    * organizer entering a result on someone else's behalf.
    */
@@ -399,9 +427,21 @@ export class ResultsService {
     if (!fixture.entryAId || !fixture.entryBId) {
       throw new BadRequestException('This fixture has no opponent yet');
     }
-    if (fixture.result?.confirmedByUserId) {
+    if (fixture.status === 'walkover' && fixture.result) {
       throw new BadRequestException(
-        'This result is already confirmed and has taken effect — overriding a fixture is only possible before that point',
+        'This fixture was already awarded as a walkover and has taken effect',
+      );
+    }
+
+    // A result nobody reported or confirmed was derived from a team tie's
+    // own matches, and has already taken effect.
+    if (
+      fixture.result &&
+      !fixture.result.reportedByUserId &&
+      !fixture.result.confirmedByUserId
+    ) {
+      throw new BadRequestException(
+        'This tie was decided by its individual matches — correct those instead',
       );
     }
 
@@ -413,17 +453,27 @@ export class ResultsService {
     const loserEntryId =
       winnerEntryId === fixture.entryAId ? fixture.entryBId : fixture.entryAId;
 
+    if (fixture.result?.confirmedByUserId) {
+      await this.correctResult(fixture, organizerUserId, {
+        sets,
+        winnerEntryId,
+        loserEntryId,
+      });
+      return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
+    }
+
+    const scoreJson = { sets } as unknown as Prisma.InputJsonValue;
     await this.prisma.result.upsert({
       where: { fixtureId },
       create: {
         fixtureId,
-        scoreJson: { sets } as unknown as Prisma.InputJsonValue,
+        scoreJson,
         winnerEntryId,
         reportedByUserId: organizerUserId,
         confirmedByUserId: organizerUserId,
       },
       update: {
-        scoreJson: { sets } as unknown as Prisma.InputJsonValue,
+        scoreJson,
         winnerEntryId,
         confirmedByUserId: organizerUserId,
         disputedAt: null,
@@ -434,17 +484,218 @@ export class ResultsService {
       data: { status: 'played' },
     });
 
+    // Same split as confirmResult: a Team rubber only feeds its tie.
     if (fixture.parentFixtureId) {
       await this.progression.maybeResolveTeamTie(fixture.parentFixtureId);
+      return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
+    }
+
+    await this.progression.applyStageProgression(
+      fixture.stage,
+      fixtureId,
+      winnerEntryId,
+      loserEntryId,
+    );
+    await this.publishConfirmedResult({
+      stage: fixture.stage,
+      fixtureId,
+      winnerEntryId,
+      loserEntryId,
+      scoreJson,
+      actorUserId: organizerUserId,
+      notifyUserIds: [
+        ...((fixture.entryA?.memberUserIds as string[] | undefined) ?? []),
+        ...((fixture.entryB?.memberUserIds as string[] | undefined) ?? []),
+      ],
+    });
+
+    return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
+  }
+
+  /**
+   * Replaces a result that already took effect. Anything that cannot be
+   * rewound safely is refused rather than half-applied.
+   */
+  private async correctResult(
+    fixture: Awaited<ReturnType<typeof this.loadFixtureContext>>,
+    organizerUserId: string,
+    next: { sets: SetScore[]; winnerEntryId: string; loserEntryId: string },
+  ) {
+    const stage = fixture.stage;
+    await this.assertNextStageNotStarted(stage);
+
+    const winnerChanged = fixture.result!.winnerEntryId !== next.winnerEntryId;
+    // The slot in the following round that has to receive the new winner.
+    let nextSlotUpdate: { id: string; data: object } | null = null;
+    let recompute = false;
+
+    if (fixture.parentFixtureId) {
+      if (winnerChanged) {
+        const tie = await this.prisma.result.findUnique({
+          where: { fixtureId: fixture.parentFixtureId },
+        });
+        if (tie) {
+          throw new BadRequestException(
+            'The team tie this match belongs to is already decided — its winner can no longer change',
+          );
+        }
+      }
+    } else if (stage.type === 'bracket') {
+      if (winnerChanged) {
+        nextSlotUpdate = await this.bracketSlotToRewrite(
+          fixture,
+          next.winnerEntryId,
+        );
+      }
+    } else if (stage.type === 'ladder') {
+      const rules = stage.config as unknown as { variant?: string };
+      if (rules.variant === 'challengeSeries') {
+        recompute = true;
+      } else if (winnerChanged) {
+        throw new BadRequestException(
+          'Ladder positions have already moved on this result — only the score can be corrected, not the winner',
+        );
+      }
     } else {
+      recompute = true; // pool/league/box standings are rebuilt from fixtures
+    }
+
+    const scoreJson = { sets: next.sets } as unknown as Prisma.InputJsonValue;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.result.update({
+        where: { fixtureId: fixture.id },
+        data: {
+          scoreJson,
+          winnerEntryId: next.winnerEntryId,
+          confirmedByUserId: organizerUserId,
+          disputedAt: null,
+        },
+      });
+      if (nextSlotUpdate) {
+        await tx.fixture.update({
+          where: { id: nextSlotUpdate.id },
+          data: nextSlotUpdate.data,
+        });
+      }
+    });
+
+    if (fixture.parentFixtureId) {
+      await this.progression.maybeResolveTeamTie(fixture.parentFixtureId);
+      return;
+    }
+    if (recompute) {
       await this.progression.applyStageProgression(
-        fixture.stage,
-        fixtureId,
-        winnerEntryId,
-        loserEntryId,
+        stage,
+        fixture.id,
+        next.winnerEntryId,
+        next.loserEntryId,
       );
     }
 
-    return this.prisma.result.findUniqueOrThrow({ where: { fixtureId } });
+    // Rewrite the published card in place — a correction is not a new match.
+    const published = await this.prisma.activity.findMany({
+      where: {
+        type: 'matchResult',
+        payload: { path: ['fixtureId'], equals: fixture.id },
+      },
+      select: { id: true },
+    });
+    for (const { id } of published) {
+      await this.prisma.activity.update({
+        where: { id },
+        data: {
+          payload: {
+            fixtureId: fixture.id,
+            winnerEntryId: next.winnerEntryId,
+            loserEntryId: next.loserEntryId,
+            scoreJson,
+          },
+        },
+      });
+    }
+  }
+
+  /** Standings that already fed a knockout, or a box cycle that already
+   *  rolled over, are history. */
+  private async assertNextStageNotStarted(stage: {
+    id: string;
+    competitionId: string;
+    config: unknown;
+  }) {
+    const downstream = await this.prisma.fixture.count({
+      where: {
+        stage: { progressionRulesTo: { some: { fromStageId: stage.id } } },
+      },
+    });
+    const cycle = (stage.config as { cycleNumber?: number } | null)
+      ?.cycleNumber;
+    let laterCycle = false;
+    if (cycle !== undefined) {
+      const stages = await this.prisma.stage.findMany({
+        where: { competitionId: stage.competitionId },
+        select: { config: true },
+      });
+      laterCycle = stages.some(
+        (s) =>
+          ((s.config as { cycleNumber?: number } | null)?.cycleNumber ?? 0) >
+          cycle,
+      );
+    }
+    if (downstream > 0 || laterCycle) {
+      throw new BadRequestException(
+        'The next stage has already been drawn from these results — they can no longer be corrected',
+      );
+    }
+  }
+
+  /**
+   * For a changed winner in a bracket: which next-round slot holds the old
+   * one. Only plain single elimination can be rewound; the other variants
+   * also route the loser into a second bracket.
+   */
+  private async bracketSlotToRewrite(
+    fixture: Awaited<ReturnType<typeof this.loadFixtureContext>>,
+    newWinnerEntryId: string,
+  ): Promise<{ id: string; data: object } | null> {
+    const section = (fixture.stage.config as { bracketSection?: string })
+      .bracketSection;
+    if (section && section !== 'qualifying') {
+      throw new BadRequestException(
+        'In this bracket format only the score can be corrected, not the winner',
+      );
+    }
+    if (fixture.round == null) return null;
+
+    // Same ordering the progression engine uses to place winners.
+    const inRound = (round: number) =>
+      this.prisma.fixture.findMany({
+        where: { stageId: fixture.stageId, round, parentFixtureId: null },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: {
+          result: true,
+          childFixtures: { include: { result: true } },
+        },
+      });
+    const matchIndex = (await inRound(fixture.round)).findIndex(
+      (f) => f.id === fixture.id,
+    );
+    const following = await inRound(fixture.round + 1);
+    if (matchIndex === -1 || following.length === 0) return null; // the final
+
+    const { nextMatchIndex, slot } = nextSlot(matchIndex);
+    const target = following[nextMatchIndex];
+    if (!target) return null;
+    if (target.result || target.childFixtures.some((c) => c.result)) {
+      throw new BadRequestException(
+        'The next match has already been played — this winner can no longer change',
+      );
+    }
+    return {
+      id: target.id,
+      data:
+        slot === 'A'
+          ? { entryAId: newWinnerEntryId }
+          : { entryBId: newWinnerEntryId },
+    };
   }
 }

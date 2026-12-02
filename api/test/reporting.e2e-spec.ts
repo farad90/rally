@@ -225,7 +225,7 @@ describe('Reporting (e2e)', () => {
       expect(winnerStanding.record.wins).toBe(1);
     });
 
-    it('refuses to override a result that has already confirmed', async () => {
+    it('lets the organizer — never a player — correct a confirmed result', async () => {
       const organizer = (await makePlayers(1, 'OvrOrg2'))[0];
       const players = await makePlayers(2, 'OvrPl2');
       const competition = await createCompetition(organizer.token, {
@@ -260,11 +260,29 @@ describe('Reporting (e2e)', () => {
         .set('Authorization', `Bearer ${players[1].token}`)
         .expect(400);
 
+      const straightSetsForB = {
+        sets: [
+          { a: 2, b: 6 },
+          { a: 3, b: 6 },
+        ],
+      };
+      await request(server())
+        .post(`/fixtures/${fixture.id}/result/override`)
+        .set('Authorization', `Bearer ${players[1].token}`)
+        .send(straightSetsForB)
+        .expect(403);
       await request(server())
         .post(`/fixtures/${fixture.id}/result/override`)
         .set('Authorization', `Bearer ${organizer.token}`)
-        .send({ sets: [{ a: 6, b: 2 }] })
-        .expect(400);
+        .send(straightSetsForB)
+        .expect(201);
+
+      // standings follow the corrected winner
+      const after = await getCompetition(competition.id);
+      const standing = after.stages[0].standingEntries.find(
+        (s: { entryId: string }) => s.entryId === fixture.entryBId,
+      );
+      expect(standing.record.wins).toBe(1);
     });
   });
 

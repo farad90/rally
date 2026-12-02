@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import type { IconType } from 'react-icons';
-import { FiBell, FiHome, FiLogOut, FiPlus, FiSearch, FiSettings, FiUsers, FiX, FiZap } from 'react-icons/fi';
+import { FiAward, FiBell, FiHome, FiLogOut, FiPlus, FiSearch, FiSettings, FiUsers, FiX, FiZap } from 'react-icons/fi';
 import { useAuthStore } from '../store/auth';
 import { getNotifications } from '../api/notifications';
 import { Avatar, fmtNum } from './ui';
@@ -27,6 +27,7 @@ const MAIN_ITEMS: NavItem[] = [
 // destination on both platforms, just a different point of entry per
 // platform's own interaction pattern, not a smaller feature set.
 const EXTRA_ITEMS: NavItem[] = [
+  { href: '/competitions', labelKey: 'w_nav_competitions', icon: FiAward },
   { href: '/challenges', labelKey: 'w_nav_challenges', icon: FiZap },
   { href: '/partner-finder', labelKey: 'w_nav_partner_finder', icon: FiSearch },
 ];

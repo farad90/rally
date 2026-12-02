@@ -391,6 +391,8 @@ model User {
   // Roadmap V2 A12/1.2
   pushTokens PushToken[]
 
+  guestPlayers GuestPlayer[] @relation("GuestPlayersOwned")
+
   @@map("users")
 }
 
@@ -713,6 +715,26 @@ model Membership {
  * ------------------------------------------------------------------
  */
 
+// A competition participant without an account, owned by the organizer who
+// added them. `phone` (E.164, see common/phone.ts) is private to that
+// organizer — it is never part of any competition response.
+model GuestPlayer {
+  id          String   @id @default(uuid())
+  ownerUserId String   @map("owner_user_id")
+  owner       User     @relation("GuestPlayersOwned", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  name        String // UGC
+  phone       String?
+  // A photo the organizer added; shown wherever the guest appears in a draw.
+  avatarUrl   String?  @map("avatar_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // NULL phones are distinct to Postgres, so phoneless guests never collide.
+  @@unique([ownerUserId, phone])
+  @@index([phone])
+  @@map("guest_players")
+}
+
 model Competition {
   id                          String      @id @default(uuid())
   communityId                 String?
@@ -731,6 +753,9 @@ model Competition {
   scoringFormatConfig         Json        @default("{}")
   formatRulesConfig           Json        @default("{}")
   telegramIntegrationOverride Json?
+  // false = "link only": left out of GET /competitions discovery (still
+  // readable by anyone who has the id, subject to community privacy).
+  listed                      Boolean     @default(true)
   createdByUserId             String
   createdBy                   User        @relation("CompetitionCreatedBy", fields: [createdByUserId], references: [id])
   createdAt                   DateTime    @default(now())
@@ -771,6 +796,10 @@ model Entry {
   stage         Stage       @relation(fields: [stageId], references: [id], onDelete: Cascade)
   type          EntryType
   memberUserIds Json // string[] — points at player User ids
+  // string[] — GuestPlayer ids: people in this entry who have no account.
+  // Kept apart from memberUserIds so every "is this user in the entry"
+  // check stays about real users only.
+  guestPlayerIds Json @default("[]")
   seed          Int?
   // Additive vs. the literal Stage 7 field list — mirrors
   // src/types/engine.ts's Entry.name/rating so API responses can satisfy
@@ -808,6 +837,11 @@ model Fixture {
   scheduledAt     DateTime?
   venueId         String?
   court           String?
+  // Organizer's order-of-play slot: { day: 'YYYY-MM-DD', court, seq, kind:
+  // 'at'|'notBefore'|'after', time?: 'HH:mm' }. Wall-clock at the venue, not a
+  // UTC instant: "16:00" must read 16:00 to every viewer. Planning only —
+  // no deadlines, notifications or Activity hang off it (unlike scheduledAt).
+  playSlot        Json?
   round           Int?
   status          FixtureStatus @default(pending)
   result          Result?

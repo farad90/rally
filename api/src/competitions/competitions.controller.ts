@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -16,6 +17,8 @@ import { CompetitionsService } from './competitions.service';
 import { CreateCompetitionDto } from './dto/create-competition.dto';
 import { ProgressionService } from './progression.service';
 import { CharterService } from './charter/charter.service';
+import { OrderOfPlayService } from './order-of-play/order-of-play.service';
+import { OrderOfPlayDto } from './order-of-play/order-of-play.dto';
 
 @Controller('competitions')
 export class CompetitionsController {
@@ -23,6 +26,7 @@ export class CompetitionsController {
     private readonly competitions: CompetitionsService,
     private readonly progression: ProgressionService,
     private readonly charter: CharterService,
+    private readonly orderOfPlay: OrderOfPlayService,
   ) {}
 
   @UseGuards(JwtAuthGuard)
@@ -72,6 +76,17 @@ export class CompetitionsController {
     return this.charter.getCharterData(id);
   }
 
+  // The whole plan is replaced in one call; see OrderOfPlayService.
+  @UseGuards(JwtAuthGuard)
+  @Put(':id/order-of-play')
+  setOrderOfPlay(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: OrderOfPlayDto,
+  ) {
+    return this.orderOfPlay.save(id, user.userId, dto);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('stages/:stageId/end-ladder-cycle')
   endLadderCycle(
@@ -98,6 +113,15 @@ export class CompetitionsController {
       advancingPerGroup,
       user.userId,
     );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('stages/:stageId/advance-qualifiers')
+  advanceQualifiers(
+    @Param('stageId') stageId: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.progression.advanceQualifiersToMain(stageId, user.userId);
   }
 
   @UseGuards(JwtAuthGuard)

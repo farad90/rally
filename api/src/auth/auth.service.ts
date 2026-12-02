@@ -10,6 +10,7 @@ import {
 import * as bcrypt from 'bcrypt';
 import { AuthMethod, AuthMethodType, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { canonicalIdentifier } from '../common/phone';
 import { OtpService } from './otp.service';
 import { SessionService, TokenPair } from './session.service';
 import { TelegramAuthService } from './telegram-auth.service';
@@ -134,10 +135,24 @@ export class AuthService {
     });
   }
 
-  private async assertIdentifierFree(type: AuthMethodType, identifier: string) {
-    const existing = await this.prisma.authMethod.findUnique({
+  /** Canonical form first, then the raw value — mobile rows written before
+   *  numbers were normalized must keep resolving. */
+  private async findAuthMethod(
+    type: AuthMethodType,
+    identifier: string,
+  ): Promise<AuthMethod | null> {
+    const canonical = canonicalIdentifier(type, identifier);
+    const found = await this.prisma.authMethod.findUnique({
+      where: { type_identifier: { type, identifier: canonical } },
+    });
+    if (found || canonical === identifier) return found;
+    return this.prisma.authMethod.findUnique({
       where: { type_identifier: { type, identifier } },
     });
+  }
+
+  private async assertIdentifierFree(type: AuthMethodType, identifier: string) {
+    const existing = await this.findAuthMethod(type, identifier);
     if (existing)
       throw new ConflictException(
         `${type} identifier already registered — log in instead`,
@@ -150,8 +165,7 @@ export class AuthService {
     const existing = await this.prisma.user.findUnique({
       where: { username },
     });
-    if (existing)
-      throw new ConflictException('username already taken');
+    if (existing) throw new ConflictException('username already taken');
     return username;
   }
 
@@ -176,9 +190,7 @@ export class AuthService {
         orderBy: { type: 'asc' },
       });
     }
-    return this.prisma.authMethod.findUnique({
-      where: { type_identifier: { type: method, identifier } },
-    });
+    return this.findAuthMethod(method, identifier);
   }
 
   async requestOtp(
@@ -187,15 +199,16 @@ export class AuthService {
     requireExistingAccount?: boolean,
   ): Promise<{ devCode?: string }> {
     if (requireExistingAccount) {
-      const authMethod = await this.prisma.authMethod.findUnique({
-        where: { type_identifier: { type: method, identifier } },
-      });
+      const authMethod = await this.findAuthMethod(method, identifier);
       if (!authMethod)
         throw new NotFoundException(
           'No account found for this identifier — sign up first',
         );
     }
-    const devCode = await this.otp.request(method, identifier);
+    const devCode = await this.otp.request(
+      method,
+      canonicalIdentifier(method, identifier),
+    );
     return { devCode };
   }
 
@@ -207,7 +220,11 @@ export class AuthService {
     identifier: string,
     code: string,
   ): Promise<void> {
-    await this.otp.verifyAndExtend(method, identifier, code);
+    await this.otp.verifyAndExtend(
+      method,
+      canonicalIdentifier(method, identifier),
+      code,
+    );
   }
 
   async signup(dto: SignupDto): Promise<AuthResult> {
@@ -288,7 +305,8 @@ export class AuthService {
     // mobile
     if (!dto.mobile || !dto.password)
       throw new BadRequestException('mobile and password are required');
-    await this.otp.verify('mobile', dto.mobile, dto.code);
+    const mobile = canonicalIdentifier('mobile', dto.mobile);
+    await this.otp.verify('mobile', mobile, dto.code);
     await this.assertIdentifierFree('mobile', dto.mobile);
 
     const mobilePasswordHash = await bcrypt.hash(dto.password, 10);
@@ -298,7 +316,7 @@ export class AuthService {
         name: dto.name,
         username: mobileUsername,
         initials: initialsFor(dto.name),
-        tone: toneFor(dto.mobile),
+        tone: toneFor(mobile),
         avatarSource: 'initials',
         locale,
         calendarSystem: getCalendarForLocale(locale),
@@ -306,7 +324,7 @@ export class AuthService {
         authMethods: {
           create: {
             type: 'mobile',
-            identifier: dto.mobile,
+            identifier: mobile,
             verifiedAt: new Date(),
             passwordHash: mobilePasswordHash,
           },
@@ -415,14 +433,15 @@ export class AuthService {
 
     if (!dto.identifier || !dto.code)
       throw new BadRequestException('identifier and code are required');
-    await this.otp.verify(dto.type, dto.identifier, dto.code);
+    const identifier = canonicalIdentifier(dto.type, dto.identifier);
+    await this.otp.verify(dto.type, identifier, dto.code);
     await this.assertIdentifierFree(dto.type, dto.identifier);
 
     await this.prisma.authMethod.create({
       data: {
         userId,
         type: dto.type,
-        identifier: dto.identifier,
+        identifier,
         verifiedAt: new Date(),
       },
     });
@@ -443,12 +462,20 @@ export class AuthService {
     // Password lives on the AuthMethod row itself (email or mobile, never
     // telegram) — reset it directly on whichever method the identifier
     // belongs to, rather than requiring a linked email method.
+    const asMobile = canonicalIdentifier('mobile', dto.identifier);
     const authMethod = await this.prisma.authMethod.findFirst({
-      where: { identifier: dto.identifier, type: { in: ['email', 'mobile'] } },
+      where: {
+        identifier: { in: [...new Set([dto.identifier, asMobile])] },
+        type: { in: ['email', 'mobile'] },
+      },
     });
     if (!authMethod)
       throw new NotFoundException('No account found for this identifier');
-    await this.otp.verify(authMethod.type, dto.identifier, dto.code);
+    await this.otp.verify(
+      authMethod.type,
+      canonicalIdentifier(authMethod.type, dto.identifier),
+      dto.code,
+    );
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.authMethod.update({

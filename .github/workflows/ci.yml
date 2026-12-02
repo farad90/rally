@@ -164,6 +164,23 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
 
+  web:
+    name: Web (Vite PWA) — typecheck, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
   # Roadmap V2 1.10 — deploy stage, gated on every quality gate above
   # passing first (this is what closes the "CI verifies, it doesn't ship"
   # gap the Launch Plan flagged). Only runs on a push to main/master, never
@@ -195,7 +212,7 @@ jobs:
   # --build` on the VPS) until then.
   deploy:
     name: 'Deploy (Liara) — api + bot [DECOMMISSIONED, see deploy/RUNBOOK-VPS.md]'
-    needs: [sport-config-guard, mobile, api, bot, admin]
+    needs: [sport-config-guard, mobile, api, bot, admin, web]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.LIARA_TOKEN_CONFIGURED == 'true' && false
     runs-on: ubuntu-latest
     environment: production

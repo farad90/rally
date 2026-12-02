@@ -177,12 +177,38 @@ export interface Entry {
   name: string | null;
   rating: number | null;
   status: 'active' | 'pending' | 'waitlisted' | 'withdrawn';
+  /** Who is in the entry, members first then guests. Resolved by the server so
+   *  a viewer without an account still gets names and photos; never a phone. */
+  people?: EntryPerson[];
+}
+
+export interface EntryPerson {
+  name: string;
+  initials: string;
+  tone: string;
+  avatarUrl: string | null;
+  guest: boolean;
+  /** Only for a guest: the organizer's record, to change the photo. */
+  guestPlayerId?: string;
+}
+
+export type PlaySlotKind = 'at' | 'notBefore' | 'after';
+
+/** The organizer's place for a match in the order of play. `time` is the
+ *  venue's wall-clock ("16:00"), never a UTC instant. */
+export interface PlaySlot {
+  day: string;
+  court: string;
+  seq: number;
+  kind: PlaySlotKind;
+  time?: string;
 }
 
 export interface FixtureResult {
   id: string;
   fixtureId: string;
-  scoreJson: { sets: Array<{ a: number; b: number }> };
+  /** `sets` is absent for walkovers and for a team tie's derived result. */
+  scoreJson: { sets?: Array<{ a: number; b: number }>; walkover?: boolean };
   winnerEntryId: string | null;
   reportedByUserId: string | null;
   confirmedByUserId: string | null;
@@ -198,6 +224,7 @@ export interface Fixture {
   status: 'pending' | 'scheduled' | 'played' | 'walkover' | 'voided';
   round: number | null;
   result: FixtureResult | null;
+  playSlot?: PlaySlot | null;
 }
 
 export interface StandingEntry {
@@ -206,6 +233,7 @@ export interface StandingEntry {
   entryId: string;
   rank: number;
   points: number;
+  record?: { wins?: number; losses?: number };
 }
 
 export interface Stage {
@@ -231,6 +259,8 @@ export interface Competition {
   formatType: FormatType;
   createdByUserId: string;
   createdAt: string;
+  /** false = "link only", left out of discovery. */
+  listed?: boolean;
   stages: Stage[];
   initialStageId?: string;
   /** api/src/competitions/format-rules/scoring-format.ts's ScoringFormatConfig
@@ -243,6 +273,8 @@ export interface Competition {
   // unchanged. `formatType: 'team'` never reads this (its own
   // stages[0].config.teamSize governs roster size instead).
   registrationConfig?: { mode?: string; entryFormat?: 'player' | 'pair' };
+  /** Order of play settings, set with the plan. */
+  schedulingConfig?: { courts?: string[]; matchMinutes?: number };
 }
 
 export interface CompetitionSummary {
@@ -253,6 +285,16 @@ export interface CompetitionSummary {
   communityId: string | null;
   community: { name: string } | null;
   createdAt: string;
+}
+
+/** GET /me/competitions */
+export interface MyCompetition {
+  id: string;
+  name: string;
+  sportId: string;
+  formatType: FormatType;
+  communityId: string | null;
+  role: 'organizer' | 'player' | 'both';
 }
 
 // ---- Challenges ----

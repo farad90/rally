@@ -85,9 +85,14 @@ export default function CommunityDetail() {
       <div className="row row--between">
         <p style={{ fontWeight: 700 }}>{t('w_leagues')}</p>
         {canCreateCompetition && (
-          <Button size="sm" kind="ghost" onClick={() => navigate(`/communities/${id}/new-ladder`)}>
-            {t('w_new_ladder_btn')}
-          </Button>
+          <div className="row row--wrap">
+            <Button size="sm" kind="ghost" onClick={() => navigate(`/communities/${id}/new-ladder`)}>
+              {t('w_new_ladder_btn')}
+            </Button>
+            <Button size="sm" kind="ghost" onClick={() => navigate(`/competitions/new?communityId=${id}`)}>
+              {t('w_comps_new')}
+            </Button>
+          </div>
         )}
       </div>
 

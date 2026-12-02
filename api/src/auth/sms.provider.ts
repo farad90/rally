@@ -66,7 +66,8 @@ export class KavenegarSmsProvider extends SmsProvider {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
-          receptor: toPhoneNumber,
+          // Identifiers are stored as +98...; Kavenegar's documented form is 09...
+          receptor: toPhoneNumber.replace(/^\+98/, '0'),
           token: code,
           template,
         }),
