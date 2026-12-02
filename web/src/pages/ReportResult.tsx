@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, useRoute } from 'wouter';
+import { Redirect, useLocation, useRoute } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { getCompetition } from '../api/competitions';
 import { confirmResult, disputeResult, reportResult } from '../api/results';
@@ -40,7 +40,8 @@ export default function ReportResult() {
     queryFn: () => getCompetition(competitionId),
   });
 
-  const stage = competition.data?.stages[0];
+  // A competition can have several stages (groups, then a knockout).
+  const stage = competition.data?.stages.find((s) => s.fixtures.some((f) => f.id === fixtureId));
   const fixture = stage?.fixtures.find((f) => f.id === fixtureId);
   const myEntry = stage?.entries.find((e) => user && e.memberUserIds.includes(user.id));
 
@@ -132,7 +133,18 @@ export default function ReportResult() {
     );
   }
 
+  // An organizer who isn't playing has nothing to press here (alerts link to
+  // this page); the competition view has their confirm and score entry.
+  const organizerOnly =
+    !myEntry || (fixture.entryAId !== myEntry.id && fixture.entryBId !== myEntry.id);
+  if (organizerOnly && stage?.type !== 'ladder' && user?.id === competition.data.createdByUserId) {
+    return <Redirect to={`/competitions/${competitionId}`} replace />;
+  }
+
   const result = fixture.result;
+  // A guest cannot confirm anything — then it is the organizer's turn.
+  const opponentId = fixture.entryAId === myEntry?.id ? fixture.entryBId : fixture.entryAId;
+  const opponentHasAccount = !!stage?.entries.find((e) => e.id === opponentId)?.memberUserIds.length;
   const mySide: 'A' | 'B' | null = myEntry
     ? fixture.entryAId === myEntry.id
       ? 'A'
@@ -202,7 +214,7 @@ export default function ReportResult() {
         <div className="stack">
           <p className="subtitle">
             {t('w_reported_score')}{' '}
-            {result.scoreJson.sets.map((s, i) => (
+            {(result.scoreJson.sets ?? []).map((s, i) => (
               <span className="numeral" key={i}>
                 {i > 0 && t('w_list_sep')}
                 {formatSet(s)}
@@ -210,7 +222,9 @@ export default function ReportResult() {
             ))}
           </p>
           {result.reportedByUserId === user?.id ? (
-            <p className="muted">{t('w_waiting_opponent_confirm')}</p>
+            <p className="muted">
+              {t(opponentHasAccount ? 'w_waiting_opponent_confirm' : 'w_t_waiting_organizer')}
+            </p>
           ) : mySide ? (
             <div className="row">
               <Button kind="accent" disabled={busy} onClick={doConfirm}>
@@ -228,7 +242,7 @@ export default function ReportResult() {
         <div className="stack">
           <p className="subtitle">
             {t('w_final_score')}{' '}
-            {result.scoreJson.sets.map((s, i) => (
+            {(result.scoreJson.sets ?? []).map((s, i) => (
               <span className="numeral" key={i}>
                 {i > 0 && t('w_list_sep')}
                 {formatSet(s)}

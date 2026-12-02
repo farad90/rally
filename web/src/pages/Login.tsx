@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { ApiError } from '../api/client';
+import { nextPathFromQuery } from '../lib/loginNext';
 import { t } from '../i18n';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { Button, Card, CardBody, ErrorBox, Field, Input } from '../components/ui';
@@ -22,9 +23,11 @@ export default function Login() {
   async function submit() {
     setError(null);
     setBusy(true);
+    // Read before signing in: signing in can remount this screen.
+    const next = nextPathFromQuery();
     try {
       await login(identifier, password);
-      navigate('/');
+      navigate(next ?? '/');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('w_login_failed'));
     } finally {

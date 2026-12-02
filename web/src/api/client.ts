@@ -151,7 +151,11 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Pro
   if (response.status === 204) {
     return undefined as T;
   }
-  return (await response.json()) as T;
+  const text = await response.text();
+  if (!text) return undefined as T;
+  // A bare-string response is sent as text, not JSON.
+  if (!response.headers.get('content-type')?.includes('json')) return text as T;
+  return JSON.parse(text) as T;
 }
 
 /** Called once at app boot to restore a session from the stored refresh token. */

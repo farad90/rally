@@ -96,6 +96,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (identifier, password) => {
     const result = await authApi.login(identifier, password);
     setTokens(result.tokens);
+    // Anything cached while signed out is the anonymous, redacted view.
+    queryClient.clear();
     set({ status: 'authed', user: result.user });
     adoptAccountLocale(result.user);
   },
@@ -103,6 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signup: async (input) => {
     const result = await authApi.signup(input);
     setTokens(result.tokens);
+    queryClient.clear();
     set({ status: 'authed', user: result.user });
   },
 

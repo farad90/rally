@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
-import { Route, Switch, useLocation } from 'wouter';
+import { Link, Route, Switch, useLocation } from 'wouter';
 import { useAuthStore } from './store/auth';
 import { connectRealtime, disconnectRealtime } from './lib/realtime';
 import { CenterSpinner } from './components/ui';
 import { t } from './i18n';
 import { BottomNav, MobileTopBar, Sidebar } from './components/Nav';
+import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { loginPathFor } from './lib/loginNext';
 
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -13,7 +15,9 @@ import Feed from './pages/Feed';
 import Communities from './pages/Communities';
 import CommunityDetail from './pages/CommunityDetail';
 import NewLadder from './pages/NewLadder';
-import CompetitionDetail from './pages/CompetitionDetail';
+import Competition from './pages/Competition';
+import Competitions from './pages/Competitions';
+import NewTournament from './pages/NewTournament';
 import Challenges from './pages/Challenges';
 import ReportResult from './pages/ReportResult';
 import PlayerProfile from './pages/PlayerProfile';
@@ -51,9 +55,31 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** A shared competition link opens without an account, read-only. */
+function PublicCompetition({ path }: { path: string }) {
+  return (
+    <div className="app-shell">
+      <header className="public-topbar">
+        <div className="row" style={{ gap: 8 }}>
+          <div className="topnav__ball" />
+          <strong>{t('w_brand')}</strong>
+        </div>
+        <div className="row" style={{ gap: 12 }}>
+          <LanguageSwitcher compact />
+          <Link href={loginPathFor(path)}>{t('w_login_submit')}</Link>
+        </div>
+      </header>
+      <main className="page">
+        <Competition />
+      </main>
+    </div>
+  );
+}
+
 export default function App() {
   const init = useAuthStore((s) => s.init);
   const status = useAuthStore((s) => s.status);
+  const [location] = useLocation();
 
   useEffect(() => {
     init();
@@ -68,6 +94,10 @@ export default function App() {
   }, [status]);
 
   if (status === 'loading') return <CenterSpinner />;
+
+  if (status === 'guest' && /^\/competitions\/(?!new$)[^/]+$/.test(location)) {
+    return <PublicCompetition path={location} />;
+  }
 
   return (
     <div className="app-shell">
@@ -90,7 +120,9 @@ export default function App() {
                   <Route path="/communities" component={Communities} />
                   <Route path="/communities/:id/new-ladder" component={NewLadder} />
                   <Route path="/communities/:id" component={CommunityDetail} />
-                  <Route path="/competitions/:id" component={CompetitionDetail} />
+                  <Route path="/competitions" component={Competitions} />
+                  <Route path="/competitions/new" component={NewTournament} />
+                  <Route path="/competitions/:id" component={Competition} />
                   <Route path="/challenges" component={Challenges} />
                   <Route path="/partner-finder" component={PartnerFinder} />
                   <Route path="/alerts" component={Alerts} />
