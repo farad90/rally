@@ -184,6 +184,8 @@ export interface Entry {
 
 export interface EntryPerson {
   name: string;
+  /** Only for a guest: the same name in Latin letters, for other languages. */
+  nameEn?: string | null;
   initials: string;
   tone: string;
   avatarUrl: string | null;

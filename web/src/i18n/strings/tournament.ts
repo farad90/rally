@@ -60,6 +60,7 @@ export const tournament: StringTable = {
   w_t_add_me: { fa: 'خودم هم بازی می‌کنم', en: 'Add me', ar: 'أضفني', tr: 'Beni ekle', de: 'Mich hinzufügen' },
   w_t_add_guest: { fa: 'افزودن بازیکن غیرعضو', en: 'Add someone without an account', ar: 'إضافة لاعب بلا حساب', tr: 'Hesabı olmayan oyuncu ekle', de: 'Spieler ohne Konto hinzufügen' },
   w_t_guest_name: { fa: 'نام بازیکن', en: 'Player name', ar: 'اسم اللاعب', tr: 'Oyuncu adı', de: 'Name des Spielers' },
+  w_t_guest_name_en: { fa: 'نام انگلیسی (اختیاری)', en: 'English name (optional)', ar: 'الاسم بالإنجليزية (اختياري)', tr: 'İngilizce ad (isteğe bağlı)', de: 'Englischer Name (optional)' },
   w_t_guest_phone: { fa: 'شمارهٔ موبایل (اختیاری)', en: 'Mobile number (optional)', ar: 'رقم الجوال (اختياري)', tr: 'Cep telefonu (isteğe bağlı)', de: 'Handynummer (optional)' },
   w_t_guest_phone_hint: { fa: 'شماره فقط برای خودت دیده می‌شود', en: 'Only you can see the number', ar: 'أنت وحدك ترى الرقم', tr: 'Numarayı yalnızca sen görürsün', de: 'Die Nummer siehst nur du' },
   w_t_add: { fa: 'افزودن', en: 'Add', ar: 'إضافة', tr: 'Ekle', de: 'Hinzufügen' },
@@ -108,6 +109,8 @@ export const tournament: StringTable = {
   w_t_draw_knockout: { fa: 'قرعه‌کشی مرحلهٔ حذفی', en: 'Draw the knockout stage', ar: 'إجراء قرعة الإقصاء', tr: 'Eleme kurasını çek', de: 'K.-o.-Runde auslosen' },
   w_t_draw_knockout_wait: { fa: 'بعد از ثبت همهٔ بازی‌های گروهی فعال می‌شود', en: 'Available once every group match is recorded', ar: 'يتاح بعد تسجيل جميع مباريات المجموعات', tr: 'Tüm grup maçları girilince açılır', de: 'Verfügbar, sobald alle Gruppenspiele erfasst sind' },
   w_t_draw_confirm: { fa: 'بعد از قرعه‌کشی نتایج گروه‌ها دیگر قابل اصلاح نیست. ادامه می‌دهی؟', en: 'After the draw, group results can no longer be corrected. Continue?', ar: 'بعد القرعة لا يمكن تعديل نتائج المجموعات. متابعة؟', tr: 'Kuradan sonra grup sonuçları düzeltilemez. Devam edilsin mi?', de: 'Nach der Auslosung sind Gruppenergebnisse nicht mehr korrigierbar. Fortfahren?' },
+  w_t_make_knockout: { fa: 'ساخت مرحلهٔ حذفی', en: 'Create the knockout stage', ar: 'إنشاء مرحلة الإقصاء', tr: 'Eleme aşamasını oluştur', de: 'K.-o.-Runde erstellen' },
+  w_t_make_knockout_confirm: { fa: 'حریف‌ها از قبل مشخص‌اند (برندهٔ هر گروه با برندهٔ گروه کناری). بعد از ساخت، نتایج گروه‌ها دیگر قابل اصلاح نیست. ادامه می‌دهی؟', en: 'Opponents are already set (each group winner meets the neighbouring group’s winner). After this, group results can no longer be corrected. Continue?', ar: 'الخصوم محددون مسبقًا (فائز كل مجموعة يلاقي فائز المجموعة المجاورة). بعد الإنشاء لا يمكن تعديل نتائج المجموعات. متابعة؟', tr: 'Rakipler belli (her grup birincisi yanındaki grubun birincisiyle oynar). Bundan sonra grup sonuçları düzeltilemez. Devam edilsin mi?', de: 'Die Gegner stehen fest (jeder Gruppensieger trifft auf den der Nachbargruppe). Danach sind Gruppenergebnisse nicht mehr korrigierbar. Fortfahren?' },
 
   /* ---- score entry ---- */
   w_t_enter_score: { fa: 'ثبت نتیجه', en: 'Enter the score', ar: 'تسجيل النتيجة', tr: 'Skoru gir', de: 'Ergebnis eintragen' },
@@ -186,6 +189,8 @@ export const tournament: StringTable = {
   w_gp_hint: { fa: 'عکس برای هر کسی که لینک مسابقه را ببیند نمایش داده می‌شود؛ فقط با رضایت بازیکن اضافه کن', en: 'The photo is shown to anyone with the competition link — add it only with the player’s consent', ar: 'تظهر الصورة لكل من لديه رابط المسابقة — أضفها بموافقة اللاعب فقط', tr: 'Fotoğraf, turnuva bağlantısı olan herkese görünür — yalnızca oyuncunun izniyle ekle', de: 'Das Foto sehen alle mit dem Wettbewerbslink — nur mit Zustimmung des Spielers hinzufügen' },
   w_gp_add: { fa: 'افزودن عکس', en: 'Add photo', ar: 'إضافة صورة', tr: 'Fotoğraf ekle', de: 'Foto hinzufügen' },
   w_gp_change: { fa: 'تغییر عکس', en: 'Change photo', ar: 'تغيير الصورة', tr: 'Fotoğrafı değiştir', de: 'Foto ändern' },
+  w_gp_name_en: { fa: 'نام انگلیسی (برای زبان‌های دیگر)', en: 'English name (shown in other languages)', ar: 'الاسم بالإنجليزية (يظهر بلغات أخرى)', tr: 'İngilizce ad (diğer dillerde gösterilir)', de: 'Englischer Name (in anderen Sprachen sichtbar)' },
+  w_gp_save: { fa: 'ذخیره', en: 'Save', ar: 'حفظ', tr: 'Kaydet', de: 'Speichern' },
   w_gp_remove: { fa: 'حذف عکس', en: 'Remove photo', ar: 'إزالة الصورة', tr: 'Fotoğrafı kaldır', de: 'Foto entfernen' },
   w_gp_err_type: { fa: 'فقط عکس JPG، PNG یا WEBP', en: 'Only JPG, PNG or WEBP photos', ar: 'صور JPG أو PNG أو WEBP فقط', tr: 'Yalnızca JPG, PNG veya WEBP', de: 'Nur JPG, PNG oder WEBP' },
   w_gp_err_size: { fa: 'حجم عکس بیشتر از ۵ مگابایت است', en: 'The photo is larger than 5 MB', ar: 'حجم الصورة أكبر من 5 ميغابايت', tr: 'Fotoğraf 5 MB’tan büyük', de: 'Das Foto ist größer als 5 MB' },

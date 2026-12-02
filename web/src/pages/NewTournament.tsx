@@ -28,7 +28,7 @@ type Format = 'knockout' | 'league' | 'groups';
 
 type Person =
   | { key: string; kind: 'member'; id: string; name: string; initials: string; tone: string; avatarUrl: string | null }
-  | { key: string; kind: 'guest'; name: string; phone: string | null; guestPlayerId?: string };
+  | { key: string; kind: 'guest'; name: string; nameEn?: string; phone: string | null; guestPlayerId?: string };
 
 const SPORTS: Sport[] = ['tennis', 'padel', 'pickleball'];
 
@@ -99,6 +99,7 @@ export default function NewTournament() {
   const [pairing, setPairing_] = useState<'bySeed' | 'adjacentGroups'>('bySeed');
   const [listed, setListed] = useState(!!communityId);
   const [guestName, setGuestName] = useState('');
+  const [guestNameEn, setGuestNameEn] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
@@ -150,7 +151,7 @@ export default function NewTournament() {
       setAddError(t('w_t_err_duplicate'));
       return;
     }
-    add({ key: `s:${g.id}`, kind: 'guest', name: g.name, phone: g.phone, guestPlayerId: g.id });
+    add({ key: `s:${g.id}`, kind: 'guest', name: g.name, nameEn: g.nameEn ?? undefined, phone: g.phone, guestPlayerId: g.id });
   }
 
   function addGuest() {
@@ -179,9 +180,10 @@ export default function NewTournament() {
         setAddError(t('w_t_err_duplicate'));
         return;
       }
-      add({ key: `g:${Date.now()}:${Math.random()}`, kind: 'guest', name: trimmed, phone });
+      add({ key: `g:${Date.now()}:${Math.random()}`, kind: 'guest', name: trimmed, nameEn: guestNameEn.trim() || undefined, phone });
     }
     setGuestName('');
+    setGuestNameEn('');
     setGuestPhone('');
   }
 
@@ -286,7 +288,7 @@ export default function NewTournament() {
     const members = team.flatMap((p) => (p.kind === 'member' ? [p.id] : []));
     const guests = team.flatMap((p) =>
       p.kind === 'guest'
-        ? [p.guestPlayerId ? { guestPlayerId: p.guestPlayerId } : { name: p.name, phone: p.phone ?? undefined }]
+        ? [p.guestPlayerId ? { guestPlayerId: p.guestPlayerId } : { name: p.name, nameEn: p.nameEn, phone: p.phone ?? undefined }]
         : [],
     );
     return {
@@ -612,6 +614,12 @@ export default function NewTournament() {
           <Field label={t('w_t_add_guest')} hint={t('w_t_guest_phone_hint')}>
             <div className="stack">
               <Input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder={t('w_t_guest_name')} />
+              <Input
+                dir="ltr"
+                value={guestNameEn}
+                onChange={(e) => setGuestNameEn(e.target.value)}
+                placeholder={t('w_t_guest_name_en')}
+              />
               <Input
                 type="tel"
                 inputMode="tel"

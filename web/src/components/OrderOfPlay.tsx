@@ -58,7 +58,7 @@ function Cell({ item, title, clash, names }: { item: PlacedFixture; title: strin
         <span className="numeral">{kindLabel(slot.kind, slot.time)}</span>
         {estimated && <span className="numeral">{t('w_op_est', { time: fmtClock(fromMinutes(item.start)) })}</span>}
       </div>
-      <div className="op-cell__title">{title}</div>
+      {title && <div className="op-cell__title">{title}</div>}
       <Line f={fixture} side="a" names={names} />
       <Line f={fixture} side="b" names={names} />
     </div>
@@ -342,7 +342,10 @@ export function OrderOfPlayEditor({
     }
   }
 
-  const label = (f: Fixture) => `${titles.get(f.id) ?? ''} · ${names.name(f.entryAId)} – ${names.name(f.entryBId)}`;
+  const label = (f: Fixture) => {
+    const title = titles.get(f.id);
+    return `${title ? `${title} · ` : ''}${names.name(f.entryAId)} – ${names.name(f.entryBId)}`;
+  };
 
   return (
     <div className="stack">

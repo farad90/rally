@@ -142,10 +142,8 @@ function poolBlocks(stage: Stage, name: NameOf, people: PeopleOf): ExportBlock[]
       }),
     });
     const members = new Set(ids);
-    for (const [round, fixtures] of byRound(stage.fixtures.filter((f) => f.entryAId && members.has(f.entryAId)))) {
-      blocks.push({ kind: 'subheading', text: t('w_t_round', { n: fmtNum(round) }) });
-      blocks.push({ kind: 'matches', matches: fixtures.map((f) => match(f, name, people)) });
-    }
+    const fixtures = byRound(stage.fixtures.filter((f) => f.entryAId && members.has(f.entryAId))).flatMap(([, list]) => list);
+    if (fixtures.length) blocks.push({ kind: 'matches', matches: fixtures.map((f) => match(f, name, people)) });
   });
   return blocks;
 }

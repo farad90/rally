@@ -723,6 +723,9 @@ model GuestPlayer {
   ownerUserId String   @map("owner_user_id")
   owner       User     @relation("GuestPlayersOwned", fields: [ownerUserId], references: [id], onDelete: Cascade)
   name        String // UGC
+  // The same name in Latin letters, shown instead of `name` when the viewer's
+  // language is not Persian. Optional: without it `name` is shown everywhere.
+  nameEn      String?  @map("name_en")
   phone       String?
   // A photo the organizer added; shown wherever the guest appears in a draw.
   avatarUrl   String?  @map("avatar_url")

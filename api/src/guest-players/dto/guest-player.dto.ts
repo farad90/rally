@@ -8,6 +8,11 @@ export class CreateGuestPlayerDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(80)
+  nameEn?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(30)
   phone?: string;
 }
@@ -18,6 +23,12 @@ export class UpdateGuestPlayerDto {
   @IsNotEmpty()
   @MaxLength(80)
   name?: string;
+
+  // null or '' removes the English name.
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  nameEn?: string | null;
 
   // null or '' removes the number (@IsOptional skips both null and undefined).
   @IsOptional()

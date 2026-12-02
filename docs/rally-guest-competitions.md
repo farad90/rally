@@ -15,6 +15,7 @@ mobile number; draws and results can be exported as PDF and image.
 | 3b | Order of play (courts, start times, "followed by", "not before") and player photos in the draw | Done |
 | 3c | Qualifying round before a knockout draw | Done |
 | 3d | Mixed-doubles groups: one-set-to-6 (no-ad) scoring, hand-made group draw, neighbouring groups meet first, players-then-teams | Done |
+| 3e | English names for guests (`GuestPlayer.nameEn`, shown in non-Persian/Arabic languages), group matches listed without round numbers, "create the knockout stage" instead of a draw when pairing is fixed, share links on `my-court.ir` | Done |
 | Later | Other bracket variants, team, box, custom, a real Swiss pairing | Not started |
 
 ## Phase 1 contract

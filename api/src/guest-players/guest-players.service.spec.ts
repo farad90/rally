@@ -76,6 +76,33 @@ describe('GuestPlayersService.resolveEntries', () => {
     });
   });
 
+  it('stores an English name only when one is given', async () => {
+    const { service, prisma } = makeService();
+    await service.resolveEntries('org', [
+      {
+        type: 'player',
+        memberUserIds: [],
+        guests: [{ name: 'علی', nameEn: ' Ali ', phone: '09121234567' }],
+      },
+      {
+        type: 'player',
+        memberUserIds: [],
+        guests: [{ name: 'رضا', nameEn: '  ' }],
+      },
+    ]);
+    expect(prisma.guestPlayer.create).toHaveBeenNthCalledWith(1, {
+      data: {
+        ownerUserId: 'org',
+        name: 'علی',
+        nameEn: 'Ali',
+        phone: '+989121234567',
+      },
+    });
+    expect(prisma.guestPlayer.create).toHaveBeenNthCalledWith(2, {
+      data: { ownerUserId: 'org', name: 'رضا', phone: null },
+    });
+  });
+
   it("reuses the organizer's guest with the same number", async () => {
     const { service, prisma } = makeService();
     prisma.guestPlayer.findFirst.mockResolvedValue(

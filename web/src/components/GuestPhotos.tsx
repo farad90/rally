@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
-import { removeGuestAvatar, uploadGuestAvatar } from '../api/guests';
+import { removeGuestAvatar, setGuestNameEn, uploadGuestAvatar } from '../api/guests';
 import type { Competition } from '../api/types';
 import { t } from '../i18n';
-import { Avatar, Button, Card, CardBody, ErrorBox } from './ui';
+import { Avatar, Button, Card, CardBody, ErrorBox, Input } from './ui';
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -16,8 +16,9 @@ export function GuestPhotos({ competition }: { competition: Competition }) {
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  const guests = new Map<string, { name: string; initials: string; tone: string; avatarUrl: string | null }>();
+  const guests = new Map<string, { name: string; nameEn?: string | null; initials: string; tone: string; avatarUrl: string | null }>();
   for (const stage of competition.stages) {
     for (const entry of stage.entries) {
       for (const p of entry.people ?? []) {
@@ -64,8 +65,12 @@ export function GuestPhotos({ competition }: { competition: Competition }) {
           hidden
           onChange={(e) => picked(e.target.files?.[0])}
         />
-        {[...guests.entries()].map(([id, g]) => (
-          <div className="row row--between" key={id}>
+        {[...guests.entries()].map(([id, g]) => {
+          const draft = drafts[id] ?? g.nameEn ?? '';
+          const changed = draft.trim() !== (g.nameEn ?? '');
+          return (
+          <div className="stack" key={id}>
+          <div className="row row--between">
             <div className="row">
               <Avatar initials={g.initials} tone={g.tone} avatarUrl={g.avatarUrl} size={36} />
               <bdi>{g.name}</bdi>
@@ -89,7 +94,35 @@ export function GuestPhotos({ competition }: { competition: Competition }) {
               )}
             </div>
           </div>
-        ))}
+          <div className="row">
+            <Input
+              dir="ltr"
+              value={draft}
+              onChange={(e) => setDrafts((prev) => ({ ...prev, [id]: e.target.value }))}
+              placeholder={t('w_gp_name_en')}
+            />
+            {changed && (
+              <Button
+                size="sm"
+                kind="primary"
+                disabled={busy === id}
+                onClick={() =>
+                  void run(id, async () => {
+                    await setGuestNameEn(id, draft.trim());
+                    setDrafts((prev) => {
+                      const { [id]: _drop, ...rest } = prev;
+                      return rest;
+                    });
+                  })
+                }
+              >
+                {t('w_gp_save')}
+              </Button>
+            )}
+          </div>
+          </div>
+          );
+        })}
         {error && <ErrorBox message={error} />}
       </CardBody>
     </Card>

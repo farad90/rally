@@ -119,6 +119,15 @@ export function BottomNav() {
 
         <button
           type="button"
+          className={`bottom-nav__item${location.startsWith('/competitions') ? ' bottom-nav__item--active' : ''}`}
+          onClick={() => go('/competitions')}
+        >
+          <FiAward size={21} />
+          <span>{t('w_nav_competitions')}</span>
+        </button>
+
+        <button
+          type="button"
           className={`bottom-nav__item${location === '/alerts' ? ' bottom-nav__item--active' : ''}`}
           onClick={() => go('/alerts')}
         >

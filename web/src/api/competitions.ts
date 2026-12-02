@@ -8,6 +8,8 @@ export function getMyCompetitions(): Promise<MyCompetition[]> {
 export interface GuestRef {
   guestPlayerId?: string;
   name?: string;
+  /** The name in Latin letters, shown when the viewer's language is not Persian. */
+  nameEn?: string;
   phone?: string;
 }
 

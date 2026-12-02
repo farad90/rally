@@ -4,6 +4,7 @@ import { apiFetch } from './client';
 export interface GuestPlayer {
   id: string;
   name: string;
+  nameEn: string | null;
   phone: string | null;
   avatarUrl: string | null;
   createdAt: string;
@@ -11,6 +12,11 @@ export interface GuestPlayer {
 
 export function getGuestPlayers(): Promise<GuestPlayer[]> {
   return apiFetch('/guest-players');
+}
+
+/** '' removes the English name. */
+export function setGuestNameEn(id: string, nameEn: string): Promise<GuestPlayer> {
+  return apiFetch(`/guest-players/${id}`, { method: 'PATCH', body: { nameEn } });
 }
 
 /** JPG, PNG or WEBP up to 5 MB (the server checks too). */

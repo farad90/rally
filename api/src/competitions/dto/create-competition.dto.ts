@@ -31,6 +31,11 @@ class GuestRefDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(80)
+  nameEn?: string;
+
+  @IsOptional()
+  @IsString()
   phone?: string;
 }
 

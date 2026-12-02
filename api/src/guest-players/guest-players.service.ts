@@ -12,6 +12,7 @@ import type { EntryInput } from '../competitions/seeding.service';
 export interface GuestRef {
   guestPlayerId?: string;
   name?: string;
+  nameEn?: string;
   phone?: string;
 }
 
@@ -20,6 +21,7 @@ export type EntryWithGuests = EntryInput & { guests?: GuestRef[] };
 export interface GuestPlayerDto {
   id: string;
   name: string;
+  nameEn: string | null;
   phone: string | null;
   avatarUrl: string | null;
   createdAt: Date;
@@ -32,6 +34,7 @@ function toDto(g: GuestPlayer): GuestPlayerDto {
   return {
     id: g.id,
     name: g.name,
+    nameEn: g.nameEn,
     phone: g.phone,
     avatarUrl: g.avatarUrl,
     createdAt: g.createdAt,
@@ -53,6 +56,11 @@ function parseName(raw: string): string {
   const name = raw.trim();
   if (!name) throw new BadRequestException('A guest player needs a name');
   return name;
+}
+
+/** '' or null clears it; anything else is trimmed. */
+function parseNameEn(raw: string | null | undefined): string | null {
+  return raw?.trim() || null;
 }
 
 function duplicatePhone(): ConflictException {
@@ -79,11 +87,12 @@ export class GuestPlayersService {
 
   async create(
     ownerUserId: string,
-    input: { name: string; phone?: string | null },
+    input: { name: string; nameEn?: string | null; phone?: string | null },
   ): Promise<GuestPlayerDto> {
     const data = {
       ownerUserId,
       name: parseName(input.name),
+      nameEn: parseNameEn(input.nameEn),
       phone: parsePhone(input.phone),
     };
     try {
@@ -108,11 +117,16 @@ export class GuestPlayersService {
   async update(
     ownerUserId: string,
     id: string,
-    input: { name?: string; phone?: string | null },
+    input: { name?: string; nameEn?: string | null; phone?: string | null },
   ): Promise<GuestPlayerDto> {
     const current = await this.findOwned(ownerUserId, id);
-    const data: { name?: string; phone?: string | null } = {};
+    const data: {
+      name?: string;
+      nameEn?: string | null;
+      phone?: string | null;
+    } = {};
     if (input.name !== undefined) data.name = parseName(input.name);
+    if (input.nameEn !== undefined) data.nameEn = parseNameEn(input.nameEn);
     if (input.phone !== undefined) data.phone = parsePhone(input.phone);
 
     let updated: GuestPlayer;
@@ -291,10 +305,25 @@ export class GuestPlayersService {
       const existing = await this.prisma.guestPlayer.findFirst({
         where: { ownerUserId, phone },
       });
-      if (existing) return existing;
+      if (existing) {
+        const nameEn = parseNameEn(ref.nameEn);
+        // Keep what the organizer already typed; only fill a gap.
+        return nameEn && !existing.nameEn
+          ? this.prisma.guestPlayer.update({
+              where: { id: existing.id },
+              data: { nameEn },
+            })
+          : existing;
+      }
     }
+    const nameEn = parseNameEn(ref.nameEn);
     return this.prisma.guestPlayer.create({
-      data: { ownerUserId, name: parseName(ref.name ?? ''), phone },
+      data: {
+        ownerUserId,
+        name: parseName(ref.name ?? ''),
+        ...(nameEn ? { nameEn } : {}),
+        phone,
+      },
     });
   }
 

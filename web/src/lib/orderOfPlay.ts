@@ -52,8 +52,8 @@ export function fixtureTitles(competition: Competition): Map<string, string> {
       for (const f of stage.fixtures) {
         if (f.parentFixtureId) continue;
         const g = f.entryAId ? groupOf.get(f.entryAId) : undefined;
-        const round = t('w_t_round', { n: fmtNum(f.round ?? 1) });
-        titles.set(f.id, multiple || groups.length > 1 ? `${t('w_t_group', { n: fmtNum(g ?? 1) })} · ${round}` : round);
+        // No round number: the organizer may play the matches in any order.
+        titles.set(f.id, multiple || groups.length > 1 ? t('w_t_group', { n: fmtNum(g ?? 1) }) : '');
       }
     }
   }

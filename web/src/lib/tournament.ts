@@ -1,8 +1,17 @@
 /** Helpers for showing a drawn competition (knockout, league, groups),
  *  shared by the screen and the image/PDF export so they cannot disagree. */
-import { fmtNum, t } from '../i18n';
+import { currentLocale, fmtNum, t } from '../i18n';
 import type { Competition, Entry, EntryPerson, Fixture, Stage } from '../api/types';
 import { hueFor } from '../components/ui';
+
+/** Persian names stay Persian; every other language shows the Latin spelling
+ *  the organizer typed, when there is one. */
+export const prefersLatinNames = (): boolean => currentLocale().id !== 'fa' && currentLocale().id !== 'ar';
+
+/** One person's name for the active language. */
+export function personName(p: { name: string; nameEn?: string | null }): string {
+  return prefersLatinNames() && p.nameEn ? p.nameEn : p.name;
+}
 
 /** A guest-containing entry always has a name; a members-only one may not. */
 export function entryName(
@@ -10,6 +19,14 @@ export function entryName(
   profiles: Record<string, { name?: string } | undefined>,
   fallback: string,
 ): string {
+  // The stored name is the players' names joined — rebuild it from the people
+  // so each one can use their own Latin spelling. A name the organizer chose
+  // for a team does not match and is kept as written.
+  const people = entry.people ?? [];
+  if (entry.name && prefersLatinNames() && people.length > 0 && people.some((p) => p.nameEn)) {
+    const joined = people.map((p) => p.name).join(' + ');
+    if (joined === entry.name) return people.map(personName).join(' + ');
+  }
   if (entry.name) return entry.name;
   const names = entry.memberUserIds.map((id) => profiles[id]?.name).filter((n): n is string => !!n);
   return names.length ? names.join(' + ') : fallback;

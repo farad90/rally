@@ -27,6 +27,7 @@ import { buildExportDoc } from '../lib/export/model';
 import { deliver, fileNameFor, renderImage, renderPdf, TooBigForImage } from '../lib/export/run';
 import type { Competition, EntryPerson, Fixture, Stage } from '../api/types';
 import { hasPlan } from '../lib/orderOfPlay';
+import { publicUrl } from '../lib/publicUrl';
 import { PeopleAvatars } from './PeopleAvatars';
 import { OrderOfPlayEditor, OrderOfPlayView } from './OrderOfPlay';
 import { GuestPhotos } from './GuestPhotos';
@@ -148,16 +149,13 @@ function StandingsTable({ stage, entryIds, ctx }: { stage: Stage; entryIds: stri
   );
 }
 
-function RoundList({ fixtures, ctx }: { fixtures: Fixture[]; ctx: Ctx }) {
+/** A group's matches in one list. Round numbers are not shown: the organizer
+ *  decides the order of play, so "round 1" says nothing about when it is played. */
+function MatchList({ fixtures, ctx }: { fixtures: Fixture[]; ctx: Ctx }) {
   return (
     <div className="stack">
-      {byRound(fixtures).map(([round, list]) => (
-        <div className="stack" key={round}>
-          <span className="muted">{t('w_t_round', { n: fmtNum(round) })}</span>
-          {list.map((f) => (
-            <MatchBox key={f.id} f={f} ctx={ctx} />
-          ))}
-        </div>
+      {byRound(fixtures).flatMap(([, list]) => list).map((f) => (
+        <MatchBox key={f.id} f={f} ctx={ctx} />
       ))}
     </div>
   );
@@ -176,7 +174,7 @@ function PoolStage({ stage, ctx }: { stage: Stage; ctx: Ctx }) {
               {groups.length > 1 ? t('w_t_group', { n: fmtNum(i + 1) }) : t('w_standings')}
             </span>
             <StandingsTable stage={stage} entryIds={ids} ctx={ctx} />
-            <RoundList fixtures={stage.fixtures.filter((f) => f.entryAId && members.has(f.entryAId))} ctx={ctx} />
+            <MatchList fixtures={stage.fixtures.filter((f) => f.entryAId && members.has(f.entryAId))} ctx={ctx} />
           </div>
         );
       })}
@@ -238,6 +236,8 @@ export function TournamentView({ competition }: { competition: Competition }) {
   const groupStage = stages.find((s) => s.type === 'pool' && s.config?.variant === 'groupKnockout');
   const qualStage = stages.find(isQualifying);
   const hasKnockout = stages.some((s) => s.type === 'bracket' && !isQualifying(s) && s.fixtures.length > 0);
+  // A1-B1, C1-D1: who plays whom is already decided, so there is no draw.
+  const fixedPairing = groupStage?.config?.knockoutPairing === 'adjacentGroups';
   const groupsDone = !!groupStage && groupStage.fixtures.every(isSettled);
   // The qualifying round is over once its last round is decided.
   const qualRounds = qualStage ? byRound(qualStage.fixtures) : [];
@@ -258,7 +258,7 @@ export function TournamentView({ competition }: { competition: Competition }) {
   }
 
   async function drawKnockout() {
-    if (!groupStage || !window.confirm(t('w_t_draw_confirm'))) return;
+    if (!groupStage || !window.confirm(t(fixedPairing ? 'w_t_make_knockout_confirm' : 'w_t_draw_confirm'))) return;
     setDrawing(true);
     setError(null);
     try {
@@ -272,7 +272,7 @@ export function TournamentView({ competition }: { competition: Competition }) {
   }
 
   async function share() {
-    const url = window.location.href;
+    const url = publicUrl();
     try {
       if (navigator.share) {
         await navigator.share({ title: competition.name, url });
@@ -424,7 +424,7 @@ export function TournamentView({ competition }: { competition: Competition }) {
       {tab === 'draw' && isOrganizer && groupStage && !hasKnockout && (
         <div className="stack">
           <Button kind="accent" block disabled={!groupsDone || drawing} onClick={() => void drawKnockout()}>
-            {drawing ? '...' : t('w_t_draw_knockout')}
+            {drawing ? '...' : t(fixedPairing ? 'w_t_make_knockout' : 'w_t_draw_knockout')}
           </Button>
           {!groupsDone && <p className="muted">{t('w_t_draw_knockout_wait')}</p>}
         </div>
