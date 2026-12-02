@@ -5,7 +5,38 @@
  * The page mirrors for right-to-left languages. A bracket and the set scores
  * stay left-to-right, like a scoreboard.
  */
-import type { ExportBlock, ExportDoc, ExportMatch, ExportRound } from './model';
+import type { ExportBlock, ExportDoc, ExportMatch, ExportRound, ExportSlot } from './model';
+import type { PersonPhoto } from '../tournament';
+
+/** Photos fetched for the export in progress, by URL. A photo that could not be
+ *  fetched (offline, or a host that does not allow it) is simply absent, and
+ *  the player's initials are drawn instead. */
+const photos = new Map<string, ImageBitmap>();
+
+export async function loadPhotos(doc: ExportDoc): Promise<void> {
+  const urls = new Set<string>();
+  const collect = (m: ExportMatch) => m.sides.forEach((s) => s.photos.forEach((p) => p.url && urls.add(p.url)));
+  for (const block of doc.blocks) {
+    if (block.kind === 'bracket') block.rounds.forEach((r) => r.matches.forEach(collect));
+    if (block.kind === 'matches') block.matches.forEach(collect);
+    if (block.kind === 'orderOfPlay') {
+      block.days.forEach((d) => d.rows.forEach((row) => row.forEach((slot) => slot && collect(slot.match))));
+    }
+  }
+  photos.clear();
+  await Promise.all(
+    [...urls].map(async (url) => {
+      try {
+        // CORS mode, so the canvas is not tainted and can still be exported.
+        const response = await fetch(url, { mode: 'cors' });
+        if (!response.ok) return;
+        photos.set(url, await createImageBitmap(await response.blob()));
+      } catch {
+        // Initials are drawn instead.
+      }
+    }),
+  );
+}
 
 export interface Theme {
   ink: string;
@@ -32,6 +63,10 @@ const COL_MIN = 212;
 const COL_MAX = 300;
 const COL_GAP = 18;
 const SLOT_H = 82;
+const PHOTO_R = 10;
+const PHOTO_STEP = PHOTO_R * 2 - 7;
+/** Courts shown side by side before the next group goes below. */
+const COURTS_PER_ROW = 4;
 const ROUND_TITLE_H = 24;
 /** First-round matches per PDF page before a draw is split; half as many
  *  when the columns are widened, so the text does not shrink away. */
@@ -162,10 +197,51 @@ function narrowest(value: string): number {
   return Math.min(widthOf([value]), ...twoLines(value).map(widthOf));
 }
 
+/** Room taken by a side's photos, plus the gap before its name. */
+function photoWidth(photoList: PersonPhoto[]): number {
+  return photoList.length ? PHOTO_R * 2 + PHOTO_STEP * (photoList.length - 1) + 4 : 0;
+}
+
+function drawPhotos(ctx: CanvasRenderingContext2D, theme: Theme, list: PersonPhoto[], left: number, middle: number) {
+  list.forEach((photo, i) => {
+    const cx = left + PHOTO_R + i * PHOTO_STEP;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, middle, PHOTO_R, 0, Math.PI * 2);
+    ctx.clip();
+    const image = photo.url ? photos.get(photo.url) : undefined;
+    if (image) {
+      const side = Math.min(image.width, image.height);
+      ctx.drawImage(
+        image,
+        (image.width - side) / 2,
+        (image.height - side) / 2,
+        side,
+        side,
+        cx - PHOTO_R,
+        middle - PHOTO_R,
+        PHOTO_R * 2,
+        PHOTO_R * 2,
+      );
+    } else {
+      ctx.fillStyle = photo.color;
+      ctx.fillRect(cx - PHOTO_R, middle - PHOTO_R, PHOTO_R * 2, PHOTO_R * 2);
+      write(ctx, photo.initials, cx, middle + 0.5, { size: 8, weight: 700, color: '#ffffff', align: 'center', dir: 'ltr' });
+    }
+    ctx.restore();
+    // A ring in the page colour keeps overlapping photos apart.
+    ctx.beginPath();
+    ctx.arc(cx, middle, PHOTO_R, 0, Math.PI * 2);
+    ctx.strokeStyle = theme.background;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+}
+
 function columnWidth(rounds: ExportRound[]): number {
   const needed = rounds
     .flatMap((r) => r.matches)
-    .flatMap((m) => m.sides.map((side) => narrowest(side.name) + side.sets.length * SET_CELL + 26));
+    .flatMap((m) => m.sides.map((side) => narrowest(side.name) + photoWidth(side.photos) + side.sets.length * SET_CELL + 26));
   return Math.min(COL_MAX, Math.max(COL_MIN, Math.ceil(Math.max(0, ...needed))));
 }
 
@@ -225,12 +301,14 @@ function drawMatch(
         dir: 'ltr',
       });
     });
-    writeName(ctx, side.name, rtl ? x + w - 10 : x + 10, middle, {
+    const inset = photoWidth(side.photos);
+    if (inset) drawPhotos(ctx, theme, side.photos, rtl ? x + w - 8 - (inset - 4) : x + 8, middle);
+    writeName(ctx, side.name, rtl ? x + w - 10 - inset : x + 10 + inset, middle, {
       size: 13,
       weight: side.won ? 700 : 400,
       color: side.muted ? theme.ink3 : theme.ink,
       align: rtl ? 'right' : 'left',
-      maxWidth: w - 24 - setsWidth,
+      maxWidth: w - 24 - setsWidth - inset,
       dir: directionOf(side.name) ?? dir,
     });
   });
@@ -388,6 +466,92 @@ function tableRow(theme: Theme, cells: string[], rtl: boolean, header: boolean):
   };
 }
 
+const SLOT_HEAD = 18;
+const SLOT_TITLE = 14;
+const slotHeight = (slot: ExportSlot) => SLOT_HEAD + SLOT_TITLE + boxHeight(slot.match);
+
+function drawSlot(ctx: CanvasRenderingContext2D, theme: Theme, slot: ExportSlot, x: number, y: number, w: number) {
+  ctx.save();
+  roundRect(ctx, x, y, w, slotHeight(slot), 8);
+  ctx.clip();
+  ctx.fillStyle = theme.winSoft;
+  ctx.fillRect(x, y, w, SLOT_HEAD);
+  ctx.restore();
+  const dir = (value: string) => directionOf(value) ?? 'ltr';
+  write(ctx, slot.when, x + 8, y + SLOT_HEAD / 2, {
+    size: 11,
+    weight: 700,
+    color: theme.ink,
+    align: 'left',
+    maxWidth: slot.estimate ? w * 0.6 : w - 16,
+    dir: dir(slot.when),
+  });
+  if (slot.estimate) {
+    write(ctx, slot.estimate, x + w - 8, y + SLOT_HEAD / 2, {
+      size: 10,
+      color: theme.ink2,
+      align: 'right',
+      maxWidth: w * 0.36,
+      dir: dir(slot.estimate),
+    });
+  }
+  write(ctx, slot.title, x + 8, y + SLOT_HEAD + SLOT_TITLE / 2, {
+    size: 10,
+    color: theme.ink3,
+    align: 'left',
+    maxWidth: w - 16,
+    dir: dir(slot.title),
+  });
+  // Like a bracket, the court grid reads left to right in every language.
+  drawMatch(ctx, theme, slot.match, x, y + SLOT_HEAD + SLOT_TITLE, w, false);
+  ctx.strokeStyle = theme.line;
+  ctx.lineWidth = 1;
+  roundRect(ctx, x, y, w, slotHeight(slot), 8);
+  ctx.stroke();
+}
+
+/** A day's order of play: courts side by side (a few at a time), one row per
+ *  position in play. The court names repeat above each page of rows. */
+function orderOfPlayPieces(theme: Theme, day: Extract<ExportBlock, { kind: 'orderOfPlay' }>['days'][number]): Piece[] {
+  const pieces: Piece[] = [];
+  const GAP = 8;
+  for (let from = 0; from < day.courts.length; from += COURTS_PER_ROW) {
+    const courts = day.courts.slice(from, from + COURTS_PER_ROW);
+    const cellWidth = (width: number) => (width - GAP * (COURTS_PER_ROW - 1)) / COURTS_PER_ROW;
+    const header: Piece = {
+      h: 26,
+      lead: true,
+      draw: (ctx, x, y, width) => {
+        const w = cellWidth(width);
+        courts.forEach((court, i) =>
+          write(ctx, court, x + i * (w + GAP) + w / 2, y + 13, {
+            size: 12,
+            weight: 700,
+            color: theme.ink2,
+            align: 'center',
+            maxWidth: w,
+            dir: directionOf(court) ?? 'ltr',
+          }),
+        );
+      },
+    };
+    pieces.push(header);
+    for (const row of day.rows) {
+      const cells = row.slice(from, from + COURTS_PER_ROW);
+      if (cells.every((cell) => cell === null)) continue;
+      pieces.push({
+        h: Math.max(...cells.map((c) => (c ? slotHeight(c) : 0))) + 8,
+        repeat: header,
+        draw: (ctx, x, y, width) => {
+          const w = cellWidth(width);
+          cells.forEach((cell, i) => cell && drawSlot(ctx, theme, cell, x + i * (w + GAP), y, w));
+        },
+      });
+    }
+  }
+  return pieces;
+}
+
 function piecesOf(doc: ExportDoc, theme: Theme): Piece[] {
   const { rtl } = doc;
   const dir = rtl ? 'rtl' : 'ltr';
@@ -465,6 +629,8 @@ function piecesOf(doc: ExportDoc, theme: Theme): Piece[] {
       }
       case 'bracket':
         return [bracketPiece(theme, block, block.rounds, rtl)];
+      case 'orderOfPlay':
+        return block.days.flatMap((day) => [headingPiece(day.title, rtl, 12, 26, theme.ink2), ...orderOfPlayPieces(theme, day)]);
     }
   });
 }

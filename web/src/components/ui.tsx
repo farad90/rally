@@ -102,7 +102,7 @@ export function Tag({ kind = 'neutral', children }: { kind?: 'win' | 'loss' | 'a
 
 const AVATAR_HUES = ['#178A4C', '#B97E17', '#2563EB', '#7C3AED', '#D24040', '#0F766E'];
 
-function hueFor(tone: string): string {
+export function hueFor(tone: string): string {
   let hash = 0;
   for (let i = 0; i < tone.length; i++) hash = (hash * 31 + tone.charCodeAt(i)) % AVATAR_HUES.length;
   return AVATAR_HUES[hash] ?? AVATAR_HUES[0];

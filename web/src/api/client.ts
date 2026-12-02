@@ -126,13 +126,14 @@ export async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Pro
   const hadToken = auth && !!accessToken;
 
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   const response = await fetch(`${apiBaseUrl()}${path}${buildQuery(query)}`, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
 
   if (response.status === 401 && hadToken && !_isRetry) {

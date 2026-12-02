@@ -188,6 +188,8 @@ export interface EntryPerson {
   tone: string;
   avatarUrl: string | null;
   guest: boolean;
+  /** Only for a guest: the organizer's record, to change the photo. */
+  guestPlayerId?: string;
 }
 
 export type PlaySlotKind = 'at' | 'notBefore' | 'after';

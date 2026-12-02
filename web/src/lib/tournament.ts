@@ -1,7 +1,8 @@
 /** Helpers for showing a drawn competition (knockout, league, groups),
  *  shared by the screen and the image/PDF export so they cannot disagree. */
 import { fmtNum, t } from '../i18n';
-import type { Competition, Entry, Fixture, Stage } from '../api/types';
+import type { Competition, Entry, EntryPerson, Fixture, Stage } from '../api/types';
+import { hueFor } from '../components/ui';
 
 /** A guest-containing entry always has a name; a members-only one may not. */
 export function entryName(
@@ -112,8 +113,17 @@ export function statusLabel(f: Fixture): string | null {
   return null;
 }
 
+/** What an export needs to draw one player's photo. */
+export interface PersonPhoto {
+  initials: string;
+  color: string;
+  url: string | null;
+}
+
 export interface MatchSide {
   name: string;
+  /** Up to two players; empty when unknown (a bye, not decided yet). */
+  photos: PersonPhoto[];
   /** Games per set, already formatted. */
   sets: string[];
   won: boolean;
@@ -121,9 +131,19 @@ export interface MatchSide {
   muted: boolean;
 }
 
-export function sideOf(f: Fixture, side: 'a' | 'b', name: (entryId: string) => string): MatchSide {
+export function sideOf(
+  f: Fixture,
+  side: 'a' | 'b',
+  name: (entryId: string) => string,
+  people?: (entryId: string) => EntryPerson[],
+): MatchSide {
   const entryId = side === 'a' ? f.entryAId : f.entryBId;
   return {
+    photos: entryId && people
+      ? people(entryId)
+          .slice(0, 2)
+          .map((p) => ({ initials: p.initials, color: hueFor(p.tone), url: p.avatarUrl }))
+      : [],
     name: entryId ? name(entryId) : isBye(f) ? t('w_t_bye') : t('w_t_tbd'),
     sets: (f.result?.scoreJson.sets ?? []).map((s) => fmtNum(side === 'a' ? s.a : s.b)),
     won: !!entryId && f.result?.winnerEntryId === entryId,

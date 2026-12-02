@@ -29,6 +29,7 @@ import type { Competition, EntryPerson, Fixture, Stage } from '../api/types';
 import { hasPlan } from '../lib/orderOfPlay';
 import { PeopleAvatars } from './PeopleAvatars';
 import { OrderOfPlayEditor, OrderOfPlayView } from './OrderOfPlay';
+import { GuestPhotos } from './GuestPhotos';
 import { ScoreSheet } from './ScoreSheet';
 import { Button, Card, CardBody, Chip, ErrorBox, SPORT_LABELS, Tag } from './ui';
 
@@ -312,7 +313,7 @@ export function TournamentView({ competition }: { competition: Competition }) {
     setExporting(kind);
     setError(null);
     try {
-      const doc = buildExportDoc(competition, await loadNames(), sport, currentLocale().dir === 'rtl');
+      const doc = buildExportDoc(competition, await loadNames(), sport, currentLocale().dir === 'rtl', new Date(), ctx.people);
       const blob = kind === 'image' ? await renderImage(doc) : await renderPdf(doc);
       await deliver(blob, fileNameFor(competition.name, kind === 'image' ? 'png' : 'pdf'));
     } catch (e) {
@@ -408,6 +409,8 @@ export function TournamentView({ competition }: { competition: Competition }) {
           <PoolStage key={stage.id} stage={stage} ctx={ctx} />
         ),
       )}
+
+      {tab === 'draw' && isOrganizer && <GuestPhotos competition={competition} />}
 
       {tab === 'draw' && isOrganizer && qualStage && !hasKnockout && (
         <div className="stack">

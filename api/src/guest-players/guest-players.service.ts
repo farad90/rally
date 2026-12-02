@@ -21,6 +21,7 @@ export interface GuestPlayerDto {
   id: string;
   name: string;
   phone: string | null;
+  avatarUrl: string | null;
   createdAt: Date;
 }
 
@@ -28,7 +29,13 @@ export interface GuestPlayerDto {
 const NAME_JOINER = ' + ';
 
 function toDto(g: GuestPlayer): GuestPlayerDto {
-  return { id: g.id, name: g.name, phone: g.phone, createdAt: g.createdAt };
+  return {
+    id: g.id,
+    name: g.name,
+    phone: g.phone,
+    avatarUrl: g.avatarUrl,
+    createdAt: g.createdAt,
+  };
 }
 
 function parsePhone(raw: string | null | undefined): string | null {
@@ -121,6 +128,21 @@ export class GuestPlayersService {
       await this.renameInEntries(id, current.name, updated.name);
     }
     return toDto(updated);
+  }
+
+  /** `null` removes the photo. */
+  async setAvatar(
+    ownerUserId: string,
+    id: string,
+    avatarUrl: string | null,
+  ): Promise<GuestPlayerDto> {
+    await this.findOwned(ownerUserId, id);
+    return toDto(
+      await this.prisma.guestPlayer.update({
+        where: { id },
+        data: { avatarUrl },
+      }),
+    );
   }
 
   /** Entry.name is a snapshot — a corrected typo has to reach the draws. */

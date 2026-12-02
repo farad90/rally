@@ -1,7 +1,7 @@
 /** Browser side of an export: fonts, canvases, and handing over the file. */
 import { fmtNum } from '../../i18n';
 import type { ExportDoc } from './model';
-import { fontFor, layoutImage, layoutPages, paintPage, type Page, type Theme } from './paint';
+import { fontFor, layoutImage, layoutPages, loadPhotos, paintPage, type Page, type Theme } from './paint';
 import { buildPdf, type PdfPage } from './pdf';
 
 // iOS Safari silently returns a blank canvas above about 16.7M pixels.
@@ -45,6 +45,7 @@ export class TooBigForImage extends Error {}
 
 export async function renderImage(doc: ExportDoc): Promise<Blob> {
   await loadFonts(doc);
+  await loadPhotos(doc);
   const theme = readTheme();
   const page = layoutImage(doc, theme);
   const scale = scaleFor(page);
@@ -54,6 +55,7 @@ export async function renderImage(doc: ExportDoc): Promise<Blob> {
 
 export async function renderPdf(doc: ExportDoc): Promise<Blob> {
   await loadFonts(doc);
+  await loadPhotos(doc);
   const theme = readTheme();
   const pages = layoutPages(doc, theme, (n, total) => `${fmtNum(n)} / ${fmtNum(total)}`);
   const out: PdfPage[] = [];

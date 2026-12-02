@@ -514,10 +514,13 @@ describe('Guest competitions (e2e)', () => {
     const drawn = await load(competition.id);
     const mainStage = drawn.stages.find((s) => s.id === main.text)!;
     expect(mainStage.entries).toHaveLength(4);
-    expect(mainStage.entries.slice(0, 2).map((e) => e.name)).toEqual([
-      'D1',
-      'D2',
-    ]);
+    // direct entries are the top seeds (their order is a random draw)
+    expect(
+      mainStage.entries
+        .slice(0, 2)
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual(['D1', 'D2']);
     await request(server())
       .post(`/competitions/stages/${qualifying.id}/advance-qualifiers`)
       .set(auth(organizer))
@@ -540,6 +543,69 @@ describe('Guest competitions (e2e)', () => {
         ],
       })
       .expect(400);
+  });
+
+  it('lets the organizer add a photo to a guest, and shows it to everyone', async () => {
+    const competition = await create({
+      name: 'Photos',
+      formatType: 'bracket',
+      entries: [guestEntry('PhotoA'), guestEntry('PhotoB')],
+    });
+    const guestId = (
+      await prisma.entry.findFirstOrThrow({
+        where: { stageId: competition.stages[0].id, name: 'PhotoA' },
+      })
+    ).guestPlayerIds as string[];
+    const id = guestId[0];
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    );
+
+    await request(server())
+      .post(`/guest-players/${id}/avatar`)
+      .set(auth(stranger))
+      .attach('file', png, { filename: 'a.png', contentType: 'image/png' })
+      .expect(404);
+    await request(server())
+      .post(`/guest-players/${id}/avatar`)
+      .set(auth(organizer))
+      .attach('file', Buffer.from('hello'), {
+        filename: 'a.txt',
+        contentType: 'text/plain',
+      })
+      .expect(415);
+    const up = await request(server())
+      .post(`/guest-players/${id}/avatar`)
+      .set(auth(organizer))
+      .attach('file', png, { filename: 'a.png', contentType: 'image/png' })
+      .expect(201);
+    expect((up.body as { avatarUrl: string }).avatarUrl).toContain(
+      '/uploads/avatars/',
+    );
+
+    // anyone with the link sees it, and still no phone
+    const seen = await load(competition.id);
+    const people = (
+      seen.stages[0].entries as unknown as {
+        people: {
+          name: string;
+          avatarUrl: string | null;
+          guestPlayerId: string;
+        }[];
+      }[]
+    ).flatMap((e) => e.people);
+    expect(people.find((p) => p.name === 'PhotoA')!.avatarUrl).toContain(
+      '/uploads/avatars/',
+    );
+    expect(people.find((p) => p.name === 'PhotoB')!.avatarUrl).toBeNull();
+
+    await request(server())
+      .delete(`/guest-players/${id}/avatar`)
+      .set(auth(organizer))
+      .expect(200);
+    const gone = await prisma.guestPlayer.findUniqueOrThrow({ where: { id } });
+    expect(gone.avatarUrl).toBeNull();
   });
 
   it('refuses guests in a ladder', async () => {

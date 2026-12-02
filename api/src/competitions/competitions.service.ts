@@ -379,7 +379,7 @@ export class CompetitionsService {
       }),
       this.prisma.guestPlayer.findMany({
         where: { id: { in: guestIds } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, avatarUrl: true },
       }),
     ]);
     const userById = new Map(users.map((u) => [u.id, u]));
@@ -408,8 +408,9 @@ export class CompetitionsService {
                   name: g.name,
                   initials: initialsFor(g.name),
                   tone: 'guest',
-                  avatarUrl: null,
+                  avatarUrl: g.avatarUrl,
                   guest: true,
+                  guestPlayerId: g.id,
                 },
               ]
             : [];

@@ -724,6 +724,8 @@ model GuestPlayer {
   owner       User     @relation("GuestPlayersOwned", fields: [ownerUserId], references: [id], onDelete: Cascade)
   name        String // UGC
   phone       String?
+  // A photo the organizer added; shown wherever the guest appears in a draw.
+  avatarUrl   String?  @map("avatar_url")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 

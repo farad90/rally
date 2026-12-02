@@ -161,5 +161,14 @@ export const tournament: StringTable = {
   w_t_err_qual_power: { fa: 'تعداد صعودکننده باید ۱، ۲، ۴، ۸ یا ۱۶ باشد', en: 'Qualifiers must be 1, 2, 4, 8 or 16', ar: 'يجب أن يكون عدد المتأهلين 1 أو 2 أو 4 أو 8 أو 16', tr: 'Çıkan sayısı 1, 2, 4, 8 veya 16 olmalı', de: 'Qualifizierte müssen 1, 2, 4, 8 oder 16 sein' },
   w_t_err_qual_players: { fa: 'بازیکنان مقدماتی باید بیشتر از تعداد صعودکننده‌ها باشند', en: 'There must be more qualifying players than qualifiers', ar: 'يجب أن يزيد لاعبو التصفيات عن المتأهلين', tr: 'Eleme oyuncuları çıkanlardan fazla olmalı', de: 'Es braucht mehr Qualifikationsspieler als Qualifizierte' },
   w_t_err_qual_main: { fa: 'جدول اصلی دست‌کم دو جا لازم دارد', en: 'The main draw needs at least two places', ar: 'تحتاج القرعة الرئيسية إلى مكانين على الأقل', tr: 'Ana tabloda en az iki yer olmalı', de: 'Das Hauptfeld braucht mindestens zwei Plätze' },
+
+  /* ---- guest photos ---- */
+  w_gp_title: { fa: 'عکس بازیکنان بدون حساب', en: 'Photos of players without an account', ar: 'صور اللاعبين بلا حساب', tr: 'Hesabı olmayan oyuncuların fotoğrafları', de: 'Fotos von Spielern ohne Konto' },
+  w_gp_hint: { fa: 'عکس برای هر کسی که لینک مسابقه را ببیند نمایش داده می‌شود؛ فقط با رضایت بازیکن اضافه کن', en: 'The photo is shown to anyone with the competition link — add it only with the player’s consent', ar: 'تظهر الصورة لكل من لديه رابط المسابقة — أضفها بموافقة اللاعب فقط', tr: 'Fotoğraf, turnuva bağlantısı olan herkese görünür — yalnızca oyuncunun izniyle ekle', de: 'Das Foto sehen alle mit dem Wettbewerbslink — nur mit Zustimmung des Spielers hinzufügen' },
+  w_gp_add: { fa: 'افزودن عکس', en: 'Add photo', ar: 'إضافة صورة', tr: 'Fotoğraf ekle', de: 'Foto hinzufügen' },
+  w_gp_change: { fa: 'تغییر عکس', en: 'Change photo', ar: 'تغيير الصورة', tr: 'Fotoğrafı değiştir', de: 'Foto ändern' },
+  w_gp_remove: { fa: 'حذف عکس', en: 'Remove photo', ar: 'إزالة الصورة', tr: 'Fotoğrafı kaldır', de: 'Foto entfernen' },
+  w_gp_err_type: { fa: 'فقط عکس JPG، PNG یا WEBP', en: 'Only JPG, PNG or WEBP photos', ar: 'صور JPG أو PNG أو WEBP فقط', tr: 'Yalnızca JPG, PNG veya WEBP', de: 'Nur JPG, PNG oder WEBP' },
+  w_gp_err_size: { fa: 'حجم عکس بیشتر از ۵ مگابایت است', en: 'The photo is larger than 5 MB', ar: 'حجم الصورة أكبر من 5 ميغابايت', tr: 'Fotoğraf 5 MB’tan büyük', de: 'Das Foto ist größer als 5 MB' },
 };
 
