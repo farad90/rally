@@ -8,7 +8,11 @@ import { SportId } from './types';
  * config, never hardcoded per sport (CLAUDE.md hard rule).
  */
 export type TennisPreset =
-  'standardBestOf3' | 'bestOf3MatchTiebreak' | 'proSet';
+  | 'standardBestOf3'
+  | 'bestOf3MatchTiebreak'
+  | 'proSet'
+  // One set to six games (7-5 / 7-6 after a tiebreak), no deciding set.
+  | 'singleSet';
 
 export interface TennisScoringFormat {
   preset: TennisPreset;
@@ -77,7 +81,8 @@ const RESOLVE_SCORING_RULES: {
 } = {
   tennis: (config) => ({
     model: 'sets',
-    unitsToWin: config.preset === 'proSet' ? 1 : 2,
+    unitsToWin:
+      config.preset === 'proSet' || config.preset === 'singleSet' ? 1 : 2,
     isProSet: config.preset === 'proSet',
     matchTiebreakDecider: config.preset === 'bestOf3MatchTiebreak',
     pointsToWin: 0,

@@ -17,6 +17,7 @@ import {
 } from './engine/bracket-seeding';
 import { buildBackdrawShape } from './engine/backdraw';
 import { assignGroups, buildRoundRobinPairings } from './engine/round-robin';
+import { arrangeManualGroups } from './engine/manual-groups';
 
 export interface EntryInput {
   type: EntryType;
@@ -27,6 +28,8 @@ export interface EntryInput {
   seed?: number;
   /** Starts in the qualifying round rather than the main draw. */
   qualifying?: boolean;
+  /** Group stage: 0-based group index chosen by the organizer. */
+  group?: number;
 }
 
 /**
@@ -623,15 +626,25 @@ export class SeedingService {
       });
       // Round Robin has no meaningful "seeding order" beyond Group+Knockout's
       // cross-group placement — pointsPerWin/Loss apply uniformly regardless.
-      const ordered =
-        rules.variant === 'groupKnockout'
+      // A hand-made draw (every entry carries its group) replaces the snake.
+      const manual =
+        rules.variant === 'groupKnockout' &&
+        !!rules.numberOfGroups &&
+        entries.some((e) => e.group !== undefined)
+          ? arrangeManualGroups(entries, rules.numberOfGroups)
+          : null;
+      const ordered = manual
+        ? manual.ordered
+        : rules.variant === 'groupKnockout'
           ? this.orderBySeeding(entries, 'ratingBased')
           : entries;
       const createdEntries = await this.createEntries(stage.id, ordered, tx);
       const orderedIds = createdEntries.map((e) => e.id);
 
       if (rules.variant === 'groupKnockout' && rules.numberOfGroups) {
-        const groups = assignGroups(orderedIds, rules.numberOfGroups);
+        const groups = manual
+          ? manual.groups.map((idx) => idx.map((i) => orderedIds[i]))
+          : assignGroups(orderedIds, rules.numberOfGroups);
         for (const group of groups) {
           const pairings = buildRoundRobinPairings(group, rules.legs);
           for (const p of pairings) {

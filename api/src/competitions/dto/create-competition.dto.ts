@@ -3,6 +3,8 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
+  Min,
   IsNotEmpty,
   IsNumber,
   IsObject,
@@ -63,6 +65,13 @@ class EntryInputDto {
   @IsOptional()
   @IsBoolean()
   qualifying?: boolean;
+
+  /** Group stage only: the group this entry is placed in (0 = group A). Either
+   *  every entry carries one (a hand-made draw) or none does. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  group?: number;
 }
 
 /**

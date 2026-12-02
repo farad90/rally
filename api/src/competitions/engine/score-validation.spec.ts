@@ -176,3 +176,40 @@ describe('validateScore — pickleball', () => {
     });
   });
 });
+
+describe('validateScore — tennis singleSet (one set to six, no-ad)', () => {
+  const singleSet: ScoringFormatConfig = {
+    sport: 'tennis',
+    preset: 'singleSet',
+    noAd: true,
+  };
+  it.each([
+    [6, 0],
+    [6, 4],
+    [7, 5],
+    [7, 6],
+  ])('accepts %i-%i', (a, b) => {
+    expect(validateScore([{ a, b }], singleSet).winner).toBe('a');
+    expect(validateScore([{ a: b, b: a }], singleSet).winner).toBe('b');
+  });
+  it('rejects 6-5, 5-3 and a 10-point decider', () => {
+    for (const [a, b] of [
+      [6, 5],
+      [5, 3],
+      [10, 8],
+    ]) {
+      expect(() => validateScore([{ a, b }], singleSet)).toThrow();
+    }
+  });
+  it('refuses a second set', () => {
+    expect(() =>
+      validateScore(
+        [
+          { a: 6, b: 4 },
+          { a: 6, b: 3 },
+        ],
+        singleSet,
+      ),
+    ).toThrow();
+  });
+});

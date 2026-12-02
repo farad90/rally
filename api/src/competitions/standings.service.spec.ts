@@ -114,3 +114,57 @@ describe('StandingsService.recomputePoolStandings — Buchholz tiebreaker (v2.4 
     expect([rankOf('B'), rankOf('C')].sort()).toEqual([3, 4]);
   });
 });
+
+describe('StandingsService.recomputePoolStandings — circular three-way tie (group of 3, one-set matches)', () => {
+  const withSets = (
+    id: string,
+    a: string,
+    b: string,
+    winner: string,
+    sets: Array<{ a: number; b: number }>,
+  ) => ({
+    ...makeFixture(id, a, b, winner),
+    result: { winnerEntryId: winner, scoreJson: { sets } },
+  });
+
+  async function rank(fixtures: ReturnType<typeof withSets>[]) {
+    const rows = ['A', 'B', 'C'].map((entryId) => ({
+      id: `standing-${entryId}`,
+      entryId,
+    }));
+    const calls: Record<string, number> = {};
+    const prisma = {
+      fixture: { findMany: jest.fn().mockResolvedValue(fixtures) },
+      standingEntry: {
+        findMany: jest.fn().mockResolvedValue(rows),
+        update: jest.fn().mockImplementation(({ where, data }) => {
+          calls[rows.find((r) => r.id === where.id)!.entryId] = data.rank;
+          return Promise.resolve(undefined);
+        }),
+      },
+    } as unknown as PrismaService;
+    await new StandingsService(prisma).recomputePoolStandings(STAGE_ID, {
+      pointsPerWin: 1,
+      pointsPerLoss: 0,
+      tiebreakerOrder: ['headToHead', 'setRatio', 'gameRatio', 'random'],
+    });
+    return calls;
+  }
+
+  it('A>B, B>C, C>A: game difference decides, independent of fixture order', async () => {
+    // A: +6-0 -2-6 => +... A beat B 6-0, lost to C 4-6 => games 10-6 (+4)
+    // B: beat C 6-4, lost to A 0-6 => 6-10 (-4)... make C clearly worst
+    const ab = withSets('1', 'A', 'B', 'A', [{ a: 6, b: 0 }]);
+    const bc = withSets('2', 'B', 'C', 'B', [{ a: 6, b: 4 }]);
+    const ca = withSets('3', 'C', 'A', 'C', [{ a: 6, b: 4 }]);
+    // games: A 6+4=10 / 0+6=6 (+4); B 0+6=6 / 6+4=10 (-4); C 4+6=10 / 6+4=10 (0)
+    for (const order of [
+      [ab, bc, ca],
+      [ca, bc, ab],
+      [bc, ab, ca],
+    ]) {
+      const r = await rank(order);
+      expect(r).toEqual({ A: 1, C: 2, B: 3 });
+    }
+  });
+});

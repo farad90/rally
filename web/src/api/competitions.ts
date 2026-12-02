@@ -18,6 +18,8 @@ export interface NewEntry {
   name?: string;
   /** Plays the qualifying round instead of entering the main draw directly. */
   qualifying?: boolean;
+  /** Group stage: the group this team plays in (0 = group A). */
+  group?: number;
 }
 
 export interface NewTournament {

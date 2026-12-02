@@ -38,8 +38,12 @@ const SCORING_PRESETS: Partial<Record<Sport, Array<{ id: string; label: () => st
     { id: 'bestOf3MatchTiebreak', label: () => t('w_t_preset_tiebreak') },
     { id: 'standardBestOf3', label: () => t('w_t_preset_full') },
     { id: 'proSet', label: () => t('w_t_preset_pro') },
+    { id: 'singleSet', label: () => t('w_t_preset_single') },
   ],
 };
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const isPowerOfTwo = (n: number) => n >= 2 && (n & (n - 1)) === 0;
 
 function shuffled<T>(items: T[]): T[] {
   const out = [...items];
@@ -82,8 +86,17 @@ export default function NewTournament() {
   const [qualifiers, setQualifiers] = useState(2);
   const [qualifyingTeams, setQualifyingTeams] = useState<string[]>([]);
   const [preset, setPreset] = useState('bestOf3MatchTiebreak');
+  const [noAd, setNoAd] = useState(false);
   const [doubles, setDoubles] = useState(false);
   const [teams, setTeams] = useState<Person[][]>([]);
+  // Doubles: players are added one by one and wait here until they are put
+  // into a team.
+  const [pool, setPool] = useState<Person[]>([]);
+  const [poolSel, setPoolSel] = useState<string[]>([]);
+  // Group stage: team key -> group index. A team not listed is in the group
+  // its roster position gives (listed order, round by round).
+  const [groupMap, setGroupMap] = useState<Record<string, number>>({});
+  const [pairing, setPairing_] = useState<'bySeed' | 'adjacentGroups'>('bySeed');
   const [listed, setListed] = useState(!!communityId);
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
@@ -93,10 +106,12 @@ export default function NewTournament() {
   const [busy, setBusy] = useState(false);
 
   const teamSize = doubles ? 2 : 1;
+  // Only offered (and sent) when it can work: one qualifier from 2, 4, 8... groups.
+  const effectivePairing = advancing === 1 && isPowerOfTwo(groupCount) ? pairing : 'bySeed';
   const teamKey = (team: Person[]) => team.map((p) => p.key).join('|');
   const useQualifying = format === 'knockout' && qualifying;
   const isQualifyingTeam = (team: Person[]) => useQualifying && qualifyingTeams.includes(teamKey(team));
-  const people = teams.flat();
+  const people = [...teams.flat(), ...pool];
   const sports = communityId ? ((community.data?.sports ?? []) as Sport[]) : SPORTS;
   const presets = sportId ? SCORING_PRESETS[sportId] : undefined;
 
@@ -109,6 +124,10 @@ export default function NewTournament() {
   }
 
   function add(person: Person) {
+    if (doubles) {
+      setPool((prev) => [...prev, person]);
+      return;
+    }
     setTeams((prev) => {
       const open = prev.findIndex((team) => team.length < teamSize);
       if (open === -1) return [...prev, [person]];
@@ -167,7 +186,50 @@ export default function NewTournament() {
   }
 
   function remove(key: string) {
-    setTeams((prev) => prev.map((team) => team.filter((p) => p.key !== key)).filter((team) => team.length > 0));
+    setPoolSel((prev) => prev.filter((k) => k !== key));
+    if (pool.some((p) => p.key === key)) {
+      setPool((prev) => prev.filter((p) => p.key !== key));
+      return;
+    }
+    // Removing one of a pair sends the partner back to wait for a new team.
+    const partners = teams.filter((team) => team.some((p) => p.key === key)).flatMap((team) => team.filter((p) => p.key !== key));
+    setTeams((prev) => prev.filter((team) => !team.some((p) => p.key === key)));
+    if (partners.length) setPool((prev) => [...prev, ...partners]);
+  }
+
+  function togglePoolSel(key: string) {
+    setPoolSel((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : prev.length >= 2 ? prev : [...prev, key]));
+  }
+
+  function makeTeam() {
+    const chosen = pool.filter((p) => poolSel.includes(p.key));
+    if (chosen.length !== 2) return;
+    setTeams((prev) => [...prev, chosen]);
+    setPool((prev) => prev.filter((p) => !poolSel.includes(p.key)));
+    setPoolSel([]);
+  }
+
+  function splitTeam(index: number) {
+    const team = teams[index];
+    setTeams((prev) => prev.filter((_, i) => i !== index));
+    setPool((prev) => [...prev, ...team]);
+    setGroupMap(({ [teamKey(team)]: _gone, ...rest }) => rest);
+    setQualifyingTeams((prev) => prev.filter((k) => k !== teamKey(team)));
+  }
+
+  const groupOf = (team: Person[], index: number) => groupMap[teamKey(team)] ?? index % Math.max(groupCount, 1);
+
+  function moveToGroup(team: Person[], group: number) {
+    setGroupMap((prev) => ({ ...prev, ...Object.fromEntries(teams.map((tm, i) => [teamKey(tm), prev[teamKey(tm)] ?? groupOf(tm, i)])), [teamKey(team)]: group }));
+  }
+
+  /** A fresh random draw: shuffle, then deal the teams out one group at a time. */
+  function drawGroupsAtRandom() {
+    const next: Record<string, number> = {};
+    shuffled(teams).forEach((team, i) => {
+      next[teamKey(team)] = i % Math.max(groupCount, 1);
+    });
+    setGroupMap(next);
   }
 
   function moveUp(index: number) {
@@ -186,22 +248,30 @@ export default function NewTournament() {
   function setPairing(next: boolean) {
     setDoubles(next);
     setQualifyingTeams([]);
-    setTeams((prev) => chunk(prev.flat(), next ? 2 : 1));
+    setGroupMap({});
+    setPoolSel([]);
+    const all = [...teams.flat(), ...pool];
+    setTeams(next ? [] : chunk(all, 1));
+    setPool(next ? all : []);
   }
 
   function validate(): string | null {
     if (!name.trim()) return t('w_t_err_name');
     if (!sportId) return t('w_t_err_sport');
+    if (pool.length > 0) return t('w_t_err_pool');
     if (teams.some((team) => team.length !== teamSize)) return t('w_t_err_incomplete_team');
     if (teams.length < 2) return t('w_t_err_players', { n: fmtNum(2) });
     if (format === 'groups') {
       if (groupCount < 1 || teams.length < groupCount * 2) {
         return t('w_t_err_groups', { n: fmtNum(Math.max(groupCount, 1) * 2) });
       }
-      const smallest = Math.floor(teams.length / groupCount);
+      const sizes = Array.from({ length: groupCount }, (_, g) => teams.filter((tm, i) => groupOf(tm, i) === g).length);
+      if (sizes.some((n) => n < 2)) return t('w_t_err_group_small');
+      const smallest = Math.min(...sizes);
       if (advancing < 1 || advancing > smallest || advancing * groupCount < 2) {
         return t('w_t_err_advancing', { n: fmtNum(smallest) });
       }
+
     }
     if (useQualifying) {
       const playing = teams.filter(isQualifyingTeam).length;
@@ -212,7 +282,7 @@ export default function NewTournament() {
     return null;
   }
 
-  function toEntry(team: Person[]): NewEntry {
+  function toEntry(team: Person[], index: number): NewEntry {
     const members = team.flatMap((p) => (p.kind === 'member' ? [p.id] : []));
     const guests = team.flatMap((p) =>
       p.kind === 'guest'
@@ -223,6 +293,7 @@ export default function NewTournament() {
       type: doubles ? 'pair' : 'player',
       memberUserIds: members,
       ...(isQualifyingTeam(team) ? { qualifying: true } : {}),
+      ...(format === 'groups' ? { group: groupOf(team, index) } : {}),
       ...(guests.length ? { guests } : {}),
       // The server names entries that contain a guest; name member pairs here.
       ...(!guests.length && doubles ? { name: team.map((p) => p.name).join(' + ') } : {}),
@@ -234,8 +305,9 @@ export default function NewTournament() {
     setError(problem);
     if (problem) return;
 
-    // Group allocation follows entry order, so a random draw is shuffled here.
-    const ordered = format === 'groups' && randomDraw ? shuffled(teams) : teams;
+    // Groups are placed explicitly (see the group editor), so entry order
+    // carries no meaning for them.
+    const ordered = teams;
     const rules: Record<Format, Record<string, unknown>> = {
       knockout: {
         variant: 'single',
@@ -243,7 +315,12 @@ export default function NewTournament() {
         ...(useQualifying ? { qualifiers } : {}),
       },
       league: { variant: 'roundRobin', legs },
-      groups: { variant: 'groupKnockout', numberOfGroups: groupCount, advancingPerGroup: advancing },
+      groups: {
+        variant: 'groupKnockout',
+        numberOfGroups: groupCount,
+        advancingPerGroup: advancing,
+        ...(effectivePairing === 'adjacentGroups' ? { knockoutPairing: 'adjacentGroups' } : {}),
+      },
     };
 
     setBusy(true);
@@ -254,9 +331,9 @@ export default function NewTournament() {
         name: name.trim(),
         formatType: format === 'knockout' ? 'bracket' : 'pool',
         listed,
-        entries: ordered.map(toEntry),
+        entries: ordered.map((team, i) => toEntry(team, i)),
         formatRulesConfig: rules[format],
-        ...(presets ? { scoringFormatConfig: { preset } } : {}),
+        ...(presets ? { scoringFormatConfig: { preset, noAd } } : {}),
       });
       qc.invalidateQueries({ queryKey: ['my-competitions'] });
       qc.invalidateQueries({ queryKey: ['competitions'] });
@@ -300,6 +377,24 @@ export default function NewTournament() {
                 ))}
               </Select>
             </Field>
+          )}
+          {presets && (
+            <div className="row row--between">
+              <div>
+                <strong>{t('w_t_noad_label')}</strong>
+                <p className="muted">{t('w_t_noad_hint')}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                className="switch"
+                aria-checked={noAd}
+                aria-label={t('w_t_noad_label')}
+                onClick={() => setNoAd((v) => !v)}
+              >
+                <span className="switch__knob" />
+              </button>
+            </div>
           )}
         </CardBody>
       </Card>
@@ -370,7 +465,10 @@ export default function NewTournament() {
                   type="number"
                   min={1}
                   value={groupCount}
-                  onChange={(e) => setGroupCount(Math.trunc(Number(e.target.value)))}
+                  onChange={(e) => {
+                    setGroupCount(Math.trunc(Number(e.target.value)));
+                    setGroupMap({});
+                  }}
                 />
               </Field>
               <Field label={t('w_t_advancing_count')}>
@@ -384,7 +482,20 @@ export default function NewTournament() {
             </div>
           )}
 
-          {format !== 'league' && (
+          {format === 'groups' && advancing === 1 && isPowerOfTwo(groupCount) && (
+            <Field label={t('w_t_pair_label')} hint={t('w_t_pair_hint')}>
+              <div className="row row--wrap">
+                <Chip selected={pairing === 'bySeed'} onClick={() => setPairing_('bySeed')}>
+                  {t('w_t_pair_seed')}
+                </Chip>
+                <Chip selected={pairing === 'adjacentGroups'} onClick={() => setPairing_('adjacentGroups')}>
+                  {t('w_t_pair_adjacent')}
+                </Chip>
+              </div>
+            </Field>
+          )}
+
+          {format === 'knockout' && (
             <Field label={t('w_t_draw_label')}>
               <div className="row row--wrap">
                 <Chip selected={randomDraw} onClick={() => setRandomDraw(true)}>
@@ -443,6 +554,11 @@ export default function NewTournament() {
                   {isQualifyingTeam(team) ? t('w_t_qual_tag') : t('w_t_qual_direct_tag')}
                 </Chip>
               )}
+              {doubles && (
+                <Button size="sm" kind="ghost" onClick={() => splitTeam(index)}>
+                  {t('w_t_split_team')}
+                </Button>
+              )}
               {index > 0 && (
                 <button type="button" className="icon-btn" onClick={() => moveUp(index)} aria-label={t('w_t_move_up')}>
                   <FiArrowUp size={16} />
@@ -450,6 +566,34 @@ export default function NewTournament() {
               )}
             </div>
           ))}
+
+          {doubles && (
+            <div className="stack">
+              <span className="section-title">{t('w_t_pool_title')}</span>
+              {pool.length === 0 ? (
+                <p className="muted">{t('w_t_pool_empty')}</p>
+              ) : (
+                <>
+                  <p className="muted">{t('w_t_pool_hint')}</p>
+                  <div className="row row--wrap">
+                    {pool.map((p) => (
+                      <span key={p.key} className="row">
+                        <Chip selected={poolSel.includes(p.key)} onClick={() => togglePoolSel(p.key)}>
+                          {p.name}
+                        </Chip>
+                        <button type="button" className="icon-btn" onClick={() => remove(p.key)} aria-label={t('w_t_remove')}>
+                          <FiX size={14} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <Button size="sm" kind="primary" disabled={poolSel.length !== 2} onClick={makeTeam}>
+                    {t('w_t_make_team')}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
 
           {addError && <ErrorBox message={addError} />}
           {notice && <p className="muted">{notice}</p>}
@@ -496,6 +640,48 @@ export default function NewTournament() {
           )}
         </CardBody>
       </Card>
+
+      {format === 'groups' && teams.length > 0 && (
+        <Card>
+          <CardBody>
+            <div className="row row--between">
+              <span className="section-title">{t('w_t_groups_edit_title')}</span>
+              <Button size="sm" kind="ghost" onClick={drawGroupsAtRandom}>
+                {t('w_t_groups_redraw')}
+              </Button>
+            </div>
+            <p className="muted">{t('w_t_groups_hint')}</p>
+            {Array.from({ length: Math.max(groupCount, 1) }, (_, g) => {
+              const members = teams.map((team, i) => ({ team, i })).filter(({ team, i }) => groupOf(team, i) === g);
+              return (
+                <div className="stack" key={g}>
+                  <strong>{t('w_t_group', { n: LETTERS[g] ?? String(g + 1) })}</strong>
+                  {members.length === 0 && <p className="muted">{t('w_t_group_empty')}</p>}
+                  {members.map(({ team }) => (
+                    <div className="roster-row" key={teamKey(team)}>
+                      <span dir="auto" className="roster-row__name" style={{ flex: 1, minWidth: 0 }}>
+                        {team.map((p) => p.name).join(' + ')}
+                      </span>
+                      <Select
+                        style={{ width: 120, flex: 'none' }}
+                        value={g}
+                        aria-label={t('w_t_group_move')}
+                        onChange={(e) => moveToGroup(team, Number(e.target.value))}
+                      >
+                        {Array.from({ length: Math.max(groupCount, 1) }, (_, k) => (
+                          <option key={k} value={k}>
+                            {t('w_t_group', { n: LETTERS[k] ?? String(k + 1) })}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </CardBody>
+        </Card>
+      )}
 
       <Card>
         <CardBody>

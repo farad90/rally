@@ -214,6 +214,11 @@ export class StandingsService {
       );
     }
 
+    const tiedAt = new Map<number, string[]>();
+    for (const [entryId, pts] of points) {
+      tiedAt.set(pts, [...(tiedAt.get(pts) ?? []), entryId]);
+    }
+
     const compareByTiebreaker = (
       a: string,
       b: string,
@@ -222,10 +227,17 @@ export class StandingsService {
       const ra = records.get(a)!;
       const rb = records.get(b)!;
       switch (breaker) {
-        case 'headToHead':
-          if (ra.headToHead[b] === 'win') return -1;
-          if (ra.headToHead[b] === 'loss') return 1;
-          return 0;
+        case 'headToHead': {
+          // Only ever called for entries on equal points. Count wins against
+          // the whole tied group: with two tied this is the direct result,
+          // and with three or more it stays a consistent ordering (a circle
+          // A>B>C>A gives everyone one win, so the next tiebreaker decides
+          // instead of the sort seeing a contradictory pairwise order).
+          const tied = tiedAt.get(points.get(a) ?? 0) ?? [];
+          const winsInGroup = (r: PoolRecord) =>
+            tied.filter((id) => r.headToHead[id] === 'win').length;
+          return winsInGroup(rb) - winsInGroup(ra);
+        }
         case 'setRatio':
           return rb.setsFor - rb.setsAgainst - (ra.setsFor - ra.setsAgainst);
         case 'gameRatio':

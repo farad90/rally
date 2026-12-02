@@ -13,6 +13,7 @@ function presetLabel(key: string): string | undefined {
   if (key === 'standardBestOf3') return t('w_preset_standard');
   if (key === 'bestOf3MatchTiebreak') return t('w_preset_match_tiebreak', { n: fmtNum(10) });
   if (key === 'proSet') return t('w_preset_pro_set', { a: fmtNum(8), b: fmtNum(10) });
+  if (key === 'singleSet') return t('w_t_preset_single');
   return undefined;
 }
 
@@ -193,9 +194,11 @@ export default function ReportResult() {
             </div>
           ))}
           <div className="row">
-            <Button size="sm" kind="ghost" onClick={() => setSets((prev) => [...prev, { you: '', opp: '' }])}>
-              {t('w_add_unit', { unit: unitLabel })}
-            </Button>
+            {!(rules.model === 'sets' && rules.unitsToWin === 1) && (
+              <Button size="sm" kind="ghost" onClick={() => setSets((prev) => [...prev, { you: '', opp: '' }])}>
+                {t('w_add_unit', { unit: unitLabel })}
+              </Button>
+            )}
             {sets.length > 1 && (
               <Button size="sm" kind="ghost" onClick={() => setSets((prev) => prev.slice(0, -1))}>
                 {t('w_remove_last_unit', { unit: unitLabel })}

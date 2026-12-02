@@ -126,9 +126,11 @@ export function ScoreSheet({
         </div>
 
         <div className="row row--wrap">
-          <Button size="sm" kind="ghost" onClick={() => setRows((prev) => [...prev, { a: '', b: '' }])}>
-            {t('w_add_unit', { unit })}
-          </Button>
+          {!(rules.model === 'sets' && rules.unitsToWin === 1) && (
+            <Button size="sm" kind="ghost" onClick={() => setRows((prev) => [...prev, { a: '', b: '' }])}>
+              {t('w_add_unit', { unit })}
+            </Button>
+          )}
           {rows.length > 1 && (
             <Button size="sm" kind="ghost" onClick={() => setRows((prev) => prev.slice(0, -1))}>
               {t('w_remove_last_unit', { unit })}

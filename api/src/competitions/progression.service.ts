@@ -12,7 +12,10 @@ import {
   buildBackdrawShape,
 } from './engine/backdraw';
 import { computeBoxRollover } from './engine/box-rollover';
-import { seedGroupQualifiers } from './engine/group-qualifiers';
+import {
+  seedAdjacentGroupWinners,
+  seedGroupQualifiers,
+} from './engine/group-qualifiers';
 import {
   BracketRules,
   CompassDirection,
@@ -773,7 +776,20 @@ export class ProgressionService {
           .sort((a, b) => rankById.get(a)! - rankById.get(b)!)
           .slice(0, advancingPerGroup),
       );
-    const advancing = seedGroupQualifiers(qualifiers);
+    let advancing: string[];
+    if (
+      (stage.config as { knockoutPairing?: string } | null)?.knockoutPairing ===
+      'adjacentGroups'
+    ) {
+      if (advancingPerGroup !== 1) {
+        throw new BadRequestException(
+          'Pairing neighbouring groups needs exactly one qualifier per group',
+        );
+      }
+      advancing = seedAdjacentGroupWinners(qualifiers.map((g) => g[0]));
+    } else {
+      advancing = seedGroupQualifiers(qualifiers);
+    }
 
     const placeholder = await this.findCustomPlaceholderStage(poolStageId);
     if (placeholder) {

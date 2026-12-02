@@ -9,6 +9,13 @@ export type PoolVariant = 'roundRobin' | 'groupKnockout' | 'swiss';
 export type Tiebreaker =
   'headToHead' | 'setRatio' | 'gameRatio' | 'random' | 'buchholz';
 export type CrossGroupSeeding = 'avoidSameGroupEarly' | 'straightSeeded';
+/**
+ * How the group winners meet in the knockout's first round. `bySeed` is the
+ * standard draw (A1 plays the last winner, B1 the one before it).
+ * `adjacentGroups` pairs neighbouring groups: A1-B1, C1-D1, ... — one
+ * qualifier per group and a power-of-two number of groups only.
+ */
+export type KnockoutPairing = 'bySeed' | 'adjacentGroups';
 
 export interface PoolRules {
   variant: PoolVariant;
@@ -27,6 +34,7 @@ export interface PoolRules {
   numberOfGroups?: number; // auto from capacity (~4/group) if omitted
   advancingPerGroup?: number;
   crossGroupSeeding?: CrossGroupSeeding;
+  knockoutPairing?: KnockoutPairing;
 
   // §3.3 Swiss (fast-follow — typed now, not engine-wired this phase)
   numberOfRounds?: number;

@@ -19,6 +19,9 @@ import { ActivityService } from '../activity/activity.service';
 import { TelegramCharterPosterService } from '../notifications/telegram-charter-poster';
 import { BoxRolloverService } from './box-rollover/box-rollover.service';
 import { BoxLeagueRules } from './format-rules/box-league-rules';
+import { PoolRules } from './format-rules/pool-rules';
+import { arrangeManualGroups } from './engine/manual-groups';
+import { EntryInput } from './seeding.service';
 import { ProfileVisibilityService } from '../social/profile-visibility.service';
 import { CommunitiesService } from '../communities/communities.service';
 import { GuestPlayersService } from '../guest-players/guest-players.service';
@@ -37,6 +40,42 @@ export class CompetitionsService {
     private readonly communities: CommunitiesService,
     private readonly guestPlayers: GuestPlayersService,
   ) {}
+
+  /**
+   * Group + knockout draws: a hand-made draw must place every entry in a
+   * real group of at least two, and "neighbouring groups meet first" only
+   * makes sense with one qualifier from a power-of-two number of groups.
+   */
+  private assertGroupDraw(rules: PoolRules, entries: EntryInput[]) {
+    if (rules.variant !== 'groupKnockout') return;
+    const groups = rules.numberOfGroups;
+    if (entries.some((e) => e.group !== undefined)) {
+      if (!groups) {
+        throw new BadRequestException(
+          'Entries carry groups but numberOfGroups is not set',
+        );
+      }
+      try {
+        const { groups: placed } = arrangeManualGroups(entries, groups);
+        const smallest = Math.min(...placed.map((g) => g.length));
+        if (rules.advancingPerGroup && rules.advancingPerGroup > smallest) {
+          throw new Error(
+            `advancingPerGroup (${rules.advancingPerGroup}) is larger than the smallest group (${smallest})`,
+          );
+        }
+      } catch (e) {
+        throw new BadRequestException((e as Error).message);
+      }
+    }
+    if (rules.knockoutPairing === 'adjacentGroups') {
+      const n = groups ?? 0;
+      if (rules.advancingPerGroup !== 1 || n < 2 || (n & (n - 1)) !== 0) {
+        throw new BadRequestException(
+          'Neighbouring groups can meet first only with one qualifier per group and 2, 4, 8, ... groups',
+        );
+      }
+    }
+  }
 
   async create(userId: string, dto: CreateCompetitionDto) {
     const sport = await this.prisma.sportConfig.findUnique({
@@ -85,6 +124,11 @@ export class CompetitionsService {
     // challenge), which someone without an account cannot do.
     if (dto.formatType === 'ladder') this.assertNoGuests(dto);
     const entries = await this.guestPlayers.resolveEntries(userId, dto.entries);
+    // Checked before anything is written: a refused draw must not leave a
+    // half-made competition behind.
+    if (dto.formatType === 'pool') {
+      this.assertGroupDraw(formatRulesConfig as PoolRules, entries);
+    }
 
     const competition = await this.prisma.competition.create({
       data: {

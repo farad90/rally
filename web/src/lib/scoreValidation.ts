@@ -47,7 +47,7 @@ export function resolveScoringRules(sportId: string, config: Record<string, unkn
   const preset = sportId === 'tennis' && typeof config?.preset === 'string' ? config.preset : undefined;
   return {
     model: 'sets',
-    unitsToWin: preset === 'proSet' ? 1 : 2,
+    unitsToWin: preset === 'proSet' || preset === 'singleSet' ? 1 : 2,
     isProSet: preset === 'proSet',
     matchTiebreakDecider: preset === 'bestOf3MatchTiebreak',
     pointsToWin: 0,

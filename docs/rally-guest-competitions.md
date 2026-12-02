@@ -14,6 +14,7 @@ mobile number; draws and results can be exported as PDF and image.
 | 4 | Mobile verification in `web/`, then claim and merge | Not started — needs SMS delivery (Kavenegar) |
 | 3b | Order of play (courts, start times, "followed by", "not before") and player photos in the draw | Done |
 | 3c | Qualifying round before a knockout draw | Done |
+| 3d | Mixed-doubles groups: one-set-to-6 (no-ad) scoring, hand-made group draw, neighbouring groups meet first, players-then-teams | Done |
 | Later | Other bracket variants, team, box, custom, a real Swiss pairing | Not started |
 
 ## Phase 1 contract
@@ -120,6 +121,14 @@ mobile number; draws and results can be exported as PDF and image.
 - The order of play skips byes and, when it places matches automatically, never
   starts a round before the earlier round has finished.
 
+## Phase 3d (hand-made groups, one-set format)
+
+- Scoring preset `singleSet` (tennis): one set to six games (6-0..6-4, 7-5, 7-6), no deciding set; a second set is refused. `noAd` is sent as `scoringFormatConfig.noAd` (informational: points inside a game are not recorded).
+- Group + knockout: each entry may carry `group` (0 = group A). Either every entry has one or none (then the snake draft applies). Every group needs at least two entries and `advancingPerGroup` may not exceed the smallest group. Refused before anything is written. Entries are ordered group by group, so the group with the lowest seed is A.
+- Pool rule `knockoutPairing: 'adjacentGroups'` (one qualifier per group, 2/4/8... groups): the knockout's first round is A1–B1, C1–D1, ... Default `bySeed` is unchanged.
+- Standings: a circular tie (A>B>C>A) used to feed an inconsistent pairwise comparator to the sort; head-to-head now counts wins against the whole tied group, so the next tiebreaker (set ratio, then game difference) decides. If those are all equal the order is arbitrary (`random`).
+- Web wizard: in doubles every player is added on their own and waits in "Players without a team" until two are made a team; a group editor shows each group, with a random re-draw and a per-team move.
+
 ## Rules for phase 4 (claim and merge)
 
 - Offer a claim only for a **verified** mobile (`AuthMethod{type:'mobile'}`);
@@ -133,7 +142,7 @@ mobile number; draws and results can be exported as PDF and image.
 ## Known gaps
 
 - Guests have no photo: there is no way to upload one for a guest yet.
-- A competition's groups are drawn when it is created and cannot be redrawn or edited afterwards.
+- A competition's groups are chosen when it is created (random or by hand) and cannot be redrawn or edited afterwards.
 - A qualifying round needs a power-of-two number of qualifiers, and the main draw is drawn after it (not shown beforehand with "Qualifier" slots).
 - No way to add or replace an entry after a competition is created (ladder and
   self-service join aside), or to delete a competition.

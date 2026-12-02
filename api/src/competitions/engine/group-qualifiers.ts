@@ -47,3 +47,25 @@ export function seedGroupQualifiers(groups: string[][]): string[] {
   }
   return seeded;
 }
+
+/**
+ * Seed order for a knockout where neighbouring groups' winners meet first:
+ * `winners` are the group winners in group order (A, B, C, D, ...), and the
+ * first round is A-B, C-D, ... Returns the list in SEED order (what the
+ * bracket builder expects): the draw's slot `i` holds `winners[i]`, and a
+ * slot's seed is `standardSeedOrder(size)[i]`.
+ *
+ * Needs a power-of-two number of winners (a draw with byes has no neighbour
+ * to pair a bye-holder with).
+ */
+export function seedAdjacentGroupWinners(winners: string[]): string[] {
+  const size = winners.length;
+  if (size < 2 || size !== nextPowerOfTwo(size)) {
+    throw new Error('adjacentGroups needs 2, 4, 8, ... group winners');
+  }
+  const seeded = new Array<string>(size);
+  standardSeedOrder(size).forEach((seed, slot) => {
+    seeded[seed - 1] = winners[slot];
+  });
+  return seeded;
+}
