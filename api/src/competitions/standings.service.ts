@@ -149,6 +149,10 @@ export class StandingsService {
         !fixture.result?.winnerEntryId
       )
         continue;
+      // A player's report counts only once confirmed. (Walkovers and
+      // derived team ties have no reporter and always count.)
+      if (fixture.result.reportedByUserId && !fixture.result.confirmedByUserId)
+        continue;
       const winnerId = fixture.result.winnerEntryId;
       const loserId =
         winnerId === fixture.entryAId ? fixture.entryBId : fixture.entryAId;

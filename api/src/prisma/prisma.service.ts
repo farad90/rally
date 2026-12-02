@@ -22,6 +22,9 @@ export class PrismaService
       adapter: new PrismaPg({
         connectionString: config.getOrThrow<string>('DATABASE_URL'),
       }),
+      // Drawing a competition writes one row per fixture inside a single
+      // transaction; a 40-player league (780 matches) overran the 5s default.
+      transactionOptions: { timeout: 60_000, maxWait: 10_000 },
     });
   }
 

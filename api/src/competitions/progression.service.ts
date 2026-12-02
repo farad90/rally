@@ -12,6 +12,7 @@ import {
   buildBackdrawShape,
 } from './engine/backdraw';
 import { computeBoxRollover } from './engine/box-rollover';
+import { seedGroupQualifiers } from './engine/group-qualifiers';
 import {
   BracketRules,
   CompassDirection,
@@ -41,7 +42,13 @@ interface BoxStageConfig extends BoxLeagueRules {
 interface BracketStageConfig extends BracketRules {
   drawSize: number;
   bracketSection?:
-    'winners' | 'losers' | 'final' | 'main' | 'backdraw' | 'compass';
+    | 'winners'
+    | 'losers'
+    | 'final'
+    | 'main'
+    | 'backdraw'
+    | 'compass'
+    | 'qualifying';
   backdrawFeedRounds?: number[];
   compassChain?: CompassDirection[];
   compassChainIndex?: number;
@@ -631,6 +638,68 @@ export class ProgressionService {
     return bracketStageId;
   }
 
+  /**
+   * Qualifying round → main draw. Organizer-triggered once every qualifying
+   * match has a winner. The main draw is the direct entries (top seeds, in
+   * seed order) followed by the qualifiers, so the qualifiers are the lowest
+   * seeds and meet the top seeds early, as in a tennis draw.
+   */
+  async advanceQualifiersToMain(stageId: string, userId: string) {
+    const stage = await this.prisma.stage.findUniqueOrThrow({
+      where: { id: stageId },
+      include: { entries: { orderBy: { seed: 'asc' } } },
+    });
+    await this.assertIsOrganizer(stage.competitionId, userId);
+    const config = stage.config as unknown as BracketStageConfig & {
+      playRounds?: number;
+    };
+    if (config.bracketSection !== 'qualifying' || !config.playRounds) {
+      throw new BadRequestException('This stage is not a qualifying round');
+    }
+    const alreadyDrawn = await this.prisma.progressionRule.count({
+      where: { fromStageId: stageId, toAction: 'qualifyingToMain' },
+    });
+    if (alreadyDrawn > 0) {
+      throw new BadRequestException('The main draw has already been drawn');
+    }
+
+    const fixtures = await this.prisma.fixture.findMany({
+      where: { stageId, parentFixtureId: null },
+      include: { result: true },
+    });
+    const finalRound = fixtures.filter((f) => f.round === config.playRounds);
+    if (finalRound.some((f) => !f.result?.winnerEntryId)) {
+      throw new BadRequestException(
+        'Every qualifying match needs a result before the main draw',
+      );
+    }
+    const seed = new Map(stage.entries.map((e) => [e.id, e.seed ?? 0]));
+    const qualifiers = finalRound
+      .map((f) => f.result!.winnerEntryId!)
+      .sort((a, b) => (seed.get(a) ?? 0) - (seed.get(b) ?? 0));
+    const inQualifying = new Set(
+      fixtures.flatMap((f) => [f.entryAId, f.entryBId]),
+    );
+    const direct = stage.entries
+      .filter((e) => !inQualifying.has(e.id))
+      .map((e) => e.id);
+
+    const mainStageId = await this.createBracketFromEntries(
+      stage.competitionId,
+      stage.order + 1,
+      [...direct, ...qualifiers],
+    );
+    await this.prisma.progressionRule.create({
+      data: {
+        fromStageId: stageId,
+        fromCondition: { type: 'qualifiers', n: qualifiers.length },
+        toStageId: mainStageId,
+        toAction: 'qualifyingToMain',
+      },
+    });
+    return mainStageId;
+  }
+
   /** v2.4 §3.2 Group+Knockout — organizer-triggered once group play is complete. */
   async advancePoolToKnockout(
     poolStageId: string,
@@ -641,8 +710,20 @@ export class ProgressionService {
       where: { id: poolStageId },
     });
     await this.assertIsOrganizer(stage.competitionId, userId);
+    if (!Number.isInteger(advancingPerGroup) || advancingPerGroup < 1) {
+      throw new BadRequestException('advancingPerGroup must be at least 1');
+    }
+    const drawn = await this.prisma.fixture.count({
+      where: {
+        stage: { progressionRulesTo: { some: { fromStageId: poolStageId } } },
+      },
+    });
+    if (drawn > 0) {
+      throw new BadRequestException('The knockout has already been drawn');
+    }
     const standings = await this.prisma.standingEntry.findMany({
       where: { stageId: poolStageId },
+      include: { entry: { select: { seed: true } } },
     });
 
     // Fixtures don't carry an explicit group id in this schema — groups are
@@ -679,13 +760,20 @@ export class ProgressionService {
     }
 
     const rankById = new Map(standings.map((s) => [s.entryId, s.rank]));
-    const advancing: string[] = [];
-    for (const group of groups) {
-      const sorted = [...group].sort(
-        (a, b) => rankById.get(a)! - rankById.get(b)!,
+    // Group A is the one holding the top seed, and so on.
+    const seedById = new Map(
+      standings.map((s) => [s.entryId, s.entry?.seed ?? 0]),
+    );
+    const firstSeed = (group: string[]) =>
+      Math.min(...group.map((id) => seedById.get(id)!));
+    const qualifiers = [...groups]
+      .sort((a, b) => firstSeed(a) - firstSeed(b))
+      .map((group) =>
+        [...group]
+          .sort((a, b) => rankById.get(a)! - rankById.get(b)!)
+          .slice(0, advancingPerGroup),
       );
-      advancing.push(...sorted.slice(0, advancingPerGroup));
-    }
+    const advancing = seedGroupQualifiers(qualifiers);
 
     const placeholder = await this.findCustomPlaceholderStage(poolStageId);
     if (placeholder) {

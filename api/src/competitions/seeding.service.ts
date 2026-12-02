@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { EntryType, Prisma, StageType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -25,6 +25,8 @@ export interface EntryInput {
   name?: string;
   rating?: number;
   seed?: number;
+  /** Starts in the qualifying round rather than the main draw. */
+  qualifying?: boolean;
 }
 
 /**
@@ -144,6 +146,11 @@ export class SeedingService {
         this.seedBracketWithBackdraw(tx, competitionId, entries, rules),
       );
     }
+    if (rules.qualifiers) {
+      return this.prisma.$transaction((tx) =>
+        this.seedQualifying(tx, competitionId, entries, rules),
+      );
+    }
     return this.prisma.$transaction((tx) =>
       this.seedSingleElimination(tx, competitionId, entries, rules),
     );
@@ -165,8 +172,11 @@ export class SeedingService {
     orderedEntryIds: string[],
     drawSize: number,
     byePolicy: 'topSeedsFirst' | 'random',
+    /** Stop after this many rounds (a qualifying draw is a knockout cut off
+     *  early; its last round's winners are the qualifiers). */
+    playRounds?: number,
   ) {
-    const rounds = totalRounds(drawSize);
+    const rounds = Math.min(totalRounds(drawSize), playRounds ?? Infinity);
     const round1 = buildFirstRoundPairings(
       orderedEntryIds,
       drawSize,
@@ -178,6 +188,13 @@ export class SeedingService {
       { id: string; entryAId: string | null; entryBId: string | null }[]
     > = {};
 
+    // The progression engine finds a match's place in its round by
+    // (createdAt, id), so creation order has to be recorded unambiguously —
+    // two inserts can otherwise share a millisecond.
+    const base = Date.now();
+    let sequence = 0;
+    const createdAt = () => new Date(base + sequence++);
+
     roundFixtures[1] = [];
     for (const pairing of round1) {
       const fixture = await tx.fixture.create({
@@ -187,6 +204,7 @@ export class SeedingService {
           entryAId: pairing.slotA.entryId,
           entryBId: pairing.slotB.entryId,
           status: 'pending',
+          createdAt: createdAt(),
         },
       });
       roundFixtures[1].push(fixture);
@@ -196,7 +214,7 @@ export class SeedingService {
       const matchesInRound = drawSize / 2 ** round;
       for (let i = 0; i < matchesInRound; i++) {
         const fixture = await tx.fixture.create({
-          data: { stageId, round, status: 'pending' },
+          data: { stageId, round, status: 'pending', createdAt: createdAt() },
         });
         roundFixtures[round].push({
           id: fixture.id,
@@ -239,6 +257,73 @@ export class SeedingService {
     }
 
     return roundFixtures;
+  }
+
+  /**
+   * Single elimination with a qualifying round. Stage 0 holds every entry:
+   * the direct entries (no match yet) and the qualifying ones, who play a
+   * knockout cut off after `r` rounds, leaving exactly `qualifiers` winners.
+   * The main draw is built later by ProgressionService.advanceQualifiersToMain
+   * from the direct entries (top seeds) followed by those winners.
+   */
+  private async seedQualifying(
+    tx: Prisma.TransactionClient,
+    competitionId: string,
+    entries: EntryInput[],
+    rules: BracketRules,
+  ) {
+    const qualifiers = rules.qualifiers!;
+    const direct = entries.filter((e) => !e.qualifying);
+    const playing = entries.filter((e) => e.qualifying);
+    if (
+      !Number.isInteger(qualifiers) ||
+      qualifiers < 1 ||
+      (qualifiers & (qualifiers - 1)) !== 0
+    ) {
+      throw new BadRequestException(
+        'Qualifiers must be a power of two (1, 2, 4, 8...)',
+      );
+    }
+    if (playing.length <= qualifiers) {
+      throw new BadRequestException(
+        'The qualifying round needs more players than places in the main draw',
+      );
+    }
+    if (direct.length + qualifiers < 2) {
+      throw new BadRequestException('The main draw needs at least two places');
+    }
+    // Fewest rounds that cut the field down to `qualifiers` winners.
+    const playRounds = Math.ceil(Math.log2(playing.length / qualifiers));
+    const drawSize = qualifiers * 2 ** playRounds;
+    const stage = await tx.stage.create({
+      data: {
+        competitionId,
+        type: StageType.bracket,
+        order: 0,
+        config: {
+          ...rules,
+          drawSize,
+          playRounds,
+          bracketSection: 'qualifying',
+        },
+      },
+    });
+    const orderedDirect = this.orderBySeeding(direct, rules.seedingMethod);
+    const orderedPlaying = this.orderBySeeding(playing, rules.seedingMethod);
+    const created = await this.createEntries(
+      stage.id,
+      [...orderedDirect, ...orderedPlaying],
+      tx,
+    );
+    await this.createSingleEliminationShells(
+      tx,
+      stage.id,
+      created.slice(orderedDirect.length).map((e) => e.id),
+      drawSize,
+      rules.byePolicy,
+      playRounds,
+    );
+    return stage.id;
   }
 
   private async seedSingleElimination(

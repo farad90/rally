@@ -283,6 +283,7 @@ export class GuestPlayersService {
       name: entry.name,
       rating: entry.rating,
       seed: entry.seed,
+      qualifying: entry.qualifying,
     };
   }
 }

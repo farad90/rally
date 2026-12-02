@@ -659,7 +659,7 @@ export class ResultsService {
   ): Promise<{ id: string; data: object } | null> {
     const section = (fixture.stage.config as { bracketSection?: string })
       .bracketSection;
-    if (section) {
+    if (section && section !== 'qualifying') {
       throw new BadRequestException(
         'In this bracket format only the score can be corrected, not the winner',
       );

@@ -57,6 +57,12 @@ class EntryInputDto {
   @IsOptional()
   @IsNumber()
   seed?: number;
+
+  /** Plays the qualifying round instead of entering the main draw directly
+   *  (only meaningful with `formatRulesConfig.qualifiers`). */
+  @IsOptional()
+  @IsBoolean()
+  qualifying?: boolean;
 }
 
 /**

@@ -78,6 +78,7 @@ function makeService(
         .fn()
         .mockResolvedValue([{ entryAId: 'entry-1', entryBId: 'entry-2' }]),
       create: jest.fn().mockResolvedValue(undefined),
+      count: jest.fn().mockResolvedValue(0),
     },
     entry: {
       findUniqueOrThrow: jest

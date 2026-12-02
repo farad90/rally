@@ -17,6 +17,8 @@ import { CommunitiesModule } from '../communities/communities.module';
 import { MatchesController } from './matches.controller';
 import { GuestPlayersModule } from '../guest-players/guest-players.module';
 
+import { OrderOfPlayService } from './order-of-play/order-of-play.service';
+
 @Module({
   imports: [
     CompetitionsEngineModule,
@@ -43,7 +45,12 @@ import { GuestPlayersModule } from '../guest-players/guest-players.module';
     FixtureSchedulingController,
     MatchesController,
   ],
-  providers: [CompetitionsService, ResultsService, CharterService],
+  providers: [
+    CompetitionsService,
+    ResultsService,
+    CharterService,
+    OrderOfPlayService,
+  ],
   exports: [ResultsService],
 })
 export class CompetitionsModule {}

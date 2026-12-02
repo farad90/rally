@@ -24,6 +24,11 @@ export interface BracketRules {
   walkoverPolicy: 'opponentAdvances' | 'organizerReview';
   resultReportingWindowHours: number;
 
+  // Qualifying round (Single Elimination only): how many players come out of
+  // it into the main draw. A power of two, since the qualifying draw is a
+  // knockout cut off after enough rounds to leave exactly this many.
+  qualifiers?: number;
+
   // §2.2 Double Elimination
   bracketResetOnFinal?: boolean;
   // §2.3 Compass Draw

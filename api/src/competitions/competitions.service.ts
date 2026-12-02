@@ -23,6 +23,7 @@ import { ProfileVisibilityService } from '../social/profile-visibility.service';
 import { CommunitiesService } from '../communities/communities.service';
 import { GuestPlayersService } from '../guest-players/guest-players.service';
 import { ActivityCardData } from '../activity/activity.service';
+import { initialsFor } from '../common/user-derived';
 
 @Injectable()
 export class CompetitionsService {
@@ -326,8 +327,13 @@ export class CompetitionsService {
       include: {
         stages: {
           include: {
-            entries: true,
-            fixtures: { include: { result: true } },
+            entries: { orderBy: [{ seed: 'asc' }, { createdAt: 'asc' }] },
+            // The same order the progression engine uses, so a client can
+            // draw a bracket from the array as it arrives.
+            fixtures: {
+              include: { result: true },
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            },
             standingEntries: { orderBy: { rank: 'asc' } },
           },
           orderBy: { order: 'asc' },
@@ -338,7 +344,91 @@ export class CompetitionsService {
     if (viewerUserId !== undefined) {
       await this.redactFixtureResultsForPrivacy(competition, viewerUserId);
     }
+    await this.attachPeople(competition);
     return { ...competition, initialStageId: highlightStageId };
+  }
+
+  /**
+   * `entry.people`: who is in each entry, in display order (members first,
+   * then guests), so a viewer who only has the entry — a share link, no
+   * account — can still show names and photos. Public basics only: a guest's
+   * phone number is never selected here.
+   */
+  private async attachPeople(competition: {
+    stages: Array<{ entries: Array<Record<string, unknown>> }>;
+  }) {
+    const ids = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value.filter((v): v is string => typeof v === 'string')
+        : [];
+    const entries = competition.stages.flatMap((s) => s.entries);
+    const userIds = [...new Set(entries.flatMap((e) => ids(e.memberUserIds)))];
+    const guestIds = [
+      ...new Set(entries.flatMap((e) => ids(e.guestPlayerIds))),
+    ];
+    const [users, guests] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: {
+          id: true,
+          name: true,
+          initials: true,
+          tone: true,
+          avatarUrl: true,
+        },
+      }),
+      this.prisma.guestPlayer.findMany({
+        where: { id: { in: guestIds } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const guestById = new Map(guests.map((g) => [g.id, g]));
+    for (const entry of entries) {
+      entry.people = [
+        ...ids(entry.memberUserIds).flatMap((id) => {
+          const u = userById.get(id);
+          return u
+            ? [
+                {
+                  name: u.name,
+                  initials: u.initials,
+                  tone: u.tone,
+                  avatarUrl: u.avatarUrl,
+                  guest: false,
+                },
+              ]
+            : [];
+        }),
+        ...ids(entry.guestPlayerIds).flatMap((id) => {
+          const g = guestById.get(id);
+          return g
+            ? [
+                {
+                  name: g.name,
+                  initials: initialsFor(g.name),
+                  tone: 'guest',
+                  avatarUrl: null,
+                  guest: true,
+                },
+              ]
+            : [];
+        }),
+      ];
+    }
+  }
+
+  /** Whoever entered or confirmed a score already knows it. */
+  private wroteResult(result: unknown, viewerUserId: string | null) {
+    if (!viewerUserId) return false;
+    const r = result as {
+      reportedByUserId?: string | null;
+      confirmedByUserId?: string | null;
+    };
+    return (
+      r.reportedByUserId === viewerUserId ||
+      r.confirmedByUserId === viewerUserId
+    );
   }
 
   /**
@@ -421,6 +511,7 @@ export class CompetitionsService {
     for (const stage of competition.stages) {
       for (const fixture of stage.fixtures) {
         if (!fixture.result) continue;
+        if (this.wroteResult(fixture.result, viewerUserId)) continue;
         const memberIds = [fixture.entryAId, fixture.entryBId]
           .filter((v): v is string => Boolean(v))
           .flatMap((entryId) => entryMembers.get(entryId) ?? []);

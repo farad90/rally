@@ -835,6 +835,11 @@ model Fixture {
   scheduledAt     DateTime?
   venueId         String?
   court           String?
+  // Organizer's order-of-play slot: { day: 'YYYY-MM-DD', court, seq, kind:
+  // 'at'|'notBefore'|'after', time?: 'HH:mm' }. Wall-clock at the venue, not a
+  // UTC instant: "16:00" must read 16:00 to every viewer. Planning only —
+  // no deadlines, notifications or Activity hang off it (unlike scheduledAt).
+  playSlot        Json?
   round           Int?
   status          FixtureStatus @default(pending)
   result          Result?

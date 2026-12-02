@@ -211,6 +211,72 @@ describe('Guest competitions (e2e)', () => {
     }
   });
 
+  it('leaves an unconfirmed player report out of the table', async () => {
+    const competition = await create({
+      name: 'Pending report',
+      formatType: 'pool',
+      formatRulesConfig: { variant: 'roundRobin' },
+      entries: [
+        { type: 'player', memberUserIds: [member.userId], name: 'Member' },
+        guestEntry('First'),
+        guestEntry('Second'),
+      ],
+    });
+    const stage = competition.stages[0];
+    const memberEntry = stage.entries.find((e) => e.memberUserIds.length)!;
+    const mine = stage.fixtures.find((f) =>
+      [f.entryAId, f.entryBId].includes(memberEntry.id),
+    )!;
+    const guestsOnly = stage.fixtures.find(
+      (f) => ![f.entryAId, f.entryBId].includes(memberEntry.id),
+    )!;
+    await request(server())
+      .post(`/fixtures/${mine.id}/result`)
+      .set(auth(member))
+      .send({
+        sets: [
+          { you: 6, opp: 0 },
+          { you: 6, opp: 0 },
+        ],
+      })
+      .expect(201);
+    await record(guestsOnly.id, 'a').expect(201);
+
+    const standing = (await load(competition.id)).stages[0] as Stage & {
+      standingEntries: { entryId: string; points: number }[];
+    };
+    expect(
+      standing.standingEntries.find((s) => s.entryId === memberEntry.id)!
+        .points,
+    ).toBe(0);
+  });
+
+  it('shows the organizer the result they entered for a private player', async () => {
+    await prisma.user.update({
+      where: { id: member.userId },
+      data: { profileVisibility: 'private' },
+    });
+    const competition = await create({
+      name: 'Private player',
+      formatType: 'pool',
+      entries: [
+        { type: 'player', memberUserIds: [member.userId], name: 'Member' },
+        guestEntry('Opponent'),
+      ],
+    });
+    const fixture = competition.stages[0].fixtures[0];
+    await record(fixture.id, 'a').expect(201);
+
+    const resultSeenBy = async (p?: Player) => {
+      const req = request(server()).get(`/competitions/${competition.id}`);
+      const res = await (p ? req.set(auth(p)) : req).expect(200);
+      return (res.body as { stages: Stage[] }).stages[0].fixtures[0].result;
+    };
+    expect(await resultSeenBy(organizer)).not.toBeNull();
+    expect(await resultSeenBy(stranger)).toBeNull();
+    expect(await resultSeenBy()).toBeNull();
+  });
+
   it('lets the organizer correct a winner until the next match is played', async () => {
     const competition = await create({
       name: 'Corrections',
@@ -269,8 +335,13 @@ describe('Guest competitions (e2e)', () => {
     );
     expectCompleteBracket(knockout);
 
-    // the knockout was drawn from these results
+    // the knockout was drawn from these results, and only once
     await record(groupStage.fixtures[0].id, 'b').expect(400);
+    await request(server())
+      .post(`/competitions/stages/${groupStage.id}/advance-to-knockout`)
+      .set(auth(organizer))
+      .send({ advancingPerGroup: 2 })
+      .expect(400);
   });
 
   it("keeps each organizer's guest list private and renames flow into draws", async () => {
@@ -307,6 +378,168 @@ describe('Guest competitions (e2e)', () => {
       .delete(`/guest-players/${ali.id}`)
       .set(auth(organizer))
       .expect(409);
+  });
+
+  it('plans an order of play, and shows entries as people without phones', async () => {
+    const competition = await create({
+      name: 'Mixed doubles',
+      formatType: 'pool',
+      formatRulesConfig: { variant: 'roundRobin' },
+      entries: Array.from({ length: 4 }, (_, i) => ({
+        type: 'pair',
+        memberUserIds: i === 0 ? [member.userId] : [],
+        guests: [
+          { name: `Guest${i}A`, phone: `+98912222000${i}` },
+          ...(i === 0 ? [] : [{ name: `Guest${i}B` }]),
+        ],
+      })),
+    });
+
+    // each entry lists its people; a guest never carries a phone
+    const viewed = await request(server())
+      .get(`/competitions/${competition.id}`)
+      .expect(200);
+    expect(JSON.stringify(viewed.body)).not.toContain('+98912222000');
+    const firstEntry = (
+      viewed.body as { stages: { entries: { people: unknown[] }[] }[] }
+    ).stages[0].entries.find((e) => e.people.length === 2)!;
+    expect(firstEntry.people).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ guest: true }),
+        expect.objectContaining({ guest: false }),
+      ]),
+    );
+
+    const [f1, f2, f3] = competition.stages[0].fixtures;
+    const plan = (slots: unknown[], courts = ['Court 1', 'Court 2']) =>
+      request(server())
+        .put(`/competitions/${competition.id}/order-of-play`)
+        .set(auth(organizer))
+        .send({ courts, matchMinutes: 45, slots });
+    const slot = (
+      fixtureId: string,
+      court: string,
+      seq: number,
+      kind: string,
+      time?: string,
+    ) => ({
+      fixtureId,
+      court,
+      day: '2026-12-10',
+      seq,
+      kind,
+      ...(time ? { time } : {}),
+    });
+
+    await request(server())
+      .put(`/competitions/${competition.id}/order-of-play`)
+      .set(auth(stranger))
+      .send({ courts: ['A'], matchMinutes: 45, slots: [] })
+      .expect(403);
+    await plan([slot(f1.id, 'Court 9', 1, 'at', '16:00')]).expect(400);
+    await plan([slot(f1.id, 'Court 1', 1, 'after')]).expect(400);
+    await plan([slot(f1.id, 'Court 1', 1, 'at')]).expect(400);
+    await plan([
+      slot(f1.id, 'Court 1', 1, 'at', '16:00'),
+      slot(f2.id, 'Court 1', 1, 'at', '17:00'),
+    ]).expect(400);
+
+    await plan([
+      slot(f1.id, 'Court 1', 1, 'at', '16:00'),
+      slot(f2.id, 'Court 2', 1, 'at', '16:00'),
+      slot(f3.id, 'Court 1', 2, 'notBefore', '17:00'),
+    ]).expect(200);
+    const planned = await load(competition.id);
+    const slots = new Map(
+      planned.stages[0].fixtures.map((f) => [
+        f.id,
+        (f as unknown as { playSlot: { court: string; time?: string } | null })
+          .playSlot,
+      ]),
+    );
+    expect(slots.get(f3.id)).toMatchObject({ court: 'Court 1', time: '17:00' });
+
+    // replacing the plan clears whatever it leaves out
+    await plan([slot(f1.id, 'Court 1', 1, 'at', '09:00')]).expect(200);
+    const replaced = await load(competition.id);
+    const after = replaced.stages[0].fixtures as unknown as {
+      id: string;
+      playSlot: unknown;
+    }[];
+    expect(after.find((f) => f.id === f2.id)!.playSlot).toBeNull();
+    expect(after.find((f) => f.id === f1.id)!.playSlot).toMatchObject({
+      time: '09:00',
+    });
+  });
+
+  it('plays a qualifying round, then draws the main draw from its winners', async () => {
+    const competition = await create({
+      name: 'With qualifying',
+      formatType: 'bracket',
+      formatRulesConfig: { variant: 'single', qualifiers: 2 },
+      entries: [
+        ...['D1', 'D2'].map((n) => guestEntry(n)),
+        ...['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6'].map((n) => ({
+          ...guestEntry(n),
+          qualifying: true,
+        })),
+      ],
+    });
+    const qualifying = competition.stages[0];
+    // 6 players cut to 2 winners: a draw of 8 played for 2 rounds
+    expect(Math.max(...qualifying.fixtures.map((f) => f.round))).toBe(2);
+    expect(qualifying.entries).toHaveLength(8);
+    const inMatches = new Set(
+      qualifying.fixtures.flatMap((f) => [f.entryAId, f.entryBId]),
+    );
+    expect(qualifying.entries.filter((e) => !inMatches.has(e.id))).toHaveLength(
+      2,
+    );
+
+    await request(server())
+      .post(`/competitions/stages/${qualifying.id}/advance-qualifiers`)
+      .set(auth(organizer))
+      .expect(400);
+    await request(server())
+      .post(`/competitions/stages/${qualifying.id}/advance-qualifiers`)
+      .set(auth(stranger))
+      .expect(403);
+
+    await playOut(competition.id, qualifying.id);
+    const main = await request(server())
+      .post(`/competitions/stages/${qualifying.id}/advance-qualifiers`)
+      .set(auth(organizer))
+      .expect(201);
+
+    const drawn = await load(competition.id);
+    const mainStage = drawn.stages.find((s) => s.id === main.text)!;
+    expect(mainStage.entries).toHaveLength(4);
+    expect(mainStage.entries.slice(0, 2).map((e) => e.name)).toEqual([
+      'D1',
+      'D2',
+    ]);
+    await request(server())
+      .post(`/competitions/stages/${qualifying.id}/advance-qualifiers`)
+      .set(auth(organizer))
+      .expect(400);
+
+    await request(server())
+      .post('/competitions')
+      .set(auth(organizer))
+      .send({
+        sportId: 'tennis',
+        name: 'Bad',
+        formatType: 'bracket',
+        formatRulesConfig: { variant: 'single', qualifiers: 3 },
+        entries: [
+          guestEntry('A'),
+          ...['B', 'C', 'D', 'E'].map((n) => ({
+            ...guestEntry(n),
+            qualifying: true,
+          })),
+        ],
+      })
+      .expect(400);
   });
 
   it('refuses guests in a ladder', async () => {
