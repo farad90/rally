@@ -116,6 +116,16 @@ export class CompetitionsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('stages/:stageId/tie-order')
+  setTieOrder(
+    @Param('stageId') stageId: string,
+    @Body('entryIds') entryIds: string[],
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.progression.setTieOrder(stageId, entryIds, user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post('stages/:stageId/advance-qualifiers')
   advanceQualifiers(
     @Param('stageId') stageId: string,

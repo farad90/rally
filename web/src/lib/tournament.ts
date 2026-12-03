@@ -1,7 +1,7 @@
 /** Helpers for showing a drawn competition (knockout, league, groups),
  *  shared by the screen and the image/PDF export so they cannot disagree. */
 import { currentLocale, fmtNum, t } from '../i18n';
-import type { Competition, Entry, EntryPerson, Fixture, Stage } from '../api/types';
+import type { Competition, Entry, EntryPerson, Fixture, SetScore, Stage } from '../api/types';
 import { hueFor } from '../components/ui';
 
 /** Persian names stay Persian; every other language shows the Latin spelling
@@ -148,6 +148,17 @@ export interface MatchSide {
   muted: boolean;
 }
 
+/** The games a side won in a set; a tiebreak set reads 6, with its tiebreak points after it: 6(7). */
+export function setCell(s: SetScore, side: 'a' | 'b'): string {
+  if (!s.tb) return fmtNum(side === 'a' ? s.a : s.b);
+  return `6(${fmtNum(side === 'a' ? s.tb.a : s.tb.b)})`;
+}
+
+/** A whole set as text: 6-4, or 6-6 (7-5) for a tiebreak. */
+export function setText(s: SetScore): string {
+  return s.tb ? `6-6 (${fmtNum(s.tb.a)}-${fmtNum(s.tb.b)})` : `${fmtNum(s.a)}-${fmtNum(s.b)}`;
+}
+
 export function sideOf(
   f: Fixture,
   side: 'a' | 'b',
@@ -162,7 +173,7 @@ export function sideOf(
           .map((p) => ({ initials: p.initials, color: hueFor(p.tone), url: p.avatarUrl }))
       : [],
     name: entryId ? name(entryId) : isBye(f) ? t('w_t_bye') : t('w_t_tbd'),
-    sets: (f.result?.scoreJson.sets ?? []).map((s) => fmtNum(side === 'a' ? s.a : s.b)),
+    sets: (f.result?.scoreJson.sets ?? []).map((s) => setCell(s, side)),
     won: !!entryId && f.result?.winnerEntryId === entryId,
     muted: !entryId,
   };
@@ -182,6 +193,10 @@ export function standingRow(stage: Stage, entryId: string) {
     wins: standing?.record?.wins ?? 0,
     losses: standing?.record?.losses ?? 0,
     points: standing?.points ?? 0,
+    /** Games won minus games lost; a won tiebreak counts as a one-game win (7-6). */
+    gameDiff: (standing?.record?.gamesFor ?? 0) - (standing?.record?.gamesAgainst ?? 0),
+    /** Level with a neighbour on points and game difference, and nobody has chosen between them. */
+    tied: standing?.record?.tied === true,
   };
 }
 

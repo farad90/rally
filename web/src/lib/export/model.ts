@@ -118,6 +118,11 @@ function bracketBlocks(stage: Stage, name: NameOf, people: PeopleOf): ExportBloc
   return blocks;
 }
 
+/** +3 / -2 / 0 */
+function signed(n: number): string {
+  return n > 0 ? `+${fmtNum(n)}` : n < 0 ? `-${fmtNum(-n)}` : fmtNum(0);
+}
+
 function poolBlocks(stage: Stage, name: NameOf, people: PeopleOf): ExportBlock[] {
   const groups = groupsOf(stage);
   const blocks: ExportBlock[] = [];
@@ -128,7 +133,7 @@ function poolBlocks(stage: Stage, name: NameOf, people: PeopleOf): ExportBlock[]
     });
     blocks.push({
       kind: 'table',
-      head: ['#', t('w_t_col_player'), t('w_t_col_played'), t('w_t_col_won'), t('w_t_col_lost'), t('w_t_col_points')],
+      head: ['#', t('w_t_col_player'), t('w_t_col_played'), t('w_t_col_won'), t('w_t_col_lost'), t('w_t_col_gd'), t('w_t_col_points')],
       rows: ids.map((id, rank) => {
         const row = standingRow(stage, id);
         return [
@@ -137,6 +142,7 @@ function poolBlocks(stage: Stage, name: NameOf, people: PeopleOf): ExportBlock[]
           fmtNum(row.wins + row.losses),
           fmtNum(row.wins),
           fmtNum(row.losses),
+          signed(row.gameDiff),
           fmtNum(row.points),
         ];
       }),

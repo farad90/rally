@@ -141,8 +141,8 @@ export function MatchResultCard({ item }: { item: ActivityCardData }) {
           <div className="match-sets">
             {item.sets.map((s, i) => (
               <div key={i} className="match-set">
-                <span style={{ color: s.a > s.b ? 'var(--win)' : 'var(--ink)' }}>{s.a}</span>
-                <span style={{ color: 'var(--ink3)' }}>{s.b}</span>
+                <span style={{ color: s.a > s.b ? 'var(--win)' : 'var(--ink)' }}>{s.tb ? `6(${s.tb.a})` : s.a}</span>
+                <span style={{ color: 'var(--ink3)' }}>{s.tb ? `6(${s.tb.b})` : s.b}</span>
               </div>
             ))}
           </div>

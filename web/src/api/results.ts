@@ -3,7 +3,7 @@ import type { FixtureResult } from './types';
 
 export function reportResult(
   fixtureId: string,
-  sets: Array<{ you: number; opp: number }>,
+  sets: Array<{ you: number; opp: number; tb?: { you: number; opp: number } }>,
 ): Promise<FixtureResult> {
   return apiFetch(`/fixtures/${fixtureId}/result`, { method: 'POST', body: { sets } });
 }
@@ -11,7 +11,7 @@ export function reportResult(
 /** Organizer only: enter a result, or correct one. Sets are side A / side B. */
 export function overrideResult(
   fixtureId: string,
-  sets: Array<{ a: number; b: number }>,
+  sets: Array<{ a: number; b: number; tb?: { a: number; b: number } }>,
 ): Promise<FixtureResult> {
   return apiFetch(`/fixtures/${fixtureId}/result/override`, { method: 'POST', body: { sets } });
 }

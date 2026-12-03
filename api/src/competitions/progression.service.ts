@@ -703,6 +703,45 @@ export class ProgressionService {
     return mainStageId;
   }
 
+  /**
+   * Organizer's choice among entries that are level on points, game
+   * difference and every other tiebreaker: `entryIds` goes first-to-last
+   * and is stored on the stage, then the table is recomputed.
+   */
+  async setTieOrder(stageId: string, entryIds: string[], userId: string) {
+    const stage = await this.prisma.stage.findUniqueOrThrow({
+      where: { id: stageId },
+    });
+    await this.assertIsOrganizer(stage.competitionId, userId);
+    if (stage.type !== 'pool') {
+      throw new BadRequestException('Only a group or league stage has a table');
+    }
+    if (
+      !Array.isArray(entryIds) ||
+      new Set(entryIds).size !== entryIds.length
+    ) {
+      throw new BadRequestException(
+        'entryIds must be a list of distinct entries',
+      );
+    }
+    const found = await this.prisma.entry.count({
+      where: { stageId, id: { in: entryIds } },
+    });
+    if (found !== entryIds.length) {
+      throw new BadRequestException('Every entry must belong to this stage');
+    }
+    const config = {
+      ...((stage.config as Record<string, unknown> | null) ?? {}),
+      tieOrder: entryIds,
+    };
+    await this.prisma.stage.update({
+      where: { id: stageId },
+      data: { config: config as unknown as Prisma.InputJsonValue },
+    });
+    await this.standings.recomputePoolStandings(stageId, config as PoolRules);
+    return { ok: true };
+  }
+
   /** v2.4 §3.2 Group+Knockout — organizer-triggered once group play is complete. */
   async advancePoolToKnockout(
     poolStageId: string,
@@ -763,6 +802,33 @@ export class ProgressionService {
     }
 
     const rankById = new Map(standings.map((s) => [s.entryId, s.rank]));
+    // Level on points and game difference at the cut: the organizer chooses
+    // (see setTieOrder) before anyone is sent through.
+    const tiedFlag = new Map(
+      standings.map((s) => [
+        s.entryId,
+        (s.record as { tied?: boolean } | null)?.tied === true,
+      ]),
+    );
+    const pointsById = new Map(standings.map((s) => [s.entryId, s.points]));
+    for (const group of groups) {
+      const sorted = [...group].sort(
+        (a, b) => rankById.get(a)! - rankById.get(b)!,
+      );
+      const last = sorted[advancingPerGroup - 1];
+      const next = sorted[advancingPerGroup];
+      if (
+        last &&
+        next &&
+        tiedFlag.get(last) &&
+        tiedFlag.get(next) &&
+        pointsById.get(last) === pointsById.get(next)
+      ) {
+        throw new BadRequestException(
+          'Teams are level on points and game difference at the qualifying place — choose who goes through first',
+        );
+      }
+    }
     // Group A is the one holding the top seed, and so on.
     const seedById = new Map(
       standings.map((s) => [s.entryId, s.entry?.seed ?? 0]),

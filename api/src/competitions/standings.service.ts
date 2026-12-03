@@ -110,7 +110,7 @@ export class StandingsService {
     stageId: string,
     rules: Pick<
       PoolRules,
-      'pointsPerWin' | 'pointsPerLoss' | 'tiebreakerOrder'
+      'pointsPerWin' | 'pointsPerLoss' | 'tiebreakerOrder' | 'tieOrder'
     >,
   ) {
     // parentFixtureId: null — excludes Team ties' nested rubber Fixtures
@@ -228,6 +228,9 @@ export class StandingsService {
       const rb = records.get(b)!;
       switch (breaker) {
         case 'headToHead': {
+          // Three or more level on points: the game difference decides, not
+          // the results among them.
+          if ((tiedAt.get(points.get(a) ?? 0)?.length ?? 0) >= 3) return 0;
           // Only ever called for entries on equal points. Count wins against
           // the whole tied group: with two tied this is the direct result,
           // and with three or more it stays a consistent ordering (a circle
@@ -238,21 +241,36 @@ export class StandingsService {
             tied.filter((id) => r.headToHead[id] === 'win').length;
           return winsInGroup(rb) - winsInGroup(ra);
         }
-        case 'setRatio':
+        case 'setRatio': {
+          // Three or more level on points: game difference decides first,
+          // not set difference. Skip setRatio for three-or-more-way ties so
+          // gameRatio becomes the first effective tiebreaker.
+          if ((tiedAt.get(points.get(a) ?? 0)?.length ?? 0) >= 3) return 0;
           return rb.setsFor - rb.setsAgainst - (ra.setsFor - ra.setsAgainst);
+        }
         case 'gameRatio':
           return (
             rb.gamesFor - rb.gamesAgainst - (ra.gamesFor - ra.gamesAgainst)
           );
         case 'buchholz':
           return (buchholz.get(b) ?? 0) - (buchholz.get(a) ?? 0);
-        case 'random':
+        case 'random': {
+          // Last resort: the organizer's own choice among entries that are
+          // still level. Without one the tie stays open (flagged below).
+          const order = rules.tieOrder ?? [];
+          const ia = order.indexOf(a);
+          const ib = order.indexOf(b);
+          if (ia === -1 && ib === -1) return 0;
+          if (ia === -1) return 1;
+          if (ib === -1) return -1;
+          return ia - ib;
+        }
         default:
           return 0;
       }
     };
 
-    const ordered = [...records.keys()].sort((a, b) => {
+    const compareEntries = (a: string, b: string): number => {
       const byPoints = (points.get(b) ?? 0) - (points.get(a) ?? 0);
       if (byPoints !== 0) return byPoints;
       for (const breaker of rules.tiebreakerOrder) {
@@ -260,7 +278,17 @@ export class StandingsService {
         if (result !== 0) return result;
       }
       return 0;
-    });
+    };
+
+    const ordered = [...records.keys()].sort(compareEntries);
+    // Neighbours no tiebreaker (and no choice by the organizer) can separate.
+    const stillTied = new Set<string>();
+    for (let i = 0; i + 1 < ordered.length; i++) {
+      if (compareEntries(ordered[i], ordered[i + 1]) === 0) {
+        stillTied.add(ordered[i]);
+        stillTied.add(ordered[i + 1]);
+      }
+    }
 
     for (let i = 0; i < ordered.length; i++) {
       const entryId = ordered[i];
@@ -271,7 +299,13 @@ export class StandingsService {
         data: {
           rank: i + 1,
           points: points.get(entryId) ?? 0,
-          record: { wins: record.wins, losses: record.losses },
+          record: {
+            wins: record.wins,
+            losses: record.losses,
+            gamesFor: record.gamesFor,
+            gamesAgainst: record.gamesAgainst,
+            tied: stillTied.has(entryId),
+          },
         },
       });
     }

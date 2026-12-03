@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { SetScore } from '../api/types';
+import { setText } from '../lib/tournament';
 import { Redirect, useLocation, useRoute } from 'wouter';
 import { useAuthStore } from '../store/auth';
 import { getCompetition } from '../api/competitions';
@@ -32,7 +34,9 @@ export default function ReportResult() {
   const qc = useQueryClient();
   const { competitionId, fixtureId } = params!;
 
-  const [sets, setSets] = useState<Array<{ you: string; opp: string }>>([{ you: '', opp: '' }]);
+  const [sets, setSets] = useState<Array<{ you: string; opp: string; tbYou: string; tbOpp: string }>>([
+    { you: '', opp: '', tbYou: '', tbOpp: '' },
+  ]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +54,7 @@ export default function ReportResult() {
     qc.invalidateQueries({ queryKey: ['competition', competitionId] });
   }
 
-  function updateSet(i: number, side: 'you' | 'opp', value: string) {
+  function updateSet(i: number, side: 'you' | 'opp' | 'tbYou' | 'tbOpp', value: string) {
     setSets((prev) => prev.map((s, idx) => (idx === i ? { ...s, [side]: value } : s)));
   }
 
@@ -63,13 +67,24 @@ export default function ReportResult() {
       setError(t('w_report_one_set'));
       return;
     }
-    const parsed: Array<{ you: number; opp: number }> = [];
+    const parsed: Array<{ you: number; opp: number; tb?: { you: number; opp: number } }> = [];
     for (let i = 0; i < rows.length; i++) {
       const you = Number(rows[i].you);
       const opp = Number(rows[i].opp);
       if (rows[i].you === '' || rows[i].opp === '' || !Number.isInteger(you) || !Number.isInteger(opp) || you < 0 || opp < 0) {
         setError(t('w_report_integers', { i: fmtNum(i + 1) }));
         return;
+      }
+      if (rows[i].you === '6' && rows[i].opp === '6') {
+        // 6-6 plus the tiebreak: whoever won the tiebreak won the set 7-6.
+        const tbYou = Number(rows[i].tbYou);
+        const tbOpp = Number(rows[i].tbOpp);
+        if (rows[i].tbYou === '' || rows[i].tbOpp === '' || !Number.isInteger(tbYou) || !Number.isInteger(tbOpp) || tbYou < 0 || tbOpp < 0 || Math.max(tbYou, tbOpp) < 7 || Math.abs(tbYou - tbOpp) < 2) {
+          setError(t('w_t_err_tiebreak', { i: fmtNum(i + 1) }));
+          return;
+        }
+        parsed.push(tbYou > tbOpp ? { you: 7, opp: 6, tb: { you: tbYou, opp: tbOpp } } : { you: 6, opp: 7, tb: { you: tbYou, opp: tbOpp } });
+        continue;
       }
       parsed.push({ you, opp });
     }
@@ -154,7 +169,8 @@ export default function ReportResult() {
         : null
     : null;
 
-  function formatSet(s: { a: number; b: number }) {
+  function formatSet(s: SetScore) {
+    if (s.tb) return mySide === 'B' ? `6-6 (${s.tb.b}-${s.tb.a})` : setText(s);
     if (mySide === 'B') return `${s.b}-${s.a}`;
     return `${s.a}-${s.b}`;
   }
@@ -191,11 +207,19 @@ export default function ReportResult() {
                 value={s.opp}
                 onChange={(e) => updateSet(i, 'opp', e.target.value)}
               />
+              {s.you === '6' && s.opp === '6' && (
+                <>
+                  <span className="muted">{t('w_t_tiebreak')}</span>
+                  <Input type="number" min={0} placeholder={t('w_you')} value={s.tbYou} onChange={(e) => updateSet(i, 'tbYou', e.target.value)} />
+                  <span className="muted">–</span>
+                  <Input type="number" min={0} placeholder={t('w_opponent')} value={s.tbOpp} onChange={(e) => updateSet(i, 'tbOpp', e.target.value)} />
+                </>
+              )}
             </div>
           ))}
           <div className="row">
             {!(rules.model === 'sets' && rules.unitsToWin === 1) && (
-              <Button size="sm" kind="ghost" onClick={() => setSets((prev) => [...prev, { you: '', opp: '' }])}>
+              <Button size="sm" kind="ghost" onClick={() => setSets((prev) => [...prev, { you: '', opp: '', tbYou: '', tbOpp: '' }])}>
                 {t('w_add_unit', { unit: unitLabel })}
               </Button>
             )}

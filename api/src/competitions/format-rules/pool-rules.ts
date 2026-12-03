@@ -33,6 +33,8 @@ export interface PoolRules {
   // §3.2 Group Stage + Knockout
   numberOfGroups?: number; // auto from capacity (~4/group) if omitted
   advancingPerGroup?: number;
+  /** Entries the organizer put first among those level on every tiebreaker (best first). */
+  tieOrder?: string[];
   crossGroupSeeding?: CrossGroupSeeding;
   knockoutPairing?: KnockoutPairing;
 

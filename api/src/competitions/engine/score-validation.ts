@@ -7,6 +7,25 @@ import {
 export interface SetScore {
   a: number;
   b: number;
+  /**
+   * The tiebreak game of a set that went to 7-6, in tiebreak points. The set
+   * itself stays 7-6 (so games, winners and the game difference all count it
+   * as a one-game win); screens show it as 6-6 (7-5).
+   */
+  tb?: { a: number; b: number };
+}
+
+function isValidTiebreak(set: SetScore): boolean {
+  const tb = set.tb;
+  if (!tb) return true;
+  if (!Number.isInteger(tb.a) || !Number.isInteger(tb.b)) return false;
+  if (tb.a < 0 || tb.b < 0) return false;
+  // Only a 7-6 set has a tiebreak, and its winner is the tiebreak's winner.
+  if (Math.max(set.a, set.b) !== 7 || Math.min(set.a, set.b) !== 6)
+    return false;
+  if (set.a > set.b !== tb.a > tb.b) return false;
+  const max = Math.max(tb.a, tb.b);
+  return max >= 7 && max - Math.min(tb.a, tb.b) >= 2;
 }
 
 export interface ValidatedScore {
@@ -74,6 +93,11 @@ export function validateScore(
   for (const unit of sets) {
     if (!isValid(unit, rules)) {
       throw new Error(`Invalid ${unitLabel} score: ${unit.a}-${unit.b}`);
+    }
+    if (unit.tb && (rules.model !== 'sets' || !isValidTiebreak(unit))) {
+      throw new Error(
+        `Invalid tiebreak ${unit.tb.a}-${unit.tb.b} for ${unitLabel} ${unit.a}-${unit.b}`,
+      );
     }
     if (unit.a > unit.b) unitsA++;
     else unitsB++;

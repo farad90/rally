@@ -103,3 +103,8 @@ export interface OrderOfPlayInput {
 export function saveOrderOfPlay(competitionId: string, input: OrderOfPlayInput): Promise<unknown> {
   return apiFetch(`/competitions/${competitionId}/order-of-play`, { method: 'PUT', body: input });
 }
+
+/** The organizer's choice among teams level on points and game difference (first = goes through first). */
+export function setTieOrder(stageId: string, entryIds: string[]): Promise<unknown> {
+  return apiFetch(`/competitions/stages/${stageId}/tie-order`, { method: 'POST', body: { entryIds } });
+}

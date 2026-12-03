@@ -213,3 +213,30 @@ describe('validateScore — tennis singleSet (one set to six, no-ad)', () => {
     ).toThrow();
   });
 });
+
+describe('validateScore — tiebreak of a 7-6 set', () => {
+  const singleSet: ScoringFormatConfig = {
+    sport: 'tennis',
+    preset: 'singleSet',
+    noAd: true,
+  };
+  it('accepts 7-6 with the tiebreak points', () => {
+    expect(
+      validateScore([{ a: 7, b: 6, tb: { a: 7, b: 5 } }], singleSet).winner,
+    ).toBe('a');
+    expect(
+      validateScore([{ a: 6, b: 7, tb: { a: 8, b: 10 } }], singleSet).winner,
+    ).toBe('b');
+  });
+  it('rejects a tiebreak that disagrees with the set or is not a tiebreak', () => {
+    for (const set of [
+      { a: 7, b: 6, tb: { a: 5, b: 7 } }, // winner mismatch
+      { a: 7, b: 6, tb: { a: 7, b: 6 } }, // not two clear
+      { a: 7, b: 6, tb: { a: 5, b: 3 } }, // not to seven
+      { a: 6, b: 4, tb: { a: 7, b: 3 } }, // no tiebreak in 6-4
+      { a: 7, b: 5, tb: { a: 7, b: 3 } },
+    ]) {
+      expect(() => validateScore([set], singleSet)).toThrow();
+    }
+  });
+});

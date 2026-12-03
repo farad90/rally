@@ -2087,6 +2087,18 @@ textarea.input {
 .score-grid__row {
   display: contents;
 }
+/* A set that went to a tiebreak: its points under the 6-6. */
+.score-grid__tb {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.score-grid__tb > span:first-child {
+  grid-column: 1 / -1;
+  font-size: 12px;
+}
 
 /* Header of a shared page opened without an account. */
 .public-topbar {

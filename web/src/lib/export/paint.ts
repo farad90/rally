@@ -58,6 +58,9 @@ const TEXT_WIDTH = 720;
 const BOX_LINE = 30;
 const STATUS_LINE = 16;
 const SET_CELL = 16;
+/** A tiebreak set reads 6(7) and needs a wider cell. */
+const cellWidth = (set: string) => (set.includes('(') ? 30 : SET_CELL);
+const setsWidthOf = (sets: string[]) => sets.reduce((w, set) => w + cellWidth(set), 0);
 /** A draw's column grows for long names, between these two. */
 const COL_MIN = 212;
 const COL_MAX = 300;
@@ -241,7 +244,7 @@ function drawPhotos(ctx: CanvasRenderingContext2D, theme: Theme, list: PersonPho
 function columnWidth(rounds: ExportRound[]): number {
   const needed = rounds
     .flatMap((r) => r.matches)
-    .flatMap((m) => m.sides.map((side) => narrowest(side.name) + photoWidth(side.photos) + side.sets.length * SET_CELL + 26));
+    .flatMap((m) => m.sides.map((side) => narrowest(side.name) + photoWidth(side.photos) + setsWidthOf(side.sets) + 26));
   return Math.min(COL_MAX, Math.max(COL_MIN, Math.ceil(Math.max(0, ...needed))));
 }
 
@@ -290,10 +293,14 @@ function drawMatch(
       ctx.fillStyle = theme.winSoft;
       ctx.fillRect(x, top, w, BOX_LINE);
     }
-    const setsWidth = side.sets.length * SET_CELL;
+    const setsWidth = setsWidthOf(side.sets);
     const setsLeft = rtl ? x + 8 : x + w - 8 - setsWidth;
-    side.sets.forEach((set, j) => {
-      write(ctx, set, setsLeft + j * SET_CELL + SET_CELL / 2, middle, {
+    let cellLeft = setsLeft;
+    side.sets.forEach((set) => {
+      const cell = cellWidth(set);
+      const centre = cellLeft + cell / 2;
+      cellLeft += cell;
+      write(ctx, set, centre, middle, {
         size: 13,
         weight: side.won ? 700 : 400,
         color: theme.ink,

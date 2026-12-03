@@ -13,6 +13,7 @@ import { nextSlot } from '../engine/bracket-seeding';
 export interface ReporterSetScore {
   you: number;
   opp: number;
+  tb?: { you: number; opp: number };
 }
 import { ScoringFormatConfig } from '../format-rules/scoring-format';
 import { ActivityService } from '../../activity/activity.service';
@@ -204,9 +205,18 @@ export class ResultsService {
     const reporterIsEntryA = (
       fixture.entryA!.memberUserIds as string[]
     ).includes(userId);
-    const sets: SetScore[] = reporterSets.map((s) =>
-      reporterIsEntryA ? { a: s.you, b: s.opp } : { a: s.opp, b: s.you },
-    );
+    const sets: SetScore[] = reporterSets.map((s) => {
+      const a = reporterIsEntryA ? s.you : s.opp;
+      const b = reporterIsEntryA ? s.opp : s.you;
+      if (!s.tb) return { a, b };
+      return {
+        a,
+        b,
+        tb: reporterIsEntryA
+          ? { a: s.tb.you, b: s.tb.opp }
+          : { a: s.tb.opp, b: s.tb.you },
+      };
+    });
 
     const scoringConfig = fixture.stage.competition
       .scoringFormatConfig as unknown as ScoringFormatConfig;

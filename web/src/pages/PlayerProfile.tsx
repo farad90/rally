@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useRoute } from 'wouter';
 import { getProfile, getProfileActiveCompetitions, getProfileMatches } from '../api/profiles';
+import { setText } from '../lib/tournament';
 import { createFollow, getFollowers, getFollowing, unfollow } from '../api/follows';
 import { openDm, proposeFriendlyMatch } from '../api/chat';
 import { useAuthStore } from '../store/auth';
@@ -55,7 +56,7 @@ function MatchRow({ item, profileUserId }: { item: ActivityCardData; profileUser
   if (!item.winner || !item.loser) return null;
   const won = item.winner.userId === profileUserId;
   const opponent = won ? item.loser : item.winner;
-  const scoreText = (item.sets ?? []).map((s) => `${s.a}-${s.b}`).join(', ');
+  const scoreText = (item.sets ?? []).map((s) => setText(s)).join(', ');
   return (
     <div className="match-row match-row--static">
       <span className={`match-badge ${won ? 'match-badge--win' : 'match-badge--loss'}`}>{won ? t('w_badge_win') : t('w_badge_loss')}</span>

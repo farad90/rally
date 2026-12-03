@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { useAuthStore } from '../store/auth';
-import { advanceQualifiers, advanceToKnockout } from '../api/competitions';
+import { advanceQualifiers, advanceToKnockout, setTieOrder } from '../api/competitions';
 import { ApiError } from '../api/client';
 import { currentLocale, fmtNum, t } from '../i18n';
 import { useUserProfiles } from '../hooks/useUserProfiles';
@@ -123,21 +123,27 @@ function StandingsTable({ stage, entryIds, ctx }: { stage: Stage; entryIds: stri
               <th>{t('w_t_col_played')}</th>
               <th>{t('w_t_col_won')}</th>
               <th>{t('w_t_col_lost')}</th>
+              <th>{t('w_t_col_gd')}</th>
               <th>{t('w_t_col_points')}</th>
             </tr>
           </thead>
           <tbody>
             {entryIds.map((id, i) => {
-              const { wins, losses, points } = standingRow(stage, id);
+              const { wins, losses, points, gameDiff, tied } = standingRow(stage, id);
               return (
                 <tr key={id}>
                   <td className="numeral">{fmtNum(i + 1)}</td>
                   <td className="standings__name">
                     <bdi>{ctx.name(id)}</bdi>
+                    {tied && <span className="muted"> *</span>}
                   </td>
                   <td className="numeral">{fmtNum(wins + losses)}</td>
                   <td className="numeral">{fmtNum(wins)}</td>
                   <td className="numeral">{fmtNum(losses)}</td>
+                  <td className="numeral" dir="ltr">
+                    {gameDiff > 0 ? '+' : gameDiff < 0 ? '-' : ''}
+                    {fmtNum(Math.abs(gameDiff))}
+                  </td>
                   <td className="numeral">{fmtNum(points)}</td>
                 </tr>
               );
@@ -161,8 +167,77 @@ function MatchList({ fixtures, ctx }: { fixtures: Fixture[]; ctx: Ctx }) {
   );
 }
 
+/**
+ * Teams still level after points and game difference: the organizer picks
+ * who goes first by tapping them in order. Everyone else sees that a choice
+ * is pending.
+ */
+function TieChooser({
+  stage,
+  entryIds,
+  ctx,
+  isOrganizer,
+  onChanged,
+}: {
+  stage: Stage;
+  entryIds: string[];
+  ctx: Ctx;
+  isOrganizer: boolean;
+  onChanged: () => void;
+}) {
+  const tiedIds = entryIds.filter((id) => standingRow(stage, id).tied);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (tiedIds.length < 2) return null;
+  if (!isOrganizer) return <p className="muted">{t('w_t_tie_pending')}</p>;
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const earlier = ((stage.config?.tieOrder as string[] | undefined) ?? []).filter((id) => !picked.includes(id));
+      await setTieOrder(stage.id, [...picked, ...earlier]);
+      setPicked([]);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t('w_t_save_failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardBody>
+        <strong>{t('w_t_tie_title')}</strong>
+        <p className="muted">{t('w_t_tie_hint')}</p>
+        <div className="row row--wrap">
+          {tiedIds.map((id) => {
+            const place = picked.indexOf(id);
+            return (
+              <Chip
+                key={id}
+                selected={place >= 0}
+                onClick={() => setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
+              >
+                {place >= 0 ? `${fmtNum(place + 1)}. ` : ''}
+                {ctx.name(id)}
+              </Chip>
+            );
+          })}
+        </div>
+        {error && <ErrorBox message={error} />}
+        <Button kind="accent" disabled={busy || picked.length !== tiedIds.length} onClick={() => void save()}>
+          {busy ? '...' : t('w_t_tie_save')}
+        </Button>
+      </CardBody>
+    </Card>
+  );
+}
+
 /** A league (one group) or a group stage: table, then matches. */
-function PoolStage({ stage, ctx }: { stage: Stage; ctx: Ctx }) {
+function PoolStage({ stage, ctx, isOrganizer, onChanged }: { stage: Stage; ctx: Ctx; isOrganizer: boolean; onChanged: () => void }) {
   const groups = groupsOf(stage);
   return (
     <>
@@ -174,6 +249,7 @@ function PoolStage({ stage, ctx }: { stage: Stage; ctx: Ctx }) {
               {groups.length > 1 ? t('w_t_group', { n: fmtNum(i + 1) }) : t('w_standings')}
             </span>
             <StandingsTable stage={stage} entryIds={ids} ctx={ctx} />
+            <TieChooser stage={stage} entryIds={ids} ctx={ctx} isOrganizer={isOrganizer} onChanged={onChanged} />
             <MatchList fixtures={stage.fixtures.filter((f) => f.entryAId && members.has(f.entryAId))} ctx={ctx} />
           </div>
         );
@@ -406,7 +482,7 @@ export function TournamentView({ competition }: { competition: Competition }) {
             <Bracket stage={stage} ctx={ctx} />
           </div>
         ) : (
-          <PoolStage key={stage.id} stage={stage} ctx={ctx} />
+          <PoolStage key={stage.id} stage={stage} ctx={ctx} isOrganizer={isOrganizer} onChanged={refresh} />
         ),
       )}
 

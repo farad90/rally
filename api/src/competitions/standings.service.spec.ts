@@ -168,3 +168,73 @@ describe('StandingsService.recomputePoolStandings — circular three-way tie (gr
     }
   });
 });
+
+describe('StandingsService.recomputePoolStandings — table columns and an open tie', () => {
+  const played = (
+    id: string,
+    a: string,
+    b: string,
+    winner: string,
+    set: { a: number; b: number; tb?: { a: number; b: number } },
+  ) => ({
+    ...makeFixture(id, a, b, winner),
+    result: { winnerEntryId: winner, scoreJson: { sets: [set] } },
+  });
+
+  async function run(
+    fixtures: ReturnType<typeof played>[],
+    tieOrder?: string[],
+  ) {
+    const rows = ['A', 'B', 'C'].map((entryId) => ({
+      id: `standing-${entryId}`,
+      entryId,
+    }));
+    const written: Record<string, { rank: number; record: any }> = {};
+    const prisma = {
+      fixture: { findMany: jest.fn().mockResolvedValue(fixtures) },
+      standingEntry: {
+        findMany: jest.fn().mockResolvedValue(rows),
+        update: jest.fn().mockImplementation(({ where, data }) => {
+          written[rows.find((r) => r.id === where.id)!.entryId] = {
+            rank: data.rank,
+            record: data.record,
+          };
+          return Promise.resolve(undefined);
+        }),
+      },
+    } as unknown as PrismaService;
+    await new StandingsService(prisma).recomputePoolStandings(STAGE_ID, {
+      pointsPerWin: 1,
+      pointsPerLoss: 0,
+      tiebreakerOrder: ['headToHead', 'setRatio', 'gameRatio', 'random'],
+      tieOrder,
+    });
+    return written;
+  }
+
+  // A beat B 6-3, B beat C 6-3, C beat A 6-3: level on points and on games.
+  const circle = [
+    played('1', 'A', 'B', 'A', { a: 6, b: 3 }),
+    played('2', 'B', 'C', 'B', { a: 6, b: 3 }),
+    played('3', 'C', 'A', 'C', { a: 6, b: 3 }),
+  ];
+
+  it('stores games for/against; a tiebreak win counts as a one-game win', async () => {
+    const r = await run([
+      played('1', 'A', 'B', 'A', { a: 7, b: 6, tb: { a: 7, b: 5 } }),
+    ]);
+    expect(r.A.record).toMatchObject({ gamesFor: 7, gamesAgainst: 6 });
+    expect(r.B.record).toMatchObject({ gamesFor: 6, gamesAgainst: 7 });
+  });
+
+  it('flags a three-way tie that nothing separates', async () => {
+    const r = await run(circle);
+    expect(r.A.record.tied && r.B.record.tied && r.C.record.tied).toBe(true);
+  });
+
+  it("lets the organizer's order decide it, and clears the flag", async () => {
+    const r = await run(circle, ['C', 'A', 'B']);
+    expect([r.C.rank, r.A.rank, r.B.rank]).toEqual([1, 2, 3]);
+    expect(r.C.record.tied).toBe(false);
+  });
+});

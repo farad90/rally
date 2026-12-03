@@ -206,11 +206,18 @@ export interface PlaySlot {
   time?: string;
 }
 
+/** One set. A set that went to a tiebreak is stored as 7-6 plus the tiebreak points. */
+export interface SetScore {
+  a: number;
+  b: number;
+  tb?: { a: number; b: number };
+}
+
 export interface FixtureResult {
   id: string;
   fixtureId: string;
   /** `sets` is absent for walkovers and for a team tie's derived result. */
-  scoreJson: { sets?: Array<{ a: number; b: number }>; walkover?: boolean };
+  scoreJson: { sets?: SetScore[]; walkover?: boolean };
   winnerEntryId: string | null;
   reportedByUserId: string | null;
   confirmedByUserId: string | null;
@@ -235,7 +242,7 @@ export interface StandingEntry {
   entryId: string;
   rank: number;
   points: number;
-  record?: { wins?: number; losses?: number };
+  record?: { wins?: number; losses?: number; gamesFor?: number; gamesAgainst?: number; tied?: boolean };
 }
 
 export interface Stage {
@@ -354,7 +361,7 @@ export interface ActivityCardData {
   // accepted proposal named a partner on each side.
   winnerPartner?: ActivityCardParticipant;
   loserPartner?: ActivityCardParticipant;
-  sets?: Array<{ a: number; b: number }>;
+  sets?: SetScore[];
   matchRefType?: 'fixture' | 'activity';
   matchRef?: string;
   challenger?: ActivityCardParticipant;
